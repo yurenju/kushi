@@ -413,6 +413,171 @@
 }
 
 /*
+ * Headings and list items that fold (section-folds.ts): a 14px chevron, the
+ * callouts', outside the text, so it moves nothing. With a mouse it is left
+ * of the text, where a heading's level marker is and left of an item's bullet
+ * or box, and seen while the line is pointed at, it has the focus or the line
+ * is folded; not beside the raw `##`, which is there instead.
+ */
+.kushi-fold-toggle {
+  position: absolute;
+  /* Over the level marker, until that hides. */
+  z-index: 1;
+  inset-block-start: var(--heading-gap-above, 0px);
+  inset-inline-end: calc(100% + 2px);
+  inline-size: 24px;
+  block-size: 1lh;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    inline-size: 14px;
+    block-size: 14px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 5.25L7 8.75l3.5-3.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    content: "";
+  }
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &[aria-expanded="false"]::before {
+    rotate: -90deg;
+  }
+}
+
+/* Left of the widest there is at its level: a box, or a number of --marker-length characters. */
+.kushi-line:is([data-kind="list-item"], [data-kind="task"]) > .kushi-fold-toggle {
+  --marker: max(var(--task-box), var(--marker-length) * 1ch);
+
+  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap) + var(--marker) + 1px);
+  inline-size: 20px;
+
+  &::before {
+    margin-inline-end: 2px;
+  }
+}
+
+:where(:root:not([data-touch])) {
+  .kushi-line:not(:hover, [data-section-folded]) > .kushi-fold-toggle:not(:focus-visible) {
+    opacity: 0;
+  }
+
+  /* A bullet's raw mark is as narrow as the bullet; the others would be under it. */
+  .kushi-line[data-show-source]:not([data-kind="list-item"]) > .kushi-fold-toggle {
+    visibility: hidden;
+  }
+
+  .kushi-line:is(:hover, [data-section-folded], :has(> .kushi-fold-toggle:focus-visible))
+    > .kushi-fold-toggle
+    ~ .kushi-heading-mark::before {
+    visibility: hidden;
+  }
+}
+
+/*
+ * With a finger it is right of the text column, in the page's margin, and
+ * always there: that and how faint it is are for this rule alone to say. A
+ * heading's is as tall to press as touch-target, an item's only as the item
+ * is: more would take presses meant for the lines around it.
+ */
+:root[data-touch] .kushi-line > .kushi-fold-toggle {
+  --row-middle: calc(var(--heading-gap-above, 0px) + 1lh / 2);
+
+  inset-block-start: calc(var(--row-middle) - var(--touch-target) / 2);
+  inset-inline-end: calc(-1 * var(--space-5));
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  color: var(--ink-dim);
+
+  &::before {
+    margin-inline-end: 5px;
+  }
+}
+
+:root[data-touch] .kushi-line:is([data-kind="list-item"], [data-kind="task"]) > .kushi-fold-toggle {
+  inset-block: 0;
+  block-size: auto;
+
+  &::before {
+    inset-block: calc((1lh - 14px) / 2) auto;
+    margin-block: 0;
+  }
+}
+
+/* After a folded line's text, and not part of it. */
+.kushi-fold-more {
+  position: relative;
+  color: var(--ink-meta);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+
+  &::before {
+    display: inline-block;
+    margin-inline-start: var(--space-1);
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-sm);
+    line-height: 1.2;
+    content: "⋯" / "";
+  }
+
+  &:hover::before {
+    background: var(--label);
+    color: var(--ink);
+  }
+}
+
+/* A line with no text ends in a <br>, which it would come below. */
+br + .kushi-fold-more {
+  position: absolute;
+}
+
+:where(:root[data-touch]) .kushi-fold-more::after {
+  position: absolute;
+  inset-block: calc((100% - var(--touch-target)) / 2);
+  inset-inline: 0 calc(-1 * var(--space-2));
+  content: "";
+}
+
+/* As an item's chevron: no taller than the line. */
+:where(:root[data-touch])
+  .kushi-line:is([data-kind="list-item"], [data-kind="task"])
+  > .kushi-fold-more::after {
+  inset-block: 0;
+}
+
+/*
+ * What they hide. The browser draws nothing of it but its box, which is to
+ * have no height: whatever gives a line, a block or images some is gone.
+ */
+.kushi-editor-text > [hidden] {
+  content-visibility: hidden;
+  min-block-size: 0;
+  margin-block: 0;
+  padding-block: 0;
+  border-block-width: 0;
+}
+
+/* Not yet for the browser's find (section-folds.ts). */
+.kushi-editor-text > [hidden=""] {
+  display: none;
+}
+
+/*
  * Bullets: an unordered item's raw `-`, `*` or `+` hangs where the marker
  * would, but stays hidden behind an ink-faint dot drawn by ::before, its
  * right edge on the marker's and centred on the first line. It is a
@@ -982,7 +1147,8 @@
 }
 
 @media print {
-  .kushi-table-toggle {
+  .kushi-table-toggle,
+  .kushi-fold-toggle {
     display: none;
   }
 
@@ -1290,6 +1456,10 @@
  * Transparent rather than visibility: hidden, which Chromium's up and down
  * arrows skip, so the caret could not reach the line to show it.
  */
-.kushi-line[data-embed-only]:not([data-show-source]) {
+.kushi-line[data-embed-only]:not([data-show-source], :has(> .kushi-fold-toggle)),
+/* Where it folds what is under it, all but the chevron and the ⋯. */
+.kushi-line[data-embed-only]:not([data-show-source])
+  > .kushi-fold-toggle
+  ~ :not(.kushi-fold-more) {
   opacity: 0;
 }

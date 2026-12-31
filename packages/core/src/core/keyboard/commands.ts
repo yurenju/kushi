@@ -104,6 +104,11 @@ export const commands = {
   updateArticle: {},
   // And takes that down again (取消發布).
   unpublishArticle: {},
+  // While a heading or a list item in it can fold (收合): every heading, and all of them open again.
+  foldAll: {},
+  unfoldAll: {},
+  // The list item or the heading the caret is in.
+  foldSection: {},
   // The checkbox or task line the caret is on: opens the choice of a day (#500).
   lineTask: {
     shortcut: {

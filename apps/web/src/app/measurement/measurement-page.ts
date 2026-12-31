@@ -46,7 +46,10 @@ window.kushiMeasurement = {
     host.style.maxWidth = "42rem";
     host.style.margin = "0 auto";
     document.body.append(host);
-    view = mountEditor(host, text, { linkFiles: fixedLinkFiles(vaultFilesAt(files)) });
+    view = mountEditor(host, text, {
+      linkFiles: fixedLinkFiles(vaultFilesAt(files)),
+      foldsSections: true,
+    });
     view.focus();
     return view.element;
   },

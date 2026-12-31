@@ -9,12 +9,22 @@ import {
 } from "react";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { caret, DESCRIPTION_AT, linkReplacements } from "@kushi/core/editor/core/index.ts";
+import { sameFolds } from "@kushi/core/core/note-places/index.ts";
+import {
+  caret,
+  DESCRIPTION_AT,
+  foldAround,
+  keptFoldsOf,
+  linkReplacements,
+  openWithFolds,
+  parseNoteText,
+} from "@kushi/core/editor/core/index.ts";
 import { useOpening } from "../panes/panes.tsx";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
 import { createLinkOpener } from "../vault/link-opener.ts";
+import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useMainNoteTitles } from "./main-note-titles.ts";
@@ -39,6 +49,8 @@ export const TaskDescription = (props: {
   readonly ref?: Ref<TaskDescriptionHandle>;
   /** Whether it is the text of a page, and looks as a note's does, not a small one in a row. */
   readonly asPage?: boolean;
+  /** The task's id: what was folded in its description (收合) is kept by that. */
+  readonly of: string;
   /** The text it starts with, asked for as it opens. */
   readonly startsWith: () => string;
   /** While tasks cannot be changed: it can be read, selected and copied. */
@@ -58,7 +70,7 @@ export const TaskDescription = (props: {
    */
   readonly onOpenLink: () => boolean;
 }) => {
-  const { readOnly } = props;
+  const { readOnly, of: id } = props;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const vault = useVault();
@@ -67,6 +79,7 @@ export const TaskDescription = (props: {
   const store = useTaskStore();
   const notices = useNotices();
   const opening = useOpening();
+  const { leftNotes } = useSaving();
 
   const startsWith = useEffectEvent(() => props.startsWith());
   const onType = useEffectEvent((text: string) => props.onType(text));
@@ -97,13 +110,28 @@ export const TaskDescription = (props: {
       open: (to, beside) => void open(to, beside),
       notices,
     });
-    const mounted = mountEditor(element, startsWith(), {
+    const begins = startsWith();
+    const mounted = mountEditor(element, begins, {
       linkFiles,
       images: { files: linkFiles, notePath: DESCRIPTION_AT, read: vault.readBytes },
       onUpFromTop: () => onUp(),
       onOpenLink: links.open,
       typingArea: typingAreaAt(element),
+      foldsSections: true,
+      folds: openWithFolds(parseNoteText(begins), leftNotes.descriptionFolds.of(id)),
     });
+    let foldsKept = keptFoldsOf(mounted.folds());
+    /** Not where nothing was folded or opened since: the task may be on another page too, where it was. */
+    const keepFolds = () => {
+      const now = keptFoldsOf(mounted.folds());
+      if (!sameFolds(foldsKept, now)) leftNotes.descriptionFolds.left(id, now);
+      foldsKept = now;
+    };
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") keepFolds();
+    };
+    window.addEventListener("pagehide", keepFolds);
+    document.addEventListener("visibilitychange", onHidden);
     mounted.element.ariaLabel = t(tasksMessages.description);
     view.current = mounted;
     // The hint shows only while there is nothing, not even a word being composed.
@@ -130,6 +158,9 @@ export const TaskDescription = (props: {
         mounted.element.blur();
         onType(mounted.text());
       }
+      keepFolds();
+      window.removeEventListener("pagehide", keepFolds);
+      document.removeEventListener("visibilitychange", onHidden);
       element.removeEventListener("compositionstart", showHint);
       element.removeEventListener("compositionend", showHint);
       unsubscribe();
@@ -138,7 +169,7 @@ export const TaskDescription = (props: {
       mounted.destroy();
       view.current = undefined;
     };
-  }, [vault, listing, mainNoteTitles, store, notices, opening]);
+  }, [id, vault, listing, mainNoteTitles, store, notices, opening, leftNotes]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 
@@ -146,7 +177,9 @@ export const TaskDescription = (props: {
     const editor = view.current;
     if (editor === undefined) return;
     const { lines } = editor.state().note;
-    const last = lines.length - 1;
+    const folds = editor.folds();
+    // What is folded at the end stays so.
+    const last = foldAround(folds, lines.length - 1)?.from ?? lines.length - 1;
     editor.focus();
     editor.select(line === "first" ? caret(0, 0) : caret(last, lines[last]?.text.length ?? 0));
   };

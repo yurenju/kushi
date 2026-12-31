@@ -58,6 +58,21 @@ export const commandMessages = defineMessages("commands", {
       "Command, for a note that is published: asks, then takes its article off the person’s own site",
     en: "Unpublish…",
   },
+  foldAll: {
+    about:
+      "Command: hides what is under every heading of the open note, smaller headings’ too; lists stay as they are",
+    en: "Fold all",
+  },
+  unfoldAll: {
+    about:
+      "Command: shows again all that was hidden under headings and list items of the open note",
+    en: "Unfold all",
+  },
+  foldSection: {
+    about:
+      "Command: hides what is under the heading or list item the caret is in, or shows it again",
+    en: "Fold or unfold this section",
+  },
   lineTask: {
     about:
       "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",

@@ -79,6 +79,18 @@
     "from": "Delete",
     "text": "削除"
   },
+  "foldAll": {
+    "from": "Fold all",
+    "text": "すべて折りたたむ"
+  },
+  "unfoldAll": {
+    "from": "Unfold all",
+    "text": "すべて展開"
+  },
+  "foldSection": {
+    "from": "Fold or unfold this section",
+    "text": "このセクションを折りたたむ、展開"
+  },
   "lineTask": {
     "from": "Make a task or reschedule…",
     "text": "タスクにする、日付を変更…"

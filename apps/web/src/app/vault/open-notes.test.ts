@@ -12,6 +12,7 @@ const editorCounting = (inUse = () => true) => {
     pane: 1,
     inUse,
     chooseTask: () => undefined,
+    folding: () => undefined,
     counted: () => ({ words: 0, characters: 0, selected: false }),
     focusAtStart: () => {
       focused += 1;

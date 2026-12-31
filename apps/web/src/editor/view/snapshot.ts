@@ -12,8 +12,9 @@
  */
 import {
   type BlockPart,
-  calloutOpeningAt,
   calloutsAround,
+  foldableOn,
+  foldAround,
   describeNoteLine,
   describeTableRow,
   embedsOf,
@@ -36,12 +37,13 @@ import {
   CELL_CLASS,
   CELL_ESCAPE_CLASS,
   CELL_MARK_CLASS,
+  LINE_CLASS,
   lineElementsOf,
   lineTextOf,
   readDomSelection,
   TABLE_CLASS,
-  textNodesOf,
   TABLE_SOURCE_ATTRIBUTE,
+  textNodesOf,
 } from "./dom-position.ts";
 import type { EditorView } from "./editor.ts";
 import {
@@ -76,6 +78,7 @@ import {
   TASK_MARK_CLASS,
   TASK_STATE_ATTRIBUTE,
 } from "./render.ts";
+import { FOLD_MORE_CLASS, foldToggleOf, SECTION_FOLDED_ATTRIBUTE } from "./section-folds.ts";
 
 /**
  * What kind of line a line is drawn as, with what sets it apart from other
@@ -154,8 +157,10 @@ export type LineSnapshot = {
   readonly callouts: readonly number[];
   /** Whether the line shows the source its callout hides: its `>`s and, on a title line, `[!type]`. */
   readonly showsCalloutSource: boolean;
-  /** For the title line of a callout that folds: whether it is folded, and `unclear` when what shows and what is announced differ. */
+  /** For the title line of a callout that folds, a heading or a list item that does: whether it is folded, and `unclear` when what shows and what is announced differ. */
   readonly fold?: FoldSnapshot;
+  /** Set where something folded hides the line. */
+  readonly hidden?: true;
   /** The cells of a table's row, none for its delimiter row; only for a line of a table drawn as one. */
   readonly cells?: readonly CellSnapshot[];
   /** Only for a line of a table switched to its source. */
@@ -238,8 +243,16 @@ const expandingIn = (line: HTMLElement, className: string) =>
     expanded: element.hasAttribute(EXPANDED_ATTRIBUTE),
   }));
 
-/** Whether the callout whose title `element` is, if it is one that folds, is drawn folded. */
+/** Whether what `element` is the first line of, if it folds, is drawn folded. */
 const foldOf = (element: HTMLElement): FoldSnapshot | undefined => {
+  const toggled = foldToggleOf(element);
+  if (toggled !== undefined) {
+    const isFolded = element.hasAttribute(SECTION_FOLDED_ATTRIBUTE);
+    const isSaid =
+      toggled.ariaExpanded === String(!isFolded) &&
+      (element.querySelector(`:scope > .${FOLD_MORE_CLASS}`) !== null) === isFolded;
+    return isSaid ? (isFolded ? "folded" : "unfolded") : "unclear";
+  }
   if (element.dataset["kind"] !== "callout-title") return undefined;
   const callout = element.parentElement;
   const toggle = callout?.querySelector(`:scope > .${CALLOUT_TOGGLE_CLASS}`);
@@ -248,6 +261,16 @@ const foldOf = (element: HTMLElement): FoldSnapshot | undefined => {
   if (toggle.ariaExpanded !== String(!folded)) return "unclear";
   return folded ? "folded" : "unfolded";
 };
+
+/** Whether something folded hides `element`: a heading or item, or a callout whose title it is not. */
+const isHiddenLine = (element: HTMLElement): boolean =>
+  element.closest("[hidden]") !== null ||
+  ancestorsOf(element, null).some(
+    (around) =>
+      around.classList.contains(CALLOUT_CLASS) &&
+      around.hasAttribute(FOLDED_ATTRIBUTE) &&
+      around.querySelector(`:scope > .${LINE_CLASS}`) !== element,
+  );
 
 /** A snapshot's `fold`, left out when the line has none. */
 const withFold = (fold: FoldSnapshot | undefined) => (fold === undefined ? {} : { fold });
@@ -270,6 +293,7 @@ const lineSnapshotOf = (element: HTMLElement): LineSnapshot => ({
     .toReversed(),
   showsCalloutSource: element.hasAttribute(CALLOUT_SOURCE_ATTRIBUTE),
   ...withFold(foldOf(element)),
+  ...(isHiddenLine(element) ? { hidden: true } : {}),
   ...(element.dataset["kind"] === "table-row" ? { cells: cellsOf(element) } : {}),
   ...(element.closest(`.${TABLE_CLASS}[${TABLE_SOURCE_ATTRIBUTE}]`) === null
     ? {}
@@ -559,12 +583,13 @@ const expectedLine = (
     callouts: calloutsAround(note, index).map(({ depth }) => depth),
     showsCalloutSource: showingCalloutSource.has(index),
     ...withFold(
-      calloutOpeningAt(note, index)?.folding === undefined
+      foldableOn(view.folds(), index) === undefined
         ? undefined
         : view.folds().folded.has(index)
           ? "folded"
           : "unfolded",
     ),
+    ...(foldAround(view.folds(), index) === undefined ? {} : { hidden: true }),
     ...(row === undefined
       ? {}
       : {
@@ -593,6 +618,7 @@ export type MismatchItem =
   | "callouts"
   | "showsCalloutSource"
   | "fold"
+  | "hidden"
   | "cells"
   | "inTableSource"
   | "spans"
@@ -608,6 +634,7 @@ const LINE_ITEMS = [
   "callouts",
   "showsCalloutSource",
   "fold",
+  "hidden",
   "cells",
   "inTableSource",
   "spans",
@@ -729,7 +756,9 @@ export const checkConsistency = (view: EditorView, scope: CheckScope = "whole"):
     tail += 1;
   }
   const showingSource = new Set(
-    view.showsSelectionSource() ? linesShowingSource(note, selection) : [],
+    view.showsSelectionSource()
+      ? linesShowingSource(note, selection).filter((line) => line !== view.quietTitle())
+      : [],
   );
   const showingCalloutSource = new Set(
     view.showsSelectionSource()

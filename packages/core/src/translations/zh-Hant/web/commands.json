@@ -79,6 +79,18 @@
     "from": "Delete",
     "text": "刪除"
   },
+  "foldAll": {
+    "from": "Fold all",
+    "text": "全部收合"
+  },
+  "unfoldAll": {
+    "from": "Unfold all",
+    "text": "全部展開"
+  },
+  "foldSection": {
+    "from": "Fold or unfold this section",
+    "text": "收合或展開這一節"
+  },
   "lineTask": {
     "from": "Make a task or reschedule…",
     "text": "變成任務或改期…"

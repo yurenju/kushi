@@ -949,18 +949,20 @@ const createCallout = ({ depth }: Callout): HTMLElement => {
 /** The title line element each toggle was named after, so it is named again only when that is redrawn. */
 const namedAfter = new WeakMap<Element, Element>();
 
-/** A callout's title as it is read: without the marks around it, or its type's name when it has none. */
+/** The text of `spans` of `text`, a line's, as it is read: without the marks around it. */
+export const readsAs = (spans: readonly Span[], text: string): string =>
+  spans
+    .filter(({ role }) => role === "text" || role === "mark" || role === "link-separator")
+    .map(({ role, from, to }) => (role === "link-separator" ? " › " : text.slice(from, to)))
+    .join("")
+    .trim();
+
+/** A callout's title as it is read, or its type's name when it has none. */
 const calloutName = (note: NoteText, title: number): string => {
   const description = describeNoteLine(note, title);
   if (description.kind !== "callout-title") return panic(`line ${title} opens no callout`);
   if (description.untitled) return calloutTypeName(description.callout);
-  return description.spans
-    .filter(({ role }) => role === "text" || role === "mark" || role === "link-separator")
-    .map(({ role, from, to }) =>
-      role === "link-separator" ? " › " : lineText(note, title).slice(from, to),
-    )
-    .join("")
-    .trim();
+  return readsAs(description.spans, lineText(note, title));
 };
 
 const createCalloutToggle = (): HTMLElement => {
@@ -1099,13 +1101,20 @@ const markLines = (root: HTMLElement, attribute: string, marked: ReadonlySet<Ele
  * raw `#`s or `- [ ]`, so the selected marks are drawn selected; every other
  * task shows its box. The line the selection's focus is on is marked, so a
  * heading there shows its level marker. All of them hang outside the text,
- * so nothing moves.
+ * so nothing moves. Line `except` shows no source: the caret is on it because
+ * what is under it was folded.
  */
-export const showLineMarks = (root: HTMLElement, note: NoteText, selection: Selection): void => {
+export const showLineMarks = (
+  root: HTMLElement,
+  note: NoteText,
+  selection: Selection,
+  except: number | undefined,
+): void => {
   const lineElements = lineElementsOf(root);
+  const lines = linesShowingSource(note, selection).filter((line) => line !== except);
   const elementOf = (line: number): Element =>
     lineElements[line] ?? panic(`the editor has no line ${line}`);
-  markLines(root, SOURCE_ATTRIBUTE, new Set(linesShowingSource(note, selection).map(elementOf)));
+  markLines(root, SOURCE_ATTRIBUTE, new Set(lines.map(elementOf)));
   markLines(root, CARET_LINE_ATTRIBUTE, new Set([elementOf(selection.focus.line)]));
 };
 

@@ -77,7 +77,9 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
   return {
     show: (text, { section, bodyOnly = false, unfolded = false, lines } = {}) => {
       const note = parseNote(text.replace(/^\uFEFF/, ""));
-      const folds = unfolded ? { note, folded: new Set<number>() } : foldsOnOpening(note);
+      const folds = unfolded
+        ? { note, folded: new Set<number>(), sections: false }
+        : foldsOnOpening(note);
       const named = section === undefined ? undefined : sectionLines(note, section);
       const all = named ?? (bodyOnly ? noteBody(note) : wholeNote(note));
       const range = lines === undefined ? all : topLines(folds, all, lines);

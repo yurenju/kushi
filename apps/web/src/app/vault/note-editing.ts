@@ -39,8 +39,10 @@ import {
   countSelected,
   createNoteContent,
   isCollapsed,
+  keptFoldsOf,
   mergeByProperties,
   type NoteFolds,
+  openWithFolds,
   type Selection,
 } from "@kushi/core/editor/core/index.ts";
 import type { NodeId, PaneItem } from "@kushi/core/core/panes/index.ts";
@@ -94,7 +96,7 @@ type VaultServices = {
     "add" | "shown" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten" | "changed"
   >;
   /** What there is to come back to of a note left. */
-  readonly leftNotes: Pick<LeftNotes, "histories" | "placeIn" | "left" | "moved">;
+  readonly leftNotes: Pick<LeftNotes, "histories" | "placeIn" | "left" | "folds" | "moved">;
   /** The tasks the note's task lines are linked to. */
   readonly tasks: TasksOfNote;
   /** Where each save is recorded (診斷紀錄). */
@@ -368,7 +370,7 @@ export const openForPanes = (
 
   const linesNow = () => content.note().lines.map((line) => line.text);
 
-  /** Keeps where the note is in `it` as where it is left, unless a pane used after that one has it, or had it a moment ago. */
+  /** Keeps where the note is in `it`, and what is folded there, as where it is left, unless a pane used after that one has it, or had it a moment ago. */
   const keepPlace = (it: InPane) => {
     // Deleted, or let go of, or a day nothing was written on: there is nothing to come back to.
     if (whereabouts === "dropped") return;
@@ -383,6 +385,7 @@ export const openForPanes = (
     const top = place && { position: place.position, below: place.below };
     const { focus } = it.view.state().selection;
     leftNotes.left(path, { caret: focus, scrolled, ...(top && { top }) }, linesNow());
+    leftNotes.folds.left(path, keptFoldsOf(it.view.folds()));
   };
   /** The page may be about to go for good. */
   const keepPlaceNow = () => {
@@ -829,6 +832,7 @@ export const openForPanes = (
     pane: pane.id,
     inUse: pane.inUse,
     chooseTask: () => (view.canChooseTask() ? view.chooseTask : undefined),
+    folding: view.folding,
     counted: () => {
       const { note, selection } = view.state();
       const selected = !isCollapsed(selection) && showsSelection(view.element);
@@ -840,11 +844,15 @@ export const openForPanes = (
     },
   });
 
+  /** Of the other panes that have the note, the one used last. */
+  const anotherThan = (pane: PaneOfNote): InPane | undefined =>
+    shown
+      .filter((it) => it.pane.id !== pane.id)
+      .toSorted((a, b) => (a.pane.usedAfter(b.pane.id) ? -1 : 1))[0];
+
   /** Where the note begins in `pane`, not split from another: where it is in the pane used last that has it, or else where it was left. */
   const beginningHere = (pane: PaneOfNote): (InSight & { selection: Selection }) | undefined => {
-    const [another] = shown
-      .filter((it) => it.pane.id !== pane.id)
-      .toSorted((a, b) => (a.pane.usedAfter(b.pane.id) ? -1 : 1));
+    const another = anotherThan(pane);
     if (another !== undefined) {
       const { selection } = another.view.state();
       return {
@@ -856,6 +864,14 @@ export const openForPanes = (
     if (left === undefined) return undefined;
     const { line, column } = left.caret;
     return { place: left.top, scrolled: left.scrolled, selection: caret(line, column) };
+  };
+
+  /** What is folded as it begins there. */
+  const foldsHere = (pane: PaneOfNote): NoteFolds => {
+    const another = anotherThan(pane);
+    const folded =
+      another === undefined ? leftNotes.folds.of(path) : keptFoldsOf(another.view.folds());
+    return openWithFolds(content.note(), folded);
   };
 
   const showIn = (pane: PaneOfNote): ShownNote => {
@@ -903,7 +919,8 @@ export const openForPanes = (
       onOpenLink: links.open,
       typingArea: typingAreaAt(host),
       tasks: taskLines.forEditor,
-      ...(begins === undefined ? {} : { folds: begins.folds }),
+      foldsSections: true,
+      folds: begins?.folds ?? foldsHere(pane),
       ...(comesTo === undefined ? {} : { selection: comesTo.selection }),
       ...devEditorOptions,
     });
@@ -952,6 +969,7 @@ export const openForPanes = (
       void showFound(path);
     }
     openNotes.shown(path);
+    openNotes.changed();
     return {
       focus: view.focus,
       leaving: sight.leaving,

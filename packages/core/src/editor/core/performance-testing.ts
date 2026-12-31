@@ -15,6 +15,7 @@ import { heading, noteOf, section } from "./performance-notes.ts";
 
 export {
   caretSection,
+  CLICK,
   COMPOSITION_END,
   heading,
   KEY,

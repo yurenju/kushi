@@ -2,7 +2,6 @@ import "./editor.css";
 import { fromPromise, match, unreachable } from "@kushi/core/lib/result/index.ts";
 import {
   applyEditIntent,
-  calloutOpeningAt,
   caret as caretAt,
   changeBetween,
   comparePositions,
@@ -13,7 +12,11 @@ import {
   type EditIntent,
   editKindOf,
   type EditorState,
-  foldedCalloutAround,
+  foldableOn,
+  type Foldable,
+  foldAround,
+  foldablesIn,
+  foldHeadings,
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
@@ -24,6 +27,7 @@ import {
   noTableSources,
   sameCell,
   placeInTables,
+  sectionOf,
   selectInTables,
   stepInTables,
   tableAt,
@@ -49,7 +53,6 @@ import {
   type Position,
   positionAfter,
   positionBefore,
-  reachesInto,
   type Selection,
   selectAll,
   selectedText,
@@ -61,7 +64,9 @@ import {
   toggleFold,
   unfoldAllIn,
   unfoldFor,
+  unfoldSections,
   wholeNote,
+  withSections,
   withTaskLinesSet,
   wrappedRange,
 } from "@kushi/core/editor/core/index.ts";
@@ -113,6 +118,14 @@ import {
   showLineMarks,
   taskMarkAt,
 } from "./render.ts";
+import {
+  AFTER_TEXT,
+  foldToggleOf,
+  hasAfterText,
+  lineFoundIn,
+  sectionToggledAt,
+  showSectionFolds,
+} from "./section-folds.ts";
 import { createTableKeys } from "./table-keys.ts";
 import { attachTablePins } from "./table-pins.ts";
 import { showTaskTags, tagOfLine, type TaskTag, TASK_TAG_CLASS } from "./task-tags.ts";
@@ -168,8 +181,13 @@ export type EditorView = {
   readonly showImagePlace: (point: WindowPoint | undefined) => boolean;
   /** Says that the editor was moved on the screen other than by scrolling: what floats beside its text goes with it. */
   readonly moved: () => void;
-  /** Which callouts are folded, to hand to a view opened from this one (`EditorOptions.folds`). */
+  /** Which callouts, headings and list items are folded, to hand to a view opened from this one (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
+  /**
+   * What folds or unfolds several of its headings and list items, or the one
+   * its caret is in; undefined while none of them can fold.
+   */
+  readonly folding: () => Folding | undefined;
   /** Which of the note's tables are drawn as tables, and which were switched to their source. */
   readonly tables: () => TableView;
   /** What is at the top of the typing area, for another view to begin there; undefined while the note's start is in sight. */
@@ -202,9 +220,9 @@ export type EditorView = {
    */
   readonly pressing: () => boolean;
   /**
-   * The title line that stays drawn as a title with the caret at its end,
-   * because folding its callout put the caret there: the chevron stays where
-   * it was pressed, to be pressed again. Until the caret moves or text changes.
+   * The line that goes on showing no source with the caret at its end,
+   * because folding what is under it put the caret there: the chevron stays
+   * where it was pressed, to be pressed again. Until the caret moves or text changes.
    */
   readonly quietTitle: () => number | undefined;
   /**
@@ -216,6 +234,16 @@ export type EditorView = {
    */
   readonly settled: () => Promise<void>;
   readonly destroy: () => void;
+};
+
+/** The commands for the headings and list items of a note where any can fold (收合). Callouts stay as they are. */
+export type Folding = {
+  /** Folds every heading, the small ones too. */
+  readonly foldAll: () => void;
+  /** Unfolds every heading and list item. */
+  readonly unfoldAll: () => void;
+  /** Folds or unfolds the list item or the heading the caret is in; not there while it is in none that can fold. */
+  readonly foldSection?: () => void;
 };
 
 /** What the editor needs to know of the tasks its task lines are linked to. */
@@ -245,6 +273,8 @@ export type EditorOptions = {
    * as its `-` or `+` says.
    */
   readonly folds?: NoteFolds;
+  /** Whether headings and list items fold (收合) too, not only callouts. */
+  readonly foldsSections?: boolean;
   /** The selection it starts with, in the text as it is now; without it, the note's start. */
   readonly selection?: Selection;
   /** Where the images the note embeds come from; without it, embeds show no images. */
@@ -364,10 +394,15 @@ export const mountEditor = (
   element.translate = false;
   container.append(element);
   host.append(container);
-  let folds =
+  const foldsAtStart =
     options.folds === undefined
       ? foldsOnOpening(state.note)
       : foldsAfter(options.folds, state.note);
+  let folds = options.foldsSections === true ? withSections(foldsAtStart) : foldsAtStart;
+  const drawFolds = () => {
+    showFolds(element, folds);
+    showSectionFolds(element, folds);
+  };
   /** Which tables were switched to their source, in this view alone. */
   let sources = noTableSources(state.note);
   /** The tables as they are to be drawn for the selection as it is. */
@@ -392,7 +427,6 @@ export const mountEditor = (
   /** The tables as they are drawn. */
   let tables = tablesNow();
   renderNote(element, state.note, wholeNote(state.note), tables);
-  showFolds(element, folds);
   const { tasks } = options;
   /** Draws the tags of the lines `drawn`, or of every line. */
   const refreshTaskTags = (drawn?: readonly number[]) => {
@@ -401,7 +435,12 @@ export const mountEditor = (
       showTaskTags(lineElementsOf(element), state.note, tasks.tagOf, drawn);
     }
   };
-  refreshTaskTags();
+  /** `refreshTaskTags`, and what is folded: a line's 「⋯」 goes by its tag. */
+  const refreshAroundText = (drawn?: readonly number[]) => {
+    refreshTaskTags(drawn);
+    if (composition === undefined) drawFolds();
+  };
+  refreshAroundText();
   const caret = createCaret(container, element, options);
   const scale = () => options.plane?.scale() ?? 1;
   const images =
@@ -482,36 +521,70 @@ export const mountEditor = (
       ? foldedOnto.line
       : undefined;
 
-  /** Draws `next` as the callouts that are folded, if that is any change. */
+  /** Draws `next` as what is folded, if that is any change. */
   const setFolds = (next: NoteFolds) => {
     if (next === folds) return;
     folds = next;
-    showFolds(element, folds);
+    drawFolds();
   };
 
   /**
-   * Folds or unfolds the callout with its title on line `title`. The focus
-   * stays where it is, and the selection too, unless one of its ends would
-   * be hidden: then the caret goes to the end of the title, which goes on
-   * showing as a title.
+   * Folds as `next` says, asked for by the person. The focus stays where it
+   * is, and the selection too, unless one of its ends would be hidden: then
+   * the caret goes to the end of the line that hides it, which goes on
+   * showing no source.
    */
-  const toggleCallout = (title: number) => {
-    const callout = calloutOpeningAt(state.note, title);
-    if (callout === undefined) return;
+  const foldAs = (next: NoteFolds) => {
     state = syncedState();
-    const next = toggleFold(folds, title);
-    if (!next.folded.has(title) || !reachesInto(state.note, callout, state.selection)) {
+    const { anchor, focus } = state.selection;
+    const isReached = unfoldFor(next, state.selection) !== next;
+    const hiding = isReached
+      ? (foldAround(next, focus.line) ?? foldAround(next, anchor.line))
+      : undefined;
+    if (hiding === undefined) {
       setFolds(next);
       caret.update();
       return;
     }
-    foldedOnto = { line: title, column: lineText(state.note, title).length };
+    foldedOnto = { line: hiding.from, column: lineText(state.note, hiding.from).length };
     state = setSelection(state, { anchor: foldedOnto, focus: foldedOnto });
     if (document.activeElement === element) showSelection();
     else showSelectionUnfocused();
     setFolds(next);
     caret.update();
     checkAfterInput([]);
+  };
+
+  /** Folds or unfolds what line `title` is the first line of. */
+  const toggleFoldAt = (title: number) => {
+    if (foldableOn(folds, title) !== undefined) foldAs(toggleFold(folds, title));
+  };
+
+  /** Folds as `next` makes of the folds, for a command. What is at the top of the page stays there, or what hides it does. */
+  const foldByCommand = async (next: (folds: NoteFolds) => NoteFolds) => {
+    if (composition !== undefined) {
+      element.blur();
+      await settled();
+      if (destroyed) return;
+    }
+    const place = sight.place();
+    foldAs(next(folds));
+    if (place !== undefined) sight.show(place);
+  };
+  const folding = (): Folding | undefined => {
+    if (!foldablesIn(folds).some(({ kind }) => kind !== "callout")) return undefined;
+    const atCaret = (now: NoteFolds) => sectionOf(now, state.selection.focus.line);
+    const toggleAtCaret = (now: NoteFolds) => {
+      const section = atCaret(now);
+      return section === undefined ? now : toggleFold(now, section.from);
+    };
+    return {
+      foldAll: () => void foldByCommand(foldHeadings),
+      unfoldAll: () => void foldByCommand(unfoldSections),
+      ...(atCaret(folds) === undefined
+        ? {}
+        : { foldSection: () => void foldByCommand(toggleAtCaret) }),
+    };
   };
 
   /**
@@ -533,8 +606,8 @@ export const mountEditor = (
     const now = lineElementsOf(element).indexOf(line);
     if (now !== -1) act(now);
   };
-  /** Folds or unfolds the callout with its title on line `title`. */
-  const pressCallout = (title: number) => pressLine(title, toggleCallout);
+  /** `toggleFoldAt`, for a press on line `title`. */
+  const pressFold = (title: number) => pressLine(title, toggleFoldAt);
 
   /**
    * Draws the tables again whose look the selection changed: the one of a
@@ -554,7 +627,7 @@ export const mountEditor = (
     tables = next;
     const none = { from: 0, removed: 0, inserted: 0 };
     const drawn = renderChange(element, state.note, none, tables);
-    refreshTaskTags(drawn);
+    refreshAroundText(drawn);
     followTables(drawn);
     images.sync();
     return true;
@@ -588,7 +661,7 @@ export const mountEditor = (
     if (!pressing) refreshTables();
     // Whatever put the caret into folded content, it has to be seen there.
     setFolds(unfoldFor(folds, state.selection));
-    showLineMarks(element, state.note, state.selection);
+    showLineMarks(element, state.note, state.selection, quietTitle());
     showCurrentCell(element, tables, state.selection);
     if (pressing) return;
     showCalloutSource(element, state.note, state.selection, quietTitle());
@@ -648,7 +721,7 @@ export const mountEditor = (
     if (
       comparePositions(anchor, outside.anchor) === 0 &&
       comparePositions(focus, outside.focus) === 0 &&
-      !isPastTag()
+      !isPastText()
     ) {
       selectionMoved();
       return;
@@ -734,9 +807,8 @@ export const mountEditor = (
     state = withSelection(state.selection);
     tables = tablesNow();
     const drawn = renderChange(element, state.note, redraw, tables);
-    refreshTaskTags(drawn);
     folds = foldsAfter(folds, state.note, change);
-    showFolds(element, folds);
+    refreshAroundText(drawn);
     followTables(drawn);
     images.sync();
     show();
@@ -751,16 +823,31 @@ export const mountEditor = (
 
   /**
    * Whether a deletion would take folded content no one selected: Delete at
-   * the end of a folded title, or a word next to a folded callout. It then
-   * unfolds what it would have taken, to be seen before it goes.
+   * the end of a folded line, a word next to what is folded, or Backspace at
+   * the start of the line after what a heading or list item hides, which
+   * would join the two. It then unfolds that, to be seen before it goes.
    */
   const deletesUnseen = (intent: EditIntent, selection: Selection, targeted: boolean): boolean => {
     const deletes =
       (intent._tag === "DeleteSelection" && targeted) ||
       (intent._tag === "DeleteForward" && isCollapsed(selection));
-    if (!deletes) return false;
-    const { start, end } = orderedRange(deletedRange({ note: state.note, selection }));
-    return hiddenBetween(folds, start, end);
+    if (deletes) {
+      const { start, end } = orderedRange(deletedRange({ note: state.note, selection }));
+      return hiddenBetween(folds, start, end);
+    }
+    return intent._tag === "DeleteBackward" && sectionBefore(selection) !== undefined;
+  };
+
+  /** The hidden line of a heading or list item that a caret in `selection` is right after, if it is. */
+  const sectionBefore = ({ anchor, focus }: Selection): Selection | undefined => {
+    if (comparePositions(anchor, focus) !== 0 || focus.column > 0 || focus.line === 0)
+      return undefined;
+    const line = focus.line - 1;
+    const around = foldAround(folds, line);
+    if (around === undefined || around.kind === "callout" || focus.line <= around.to) {
+      return undefined;
+    }
+    return caretAt(line, lineText(state.note, line).length);
   };
 
   /** See `EditorView.setReadOnly`. */
@@ -809,7 +896,10 @@ export const mountEditor = (
           : range;
     const target = targeted === undefined ? synced : setSelection(state, targeted);
     if (deletesUnseen(intent, target.selection, range !== undefined)) {
-      setFolds(unfoldAllIn(folds, deletedRange(target)));
+      const before = intent._tag === "DeleteBackward" ? sectionBefore(target.selection) : undefined;
+      setFolds(
+        before === undefined ? unfoldAllIn(folds, deletedRange(target)) : unfoldFor(folds, before),
+      );
       caret.update();
       checkAfterInput([]);
       return;
@@ -873,7 +963,7 @@ export const mountEditor = (
       if (element.contains(document.activeElement)) showSelection();
       else if (selectionSourceShown) showSource();
     });
-    if (another) refreshTaskTags();
+    if (another) refreshAroundText();
     if (top !== undefined) sight.keep({ ...top, position: moved(top.position) });
   };
 
@@ -982,39 +1072,59 @@ export const mountEditor = (
   const syncedState = (): EditorState => {
     if (held !== undefined) return state;
     const selection = readDomSelection(element);
-    return selection === undefined ? state : setSelection(state, selection);
+    if (selection === undefined) return state;
+    return setSelection(state, isBesideFoldToggle() ? atTextStart(selection, false) : selection);
   };
 
-  /** Whether the tag after a line is between two places next to each other: the browser would stop at it. */
-  const crossesTag = (a: Position, b: Position): boolean =>
-    a.line !== b.line && tagOfLine(lineElementsOf(element)[Math.min(a.line, b.line)]) !== undefined;
+  /** Whether what is drawn after a line's text is between two places next to each other: the browser would stop at it. */
+  const crossesAfterText = (a: Position, b: Position): boolean =>
+    a.line !== b.line && hasAfterText(lineElementsOf(element)[Math.min(a.line, b.line)]);
 
   /**
-   * Whether the browser put the caret past the tag after a line, where an IME
-   * would compose, or in it, as End does in Firefox, where the text of an IME
-   * would be lost.
+   * Whether the browser put the caret past what is drawn after a line's text,
+   * where an IME would compose, or in it, as End does in Firefox, where the
+   * text of an IME would be lost.
    */
-  const isPastTag = (): boolean => {
+  const isPastText = (): boolean => {
     const node = document.getSelection()?.focusNode;
     if (!(node instanceof Element) || !element.contains(node)) return false;
-    return tagOfLine(node) !== undefined || node.classList.contains(TASK_TAG_CLASS);
+    return hasAfterText(node) || node.matches(AFTER_TEXT);
+  };
+
+  /** Whether the browser put the caret beside the chevron a line starts with, which it came past to the text. */
+  const isBesideFoldToggle = (): boolean => {
+    const {
+      focusNode = null,
+      focusOffset = 0,
+      isCollapsed: isCaret,
+    } = document.getSelection() ?? {};
+    return (
+      isCaret === true &&
+      focusNode instanceof Element &&
+      element.contains(focusNode) &&
+      focusOffset <= 1 &&
+      foldToggleOf(focusNode) !== undefined
+    );
   };
 
   /**
    * Where one character left or right of `focus` is, when that is in folded
-   * content: past all of it, at the end of the title or the start of the line
-   * after it. With no line after it, the caret stays.
+   * content: past all of it, at the end of the line that hides it or the start of the
+   * line after it. With no line after it, the caret stays.
    */
   const pastFolded = (direction: "backward" | "forward", focus: Position): Position | undefined => {
     const backward = direction === "backward";
     const next = backward ? positionBefore(state.note, focus) : positionAfter(state.note, focus);
-    const callout = foldedCalloutAround(folds, next.line);
-    if (callout === undefined || foldedCalloutAround(folds, focus.line) !== undefined) {
-      return undefined;
-    }
-    if (backward) return { line: callout.from, column: lineText(state.note, callout.from).length };
-    return callout.to + 1 < lineCount(state.note) ? { line: callout.to + 1, column: 0 } : focus;
+    const around = foldAround(folds, next.line);
+    if (around === undefined || foldAround(folds, focus.line) !== undefined) return undefined;
+    return besideFold(around, backward);
   };
+
+  /** Right before what `foldable` hides, or right after it; with no line after it, before it. */
+  const besideFold = ({ from, to }: Foldable, before: boolean): Position =>
+    before || to + 1 >= lineCount(state.note)
+      ? { line: from, column: lineText(state.note, from).length }
+      : { line: to + 1, column: 0 };
 
   /**
    * Where a caret move ends when the editor makes it itself: into or inside
@@ -1025,7 +1135,7 @@ export const mountEditor = (
    * short of it. Undefined leaves the move to the browser.
    */
   const motionTarget = (
-    motion: Exclude<Motion, "lineEnd" | RowMove>,
+    motion: Exclude<Motion, "lineEnd" | "wordLeft" | "wordRight" | RowMove>,
     selection: Selection,
   ): Position | undefined => {
     const { focus } = selection;
@@ -1051,7 +1161,22 @@ export const mountEditor = (
     const inHanging = stepInHangingText(state.note, focus, backward ? "backward" : "forward");
     if (inHanging !== undefined) return inHanging;
     const next = backward ? positionBefore(state.note, focus) : positionAfter(state.note, focus);
-    return touchesHiddenSource(element, next) || crossesTag(focus, next) ? next : undefined;
+    return touchesHiddenSource(element, next) || crossesAfterText(focus, next) ? next : undefined;
+  };
+
+  /**
+   * A key of the browser's own (a word sideways, in Firefox) took the focus
+   * from `from` into what a heading or list item hides: it goes on past it.
+   * Not to be seen there, which would unfold it.
+   */
+  const passFolded = (from: Position) => {
+    const { anchor, focus } = state.selection;
+    const around = foldAround(folds, focus.line);
+    if (around === undefined || around.kind === "callout") return;
+    const past = besideFold(around, comparePositions(focus, from) < 0);
+    const isCaret = isCollapsed(state.selection);
+    state = setSelection(state, { anchor: isCaret ? past : anchor, focus: past });
+    writeDomSelection(element, state.selection);
   };
 
   /** Whether ↑ from `selection` leaves the editor: a caret on the note's first visual row. */
@@ -1149,7 +1274,7 @@ export const mountEditor = (
     if (readOnly || tables.shown.length === 0) return false;
     const { selection } = syncedState();
     const from = extend ? selection.focus : leftFrom(move, selection);
-    const hides = (line: number) => foldedCalloutAround(folds, line)?.from;
+    const hides = (line: number) => foldAround(folds, line)?.from;
     const to = tableKeys.move({
       note: state.note,
       tables: tables.shown,
@@ -1179,7 +1304,11 @@ export const mountEditor = (
     }
     // Without Shift, the browser collapses a selection to one of its ends.
     if (motion !== "lineStart" && !extend && !isCollapsed(selection)) return false;
-    const target = motionTarget(motion, selection);
+    // Words are the browser's, but from beside what is folded some stay where they are.
+    const target =
+      motion === "wordLeft" || motion === "wordRight"
+        ? pastFolded(motion === "wordLeft" ? "backward" : "forward", selection.focus)
+        : motionTarget(motion, selection);
     if (target === undefined) return false;
     select({ anchor: extend ? selection.anchor : target, focus: target });
     caret.follow();
@@ -1241,7 +1370,7 @@ export const mountEditor = (
     followIfTyped(followsCompositionEnd);
     shared.tell();
     // Left as they were while it lasted.
-    refreshTaskTags();
+    refreshAroundText();
     shared.runWaiting();
     tellLineLeft();
     handled();
@@ -1356,12 +1485,17 @@ export const mountEditor = (
         // Not when the caret is where it was: the editor's own writing of the
         // selection, or the focus coming back to someone reading elsewhere.
         const moved = selectionPending();
+        const before = state.selection.focus;
         state = syncedState();
+        if (moved && !pressing && !pressedLast) passFolded(before);
         // Page Up and Page Down, which only the browser can make, may end in
         // hanging text; so may ↑ and ↓ in Firefox, at an item with no text.
         const focusNode = document.getSelection()?.focusNode ?? null;
         if (moved && vertical !== undefined && focusNode !== null && isHanging(focusNode)) {
           select(atTextStart(state.selection, !isCollapsed(state.selection)));
+        }
+        if (moved && isBesideFoldToggle()) {
+          select(atTextStart(state.selection, false));
         }
         // Setting the selection would lose the column ↑ and ↓ come back to,
         // which matters little in the source a callout hides: it is short, at
@@ -1414,8 +1548,8 @@ export const mountEditor = (
     if (box !== undefined) return () => void pressLine(box, (line) => toggleTask(line, true));
     const table = tableToggledAt(element, target);
     if (table !== undefined) return () => void pressLine(table, toggleTable);
-    const title = calloutToggledAt(element, target);
-    return title === undefined ? undefined : () => void pressCallout(title);
+    const title = sectionToggledAt(element, target) ?? calloutToggledAt(element, target);
+    return title === undefined ? undefined : () => void pressFold(title);
   });
   const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
     element.focus();
@@ -1512,9 +1646,16 @@ export const mountEditor = (
       void pressLine(table, toggleTable);
       return;
     }
+    const section = sectionToggledAt(element, event.target);
+    if (section !== undefined) {
+      // A finger's tap was taken already (`attachTapping`): this was a long press.
+      const isLongPress = event instanceof PointerEvent && event.pointerType === "touch";
+      if (!isLongPress) void pressFold(section);
+      return;
+    }
     if (event.target instanceof Element && event.target.closest(`.${CALLOUT_TOGGLE_CLASS}`)) {
       const title = calloutToggledAt(element, event.target);
-      if (title !== undefined) void pressCallout(title);
+      if (title !== undefined) void pressFold(title);
       return;
     }
     const button = copyButtonOf(event.target);
@@ -1534,8 +1675,16 @@ export const mountEditor = (
       }),
     );
   };
+  /** The browser found what was looked for in the page where it is folded away. */
+  const onFound = (event: Event) => {
+    const line = lineFoundIn(element, event.target);
+    if (line === undefined) return;
+    setFolds(unfoldFor(folds, caretAt(line, 0)));
+    caret.update();
+  };
   element.addEventListener("mousedown", onMouseDown);
   element.addEventListener("click", onClick);
+  element.addEventListener("beforematch", onFound);
 
   const view: EditorView = {
     element,
@@ -1547,7 +1696,7 @@ export const mountEditor = (
       lineLeftListeners.add(listener);
       return () => lineLeftListeners.delete(listener);
     },
-    refreshTaskTags: () => refreshTaskTags(),
+    refreshTaskTags: () => refreshAroundText(),
     lineOfTaskTag,
     canChooseTask: () => composition === undefined && tagAtCaret() !== undefined,
     chooseTask,
@@ -1571,6 +1720,7 @@ export const mountEditor = (
     showImagePlace,
     moved: () => suggestions.moved(),
     folds: () => folds,
+    folding,
     tables: () => tables,
     place: sight.place,
     showPlace: sight.show,
@@ -1601,6 +1751,7 @@ export const mountEditor = (
       element.removeEventListener("scroll", onFocusChange, { capture: true });
       element.removeEventListener("mousedown", onMouseDown);
       element.removeEventListener("click", onClick);
+      element.removeEventListener("beforematch", onFound);
       caret.destroy();
       dropLine.hide();
       lineLeftListeners.clear();

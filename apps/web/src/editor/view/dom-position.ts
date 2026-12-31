@@ -59,6 +59,14 @@ export const LINE_CLASS = "kushi-line";
 export const lineElementsOf = (root: HTMLElement): HTMLElement[] =>
   Array.from(root.querySelectorAll<HTMLElement>(`.${LINE_CLASS}`));
 
+/**
+ * Whether a folded callout, heading or list item hides `element`.
+ * `checkVisibility` alone says that an element hidden until it is found is
+ * seen, and only what is in it is not.
+ */
+export const isFoldedAway = (element: Element): boolean =>
+  !element.checkVisibility() || element.closest("[hidden]") !== null;
+
 /** Whether `node` is in hanging text (see `HANGING_ATTRIBUTE`). */
 export const isHanging = (node: Node): boolean =>
   (node instanceof Element ? node : node.parentElement)?.closest(`[${HANGING_ATTRIBUTE}]`) != null;
@@ -280,6 +288,10 @@ const domInCell = (
   return end === null ? { node: cell, offset: 0 } : pointBefore(end);
 };
 
+/** The `<br>` a line that ends in hanging text, or has no text, ends in; only what is drawn after its text comes later. */
+export const lineBreakOf = (lineElement: Element): HTMLBRElement | undefined =>
+  lineElement.querySelector<HTMLBRElement>(":scope > br") ?? undefined;
+
 /** The DOM point for a model position. Panics on a position the DOM does not have. */
 export const domFromPosition = (
   root: HTMLElement,
@@ -294,7 +306,7 @@ export const domFromPosition = (
   const texts = textNodesOf(lineElement);
   // A line that ends in hanging text ends in a <br> (see render.ts): the
   // caret at its end goes before the <br>, in the line's flow.
-  const br = lineElement.lastChild instanceof HTMLBRElement ? lineElement.lastChild : undefined;
+  const br = lineBreakOf(lineElement);
   for (const [index, text] of texts.entries()) {
     // Right after hanging text, the caret belongs to what follows it.
     const followed = index < texts.length - 1 || br !== undefined;
@@ -305,7 +317,7 @@ export const domFromPosition = (
     remaining -= text.length;
   }
   if (remaining === 0 && br !== undefined) {
-    return { node: lineElement, offset: lineElement.childNodes.length - 1 };
+    return pointBefore(br);
   }
   if (texts.length === 0 && position.column === 0) return { node: lineElement, offset: 0 };
   return panic(`column ${position.column} is past the end of line ${position.line}`);
@@ -408,8 +420,9 @@ const isCollapsedSource = ({ shown, whole }: DrawnText): boolean => !shown && wh
  */
 export const outsideHiddenSource = (root: HTMLElement, position: Position): Position => {
   const { line, column } = position;
-  // In a folded callout nothing of the line is drawn, so it has no ends on screen.
-  if (lineElementsOf(root)[line]?.checkVisibility() !== true) return position;
+  // Folded away, nothing of the line is drawn, so it has no ends on screen.
+  const lineElement = lineElementsOf(root)[line];
+  if (lineElement === undefined || isFoldedAway(lineElement)) return position;
   const texts = drawnTextsAt(root, position);
   const after = texts.filter((text) => text.to > column);
   if (after.length > 0 && after.every(isCollapsedSource)) {

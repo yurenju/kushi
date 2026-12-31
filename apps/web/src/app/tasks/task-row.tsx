@@ -10,7 +10,7 @@ import {
   tagsBeside,
   taskName,
 } from "@kushi/core/core/tasks/index.ts";
-import { isCommandShiftOnly } from "../../editor/view/index.ts";
+import { isCommandShiftOnly, isFoldControl } from "../../editor/view/index.ts";
 import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
@@ -404,6 +404,7 @@ const WideRow = (props: TaskRowProps) => {
       {edited && hasDescription && (
         <TaskDescription
           ref={description}
+          of={task.id}
           startsWith={() => editing.typed()?.description ?? task.description}
           readOnly={!editable}
           onType={(typed) => editing.onType({ description: typed })}
@@ -473,14 +474,20 @@ const DescriptionShown = (props: {
       event.preventDefault();
       event.stopPropagation();
     }}
-    onClick={props.onEdit}
+    // What folds a part of it only does that.
+    onClick={({ target }) => {
+      if (!isFoldControl(target)) props.onEdit();
+    }}
+    onFocus={({ target }) => {
+      if (!isFoldControl(target)) props.onEdit();
+    }}
   >
     <TaskDescription
+      of={props.task.id}
       startsWith={() => props.task.description}
       readOnly
       hint={t(props.editable ? tasksMessages.addDescription : tasksMessages.noDescription)}
       onType={() => {}}
-      onFocus={props.onEdit}
       onEscape={() => {}}
       onOpenLink={props.onOpenLink}
     />

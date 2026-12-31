@@ -5,6 +5,7 @@ import {
   ActivityIcon,
   DeleteIcon,
   FlagIcon,
+  FoldAllIcon,
   MoveIcon,
   PrintIcon,
   PublishIcon,
@@ -12,6 +13,7 @@ import {
   SettingsIcon,
   SplitIcon,
   SwitchIcon,
+  UnfoldAllIcon,
   UnpublishIcon,
 } from "../menu-icons.tsx";
 import { BottomSheet } from "./bottom-sheet.tsx";
@@ -30,6 +32,8 @@ const DANGEROUS: ReadonlySet<CommandName> = new Set<CommandName>(["deleteNote"])
 /** The icons of the commands in the menus a phone has; a canvas (白板) is not added to there. */
 const ICONS: Partial<Record<CommandName, ComponentType>> = {
   splitRight: SplitIcon,
+  foldAll: FoldAllIcon,
+  unfoldAll: UnfoldAllIcon,
   renameNote: RenameIcon,
   moveNote: MoveIcon,
   publishNote: PublishIcon,

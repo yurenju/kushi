@@ -122,16 +122,18 @@
  * its first row: with a mouse only, and seen with the chevron it is beside
  * (.kushi-fold-toggle), or alone where nothing folds. A press on it is one on
  * the chevron, or puts the caret before the text. Its box is as wide for
- * every level, so the chevron is in one place.
+ * every level, so the chevron is in one place, and reaches the text, so the
+ * line stays pointed at on the way from one to the other.
  */
 .kushi-heading-mark::before {
   display: none;
   position: absolute;
   inset-block: 0;
-  inset-inline-end: var(--level-gap);
+  inset-inline-end: 0;
+  align-content: center;
+  box-sizing: content-box;
   inline-size: var(--level-width);
-  block-size: fit-content;
-  margin-block: auto;
+  padding-inline-end: var(--level-gap);
   color: var(--ink-muted);
   font: var(--note-level);
   font-variant-numeric: tabular-nums;
@@ -489,7 +491,10 @@
     opacity: 1;
   }
 
-  /* Only in an editor: not in a note only to be read (read-only.ts), nor on paper. */
+  /*
+   * Only where the chevron is, also while the editor takes no changes: not in
+   * a note drawn only to be read (read-only.ts), nor on paper.
+   */
   @media not print {
     .kushi-editor-text[contenteditable]
       .kushi-line:not([data-show-source]):is(

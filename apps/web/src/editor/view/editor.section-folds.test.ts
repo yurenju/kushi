@@ -203,7 +203,7 @@ describe("folding a heading", () => {
 });
 
 describe("where the toggle is, with a mouse", () => {
-  test("left of the text, seen only while pointed at, focused or folded", async () => {
+  test("left of the text, seen only while pointed at, focused, folded or with the caret", async () => {
     const view = mount(NOTE);
     await placeCaret(view, 0, 1);
     await mouse.move(5, 700);
@@ -230,7 +230,7 @@ describe("where the toggle is, with a mouse", () => {
     expect([opacityOf(toggle), level().display]).toEqual(["1", "block"]);
     // The chevron's 14px, at the start of what is pressed; the level ends 8px before the text.
     const chevronEnd = toggle.getBoundingClientRect().left + 14;
-    const levelEnd = mark.getBoundingClientRect().right - Number.parseFloat(level().right);
+    const levelEnd = mark.getBoundingClientRect().right - Number.parseFloat(level().paddingRight);
     expect(levelEnd - Number.parseFloat(level().width)).toBeGreaterThanOrEqual(chevronEnd - 3.5);
     expect(charBox(view, 1, 3).left - levelEnd).toBeCloseTo(8, 0);
     // A press on the level is one on the chevron.

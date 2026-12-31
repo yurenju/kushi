@@ -454,7 +454,7 @@
     padding-inline: var(--space-5);
   }
 
-  & .kushi-editor {
+  & .kushi-editor:not(.task-description > *) {
     --level-gap: var(--level-gap-tight);
     --level-chevron: var(--level-chevron-tight);
   }

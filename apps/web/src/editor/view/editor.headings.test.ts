@@ -152,6 +152,11 @@ describe("headings", () => {
     await mouse.move(line.left + 5, line.bottom - 8);
     expect(levelOf(view, 1)).toBe("H2");
     const mark = markOf(view, 1).getBoundingClientRect();
+    // On the way there it stays: the space between them is part of it.
+    for (const left of [2, 5, 8]) {
+      await mouse.move(mark.right - left, line.bottom - 8);
+      expect(levelOf(view, 1)).toBe("H2");
+    }
     await mouse.click(mark.right - 12, mark.top + mark.height / 2);
     await view.settled();
     expect(view.state().selection).toEqual(caret(1, 3));

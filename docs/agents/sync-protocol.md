@@ -14,6 +14,8 @@
 伺服器和 client 不會同時更新：使用者的瀏覽器分頁可能比伺服器舊，也可能比伺服器新。`API_VERSION` 只在真的不相容時才加一（client 接受目前和前一個版本，見 `checkApiVersion`），所以平常的擴充都要讓兩邊互相容忍：
 
 - **新欄位一律選填，舊 client 要能忽略它。** client 的 parser 只取它認得的欄位，多出來的欄位不會出錯，例如 `create` 事件的 `conflictOf`。檔案的修改時間（modification time，`modifiedAt`）也是這樣加的：舊伺服器的清單和升級前記下的變更事件沒有它，client 要當成「不知道」，不能假設一定有；`applyChange` 遇到沒有它的 `write` 會留著上次知道的時間。
+- **筆記標題（`title`）也是選填**，在檔案清單、`write` 和 `create` 事件、寫入的回應裡，是筆記的 `title` 屬性（`noteTitleOf`）。有三種情況：文字是標題，`null` 是這篇筆記確定沒有，不帶這個欄位是不知道（不是筆記、舊伺服器、升級前記下的事件、伺服器沒有當文字存的檔案）。和修改時間不同，`applyChange` 遇到不帶 `title` 的 `write` 要丟掉上次知道的，因為內容已經換了。不知道時，client 用這台裝置讀過的，再沒有就用檔名。
+- 瀏覽器快取裡從前留下的清單沒有 `title` 時，每次載入頁面最多多列一次來補（`fillIn`）；本機副本記在同步狀態的 `titles`，沒有這一欄的舊狀態等下一次完整同步補上。
 - **`move` 的 `notRewritten` 也是選填**：伺服器說哪些 Canvas 可能還寫著舊路徑，沒有時不帶這個欄位。舊伺服器不改寫 Canvas，也不會說；舊 client 忽略它，收到 Canvas 的 `renameLinks` 寫入就照一般的變更下載。
 - **`move` 的 `descriptions` 也是選填**：伺服器改了幾個任務的說明裡的連結（`rewritten`），還有沒有改不了的（`left`，任務檔案讀不懂、版本較新，或改了會超過上限）。沒有要改的就不帶。舊伺服器不改說明，也不會說；新的 client 不補改，說明的連結就留著舊名稱。
 - **`move` 帶 `links: "rewrite"` 時，任務檔案和設定檔也在同一步跟著改**，搬單一檔案時也會改到任務（說明裡的連結）（`sync/server-move.ts` 的 `filesFollowing`），記成 `reason: "edit"` 的 `write`，放在所有 `renameLinks` 的寫入之後：`createRelinkLog` 把搬移後面連續的 `renameLinks` 當成能重做的改寫，標錯的話 client 會用自己的版本蓋掉它。它們不列在 `rewritten`。伺服器沒有回報自己會不會做：新的 client 不改任務檔案，所以連到舊伺服器時搬了目錄，任務的連結會斷，要重新選；設定檔則由 client 重讀之後補上。
@@ -37,7 +39,7 @@
 照合約實作。容易漏的地方：
 
 - 每個寫入操作記下是誰做的；`asDevice`、`asIntegrationKey` 會用另一個身分開同一個筆記庫，新操作在那裡也要分得出身分（例如整合金鑰不能 `report`）。
-- 檔案的內容都由 `store` 存，修改時間也在那裡記：預設是現在，也就是把這次當成 client 的寫入。伺服器自己改寫內容（`renameLinks`）時要傳入檔案原本的時間。Worker 的 `storeFile` 是同一條規則。
+- 檔案的內容都由 `store` 存，修改時間也在那裡記：預設是現在，也就是把這次當成 client 的寫入。伺服器自己改寫內容（`renameLinks`）時要傳入檔案原本的時間。Worker 的 `storeFile` 是同一條規則。筆記標題也在這裡從內容算出來。
 - 縮圖不真的縮小圖片，回一張顏色由內容 hash 決定的 160×160 WebP（`plainThumbnail`）。哪些檔案沒有縮圖，由兩個實作共用的 `canHaveThumbnail`（`thumbnails.ts`）決定。
 - 時間要用 `now` 選項給的時鐘（`clock()`），不要直接呼叫 `Date.now()`：app 和同步核心的測試用 `now` 把時間固定住。
 

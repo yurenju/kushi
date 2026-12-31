@@ -295,6 +295,22 @@ describe.runIf(inChromium)("in a note of 3,000 lines of headings and lists", () 
     expect(await workPerInput(view, CLICK, press)).toBeLessThan(LIMIT_MS);
   });
 
+  test("in one list of 3,000 items under one, a key typed and folding it stay under the limit", async () => {
+    const items = Array.from({ length: 3_000 }, (_, index) => {
+      const mark = ["- 項目", "- [ ] 任務", "1. 第幾"][index % 3] ?? "";
+      return `${"  ".repeat((index % 4) + 1)}${mark} ${index}`;
+    });
+    const view = await mountPlain()(["- 全部", ...items].join("\n"));
+    await placeCaret(view, LINE, 12);
+    const type = () => userEvent.keyboard("a");
+    expect(await workPerInput(view, KEY, type)).toBeLessThan(LIMIT_MS);
+    await placeCaret(view, 0, 4);
+    (lineAt(view, 0).querySelector("button") ?? panic("no toggle")).focus();
+    const press = () => userEvent.keyboard("{Enter}");
+    const unfold = async () => view.folding()?.unfoldAll();
+    expect(await workPerInput(view, CLICK, press, unfold)).toBeLessThan(LIMIT_MS);
+  });
+
   test("folding all of it stays under the limit", async () => {
     const view = await mounted();
     const button = document.createElement("button");

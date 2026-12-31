@@ -396,6 +396,157 @@ describe("editing around what a heading hides", () => {
   });
 });
 
+describe("folding list items", () => {
+  /** Of every kind, each on a line with a deeper one under it but the last. */
+  const LISTS = [
+    "- 圓點",
+    "  - [ ] 勾選框",
+    "    1. 有序",
+    "       - 深",
+    "10. 兩位數",
+    "    - [x] 做完",
+    "- [ ] 買票 ^t-1",
+    "  - 訂位",
+    "",
+    "    寫在下面",
+    "- 沒有下層",
+    "",
+    "正文",
+  ].join("\n");
+  const tasks: EditorOptions["tasks"] = {
+    tagOf: (id) => (id === "t-1" ? { text: "明天" } : undefined),
+    choose: () => {},
+    finishing: () => [],
+    linkMoved: () => {},
+  };
+  const mountLists = async () => {
+    const view = mount(LISTS, { tasks });
+    await placeCaret(view, 12, 0);
+    return view;
+  };
+
+  test("an item of any kind hides the deeper ones right under it; one with none has no toggle", async () => {
+    const view = await mountLists();
+    expect(foldsOf(view).flatMap((fold, line) => (fold === undefined ? [] : [line]))).toEqual([
+      0, 1, 2, 4, 6,
+    ]);
+    for (const [line, hidden] of [
+      [2, [3]],
+      [1, [2, 3]],
+      [0, [1, 2, 3]],
+      [4, [1, 2, 3, 5]],
+      [6, [1, 2, 3, 5, 7, 8, 9]],
+    ] as const) {
+      await press(view, line);
+      expect(hiddenIn(view)).toEqual(hidden);
+    }
+    expect(view.text()).toBe(LISTS);
+    // Opened again, those inside are as they were.
+    await press(view, 0);
+    expect(foldedIn(view)).toEqual([1, 2, 4, 6]);
+  });
+
+  test("the toggle is left of the bullet, the number or the box, over neither, at every level", async () => {
+    const view = await mountLists();
+    /** A bullet is 5px wide and a box 12, `marker-gap` left of the text; a number is text itself. */
+    const drawn = { 0: 5, 1: 12, 2: undefined, 4: undefined, 6: 12 };
+    for (const [at, width] of Object.entries(drawn)) {
+      const line = Number(at);
+      const element = lineAt(view, line);
+      const { left, top } = element.getBoundingClientRect();
+      const text = left + parseFloat(getComputedStyle(element).paddingInlineStart);
+      const number = (element.textContent ?? "").search(/\d/);
+      const marker = width === undefined ? charBox(view, line, number).left : text - 8 - width;
+      const toggle = toggleOf(view, line).getBoundingClientRect();
+      const gap = marker - toggle.right;
+      expect([line, gap > 0 && gap < 12]).toEqual([line, true]);
+      expect(toggle.top).toBeCloseTo(top, 0);
+    }
+  });
+
+  test("a click on a box beside it still ticks it, and folds nothing", async () => {
+    const view = await mountLists();
+    const mark = lineAt(view, 1).querySelector(".kushi-task-mark") ?? panic("no box");
+    const { right, top, height } = mark.getBoundingClientRect();
+    for (const inside of [1, 11]) {
+      await mouse.move(right - inside, top + height / 2);
+      await mouse.click(right - inside, top + height / 2);
+      await view.settled();
+      expect(view.text().includes("- [x] 勾選框")).toBe(inside === 1);
+    }
+    expect(foldedIn(view)).toEqual([]);
+  });
+
+  test("the ⋯ is after a task's day, and before what a checkbox under the pointer has", async () => {
+    const view = await mountLists();
+    await press(view, 6);
+    await press(view, 1);
+    const right = (line: number, selector: string) =>
+      lineAt(view, line).querySelector(selector)?.getBoundingClientRect().right ?? panic(selector);
+    expect(moreOf(view, 6).getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      right(6, ".kushi-task-tag") - 1,
+    );
+    expect(moreOf(view, 1).nextElementSibling?.className).toBe("kushi-task-tag");
+    await userEvent.click(moreOf(view, 6));
+    expect(foldedIn(view)).toEqual([1]);
+  });
+
+  test("indented, outdented, moved or deleted, what they hide is found anew, and the others stay", async () => {
+    const view = mount("- 甲\n  - 乙\n- 丙\n- 丁\n  - 戊\n- 己");
+    await placeCaret(view, 5, 3);
+    await press(view, 3);
+    await press(view, 0);
+    await placeCaret(view, 2, 3);
+    // 丙 goes under 甲, which opens for the caret in it.
+    await keys(view, "{Tab}");
+    expect(foldsOf(view)).toEqual([
+      "unfolded",
+      undefined,
+      undefined,
+      "folded",
+      undefined,
+      undefined,
+    ]);
+    await press(view, 0);
+    expect(hiddenIn(view)).toEqual([1, 2, 4]);
+    // 己 goes under 丁, which opens likewise; out again, that is as it was left.
+    await placeCaret(view, 5, 3);
+    await keys(view, "{Tab}");
+    expect(foldedIn(view)).toEqual([0]);
+    await keys(view, "{Shift>}{Tab}{/Shift}");
+    expect(foldsOf(view)[3]).toBe("unfolded");
+    // Without 戊, nothing is left under 丁.
+    await placeCaret(view, 4, 5);
+    await keys(view, "{Shift>}{Home}{Home}{/Shift}{Backspace}{Backspace}{Backspace}{Backspace}");
+    expect(foldsOf(view)[3]).toBeUndefined();
+    expect(foldedIn(view)).toEqual([0]);
+  });
+
+  test("Enter at the end of a folded item unfolds it; deleting the item below leaves it folded", async () => {
+    const view = mount("- 甲\n  - 乙\n- 丙\n- 丁");
+    await placeCaret(view, 3, 3);
+    await press(view, 0);
+    await placeCaret(view, 3, 3);
+    await keys(view, "{Backspace}{Backspace}{Backspace}");
+    expect(foldedIn(view)).toEqual([0]);
+    await placeCaret(view, 0, 3);
+    await keys(view, "{Enter}新");
+    expect(view.text().startsWith("- 甲\n- 新\n  - 乙")).toBe(true);
+    expect(foldedIn(view)).toEqual([]);
+  });
+
+  test("全部收合 leaves lists as they are, 全部展開 opens them", async () => {
+    const view = mount("# 一\n- 甲\n  - 乙\n# 二\n- 丙\n  - 丁");
+    await press(view, 1);
+    view.folding()?.foldAll();
+    await view.settled();
+    expect(foldedIn(view)).toEqual([0, 1, 3]);
+    view.folding()?.unfoldAll();
+    await view.settled();
+    expect(foldedIn(view)).toEqual([]);
+  });
+});
+
 describe("the browser's find in page", () => {
   test("what a folded heading hides can be found, and shows once it is", async () => {
     const view = mount("# 外\n## 內\n字\n```\n碼\n```\n# 後");
@@ -440,6 +591,27 @@ describe("with a finger", () => {
     await press(view, 1);
     await mouse.move(5, 700);
     expect(look()).toEqual(["1", "rgb(1, 2, 3)"]);
+  });
+
+  test("a list item's is as tall as the item, over no line above or below it", async () => {
+    asTouch();
+    const long = "整理要帶的東西，衣服和充電器都先放在同一個地方，".repeat(6);
+    const view = mount(`- 甲\n  - ${long}\n    - [ ] 乙\n      - 丙`);
+    for (const line of [0, 1, 2]) {
+      const item = lineAt(view, line).getBoundingClientRect();
+      const toggle = toggleOf(view, line);
+      const box = toggle.getBoundingClientRect();
+      expect([box.top, box.bottom, box.width, box.right - item.right]).toEqual([
+        item.top,
+        item.bottom,
+        44,
+        24,
+      ]);
+      // The chevron is on its first row.
+      const { top, height } = getComputedStyle(toggle, "::before");
+      const row = parseFloat(getComputedStyle(lineAt(view, line)).lineHeight);
+      expect(parseFloat(top) + parseFloat(height) / 2).toBeCloseTo(row / 2, 0);
+    }
   });
 
   test("the text wraps the same with it and without it", () => {

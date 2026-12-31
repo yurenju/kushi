@@ -456,6 +456,18 @@
   }
 }
 
+/* Left of the widest there is at its level: a box, or a number of --marker-length characters. */
+.kushi-line:is([data-kind="list-item"], [data-kind="task"]) > .kushi-fold-toggle {
+  --marker: max(var(--task-box), var(--marker-length) * 1ch);
+
+  inset-inline-end: calc(100% - var(--list-text-start) + var(--marker-gap) + var(--marker) + 1px);
+  inline-size: 20px;
+
+  &::before {
+    margin-inline-end: 2px;
+  }
+}
+
 :where(:root:not([data-touch])) {
   .kushi-line:not(:hover, [data-section-folded]) > .kushi-fold-toggle:not(:focus-visible) {
     opacity: 0;
@@ -475,9 +487,10 @@
 /*
  * With a finger it is right of the text column, in the page's margin, and
  * always there: that and how faint it is are for this rule alone to say. A
- * heading's is as tall to press as touch-target.
+ * heading's is as tall to press as touch-target, an item's only as the item
+ * is: more would take presses meant for the lines around it.
  */
-:where(:root[data-touch]) .kushi-fold-toggle {
+:root[data-touch] .kushi-line > .kushi-fold-toggle {
   --row-middle: calc(var(--heading-gap-above, 0px) + 1lh / 2);
 
   inset-block-start: calc(var(--row-middle) - var(--touch-target) / 2);
@@ -488,6 +501,16 @@
 
   &::before {
     margin-inline-end: 5px;
+  }
+}
+
+:root[data-touch] .kushi-line:is([data-kind="list-item"], [data-kind="task"]) > .kushi-fold-toggle {
+  inset-block: 0;
+  block-size: auto;
+
+  &::before {
+    inset-block: calc((1lh - 14px) / 2) auto;
+    margin-block: 0;
   }
 }
 

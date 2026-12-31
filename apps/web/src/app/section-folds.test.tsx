@@ -69,6 +69,21 @@ describe.runIf(inChromium).each([
     expect(document.activeElement).not.toBe(editor());
   });
 
+  test("a tap on the arrow of an item folds it, and one on its box only ticks it", async () => {
+    await show();
+    await emulateTouchScreen();
+    const vault = await openNote("- [ ] 行李\n  - 衣服\n- 票\n");
+    const middleOfArrow = middle(toggle("行李"));
+    await touchTap(middleOfArrow);
+    await expect.poll(() => expanded("行李")).toBe("false");
+    expect(document.activeElement).not.toBe(editor());
+    const { left, top } = line("行李").getBoundingClientRect();
+    await touchTap({ x: left + 2, y: top + 3 });
+    await expect.poll(() => line("行李").dataset["taskState"]).toBe("done");
+    expect(expanded("行李")).toBe("false");
+    expect(vault.textOf("甲.md")).toContain("衣服");
+  });
+
   test("a tap on the heading's text places the caret, folding nothing", async () => {
     await openByTouch();
     const { left, bottom } = line("交通").getBoundingClientRect();

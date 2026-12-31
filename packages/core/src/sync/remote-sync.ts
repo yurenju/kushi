@@ -3,11 +3,8 @@
 // renames made elsewhere. It is asked for by its presence, never by the kind
 // of adapter; what else it tells, only the app asks for (`RemoteStatus`).
 import type { FileVersion, NotePath, Vault } from "../core/vault/index.ts";
-import type { VaultAdapter } from "./capabilities.ts";
+import type { Unsubscribe, VaultAdapter } from "./capabilities.ts";
 import type { DiagnosticId } from "./diagnostics/index.ts";
-
-/** Stops what a subscription started. */
-export type Unsubscribe = () => void;
 
 /** How a remote vault stands with its server, as those who read and write its files need it. */
 export interface RemoteSync {

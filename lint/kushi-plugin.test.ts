@@ -127,6 +127,41 @@ const SERVER = `${REPO}/apps/server/src/index.ts`;
 const WEB = `${REPO}/apps/web/src/app/shell/shell.tsx`;
 const CORE = `${REPO}/packages/core/src/core/vault/vault.ts`;
 
+// A package's own name leads to its own src/, so the layers count there too.
+tester.run("layer-imports by the package's own name", rule("layer-imports"), {
+  valid: [
+    {
+      code: "import { ok } from '@kushi/core/lib/result/index.ts';",
+      filename: `${REPO}/packages/core/src/sync/mirror.ts`,
+    },
+    {
+      code: "import { ok } from '@kushi/core-tools/workflows/recording.ts';",
+      filename: `${REPO}/packages/core/src/sync/mirror.ts`,
+    },
+  ],
+  invalid: [
+    {
+      code: "import { recordingSave } from '@kushi/core/workflows/recording.ts';",
+      filename: `${REPO}/packages/core/src/sync/mirror.ts`,
+      errors: [
+        {
+          messageId: "upward",
+          data: {
+            from: "sync",
+            to: "workflows",
+            specifier: "@kushi/core/workflows/recording.ts",
+          },
+        },
+      ],
+    },
+    {
+      code: "export type { SavingNews } from '@kushi/core/workflows/saving-news.ts';",
+      filename: `${REPO}/packages/core/src/sync/mirror.ts`,
+      errors: [{ messageId: "upward" }],
+    },
+  ],
+});
+
 tester.run("package-imports", rule("package-imports"), {
   valid: [
     { code: "import { ok } from '@kushi/core/lib/result/index.ts';", filename: SERVER },

@@ -77,6 +77,17 @@ describe("when it is written", () => {
     expect(writes).toEqual([]);
   });
 
+  test("in the middle of a drag, nothing is; what was changed before it goes with it", async () => {
+    const { drag, wait, writes } = await open();
+    await drag("甲", 20);
+    await drag("甲", 30, async () => {
+      await wait(60_000);
+      expect(writes).toEqual([]);
+    });
+    await wait(3000);
+    expect(writes).toEqual([board(50)]);
+  });
+
   test("a change during a save goes in the next, never two at once", async () => {
     const memory = createMemoryVault({ name: "筆記庫", files: { [BOARD]: board(0) } });
     const first = Promise.withResolvers<void>();
@@ -195,20 +206,6 @@ describe("not written", () => {
     expect(textOf()).toBe(board(50));
     expect(session.unsaved()).toBe(false);
     expect(lastTold()).toEqual({ _tag: "SaveFailureOver", path: BOARD });
-  });
-
-  test("left before it could be, it still is later", async () => {
-    const { session, vault, drag, wait, lastNews, textOf } = await open();
-    vault.failWrites(true);
-    await drag("甲", 50);
-    await wait(3000);
-    session.close();
-    await done();
-    const failed = lastNews("SaveFailed");
-    vault.failWrites(false);
-    failed.tryAgain();
-    await done();
-    expect(textOf()).toBe(board(50));
   });
 
   test("grown over the size limit: it can only be made smaller, and then it is written", async () => {
@@ -330,7 +327,7 @@ describe("a note whose card was taken off", () => {
     "renamed on another device since, %s: undone, the card has it where it is",
     async ([, from, to, now]) => {
       let moved: ((from: NotePath, to: NotePath) => void) | undefined;
-      const { remove, undo, wait, cards, textOf } = await open(board(0), {
+      const { vault, remove, undo, wait, list, cards, textOf } = await open(board(0), {
         online: () => true,
         subscribe: () => () => undefined,
         watchMoves: (listener) => {
@@ -340,7 +337,11 @@ describe("a note whose card was taken off", () => {
       });
       remove("茶");
       await wait(3000);
+      // Told of the move first: listed without the note where it was, it is not taken for gone.
       moved?.(from, to);
+      vault.deleteOutside(TEA);
+      vault.writeOutside(now, "茶的內容\n");
+      await list();
       undo();
       expect(cards()).toEqual(["甲", now]);
       await wait(3000);

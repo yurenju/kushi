@@ -201,6 +201,22 @@ describe("a note renamed on the other device", () => {
     await save(app);
     expect((await app.onServer(CANVAS))?.text).toContain(`"file":"${TEA}"`);
   });
+
+  test("after its card was removed here, its folder: undone, the card shows it where it is", async () => {
+    const app = await openTea();
+    const { x, y } = middleOf("茶");
+    await mouse.click(x, y);
+    await userEvent.keyboard("{Delete}");
+    await settled();
+    await save(app);
+    await app.renameThere(notePath("札記"), notePath("筆記"));
+    // Listed again since it was told of the move.
+    await expect.poll(() => document.querySelector('[data-entry-path="筆記"]')).not.toBeNull();
+    await undo();
+    await expect.poll(names).toEqual(["一", "茶"]);
+    await save(app);
+    expect((await app.onServer(CANVAS))?.text).toBe(withNote(0, notePath("筆記/茶.md")));
+  });
 });
 
 test("a note renamed on the server, on a canvas over the size limit: it is read again, with nothing to save", async () => {

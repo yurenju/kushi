@@ -137,6 +137,14 @@ const findSrcRoot = (filename: string): string | undefined => {
   return at === -1 ? undefined : filename.slice(0, at + "/src".length);
 };
 
+/** The file in `srcRoot` that `specifier` names by the package's own name (its `exports` are `./src/*`); undefined for another package's. */
+const ownFile = (filename: string, srcRoot: string, specifier: string): string | undefined => {
+  const own = workspaceOf(filename)?.own.name;
+  return own !== undefined && specifier.startsWith(`${own}/`)
+    ? path.join(srcRoot, specifier.slice(own.length + 1))
+    : undefined;
+};
+
 const layerImports: Rule = {
   meta: {
     type: "problem",
@@ -157,8 +165,11 @@ const layerImports: Rule = {
 
     const check = (node: AstNode, source: unknown): void => {
       if (srcRoot === undefined || fromLayer === undefined) return;
-      if (typeof source !== "string" || !source.startsWith(".")) return;
-      const target = path.resolve(path.dirname(context.filename), source);
+      if (typeof source !== "string") return;
+      const target = source.startsWith(".")
+        ? path.resolve(path.dirname(context.filename), source)
+        : ownFile(context.filename, srcRoot, source);
+      if (target === undefined) return;
       const toLayer = layerOf(path.relative(srcRoot, target));
       if (toLayer === undefined || toLayer <= fromLayer) return;
       context.report({

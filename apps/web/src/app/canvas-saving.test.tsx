@@ -72,6 +72,20 @@ describe("left", () => {
     vi.restoreAllMocks();
     await expect.poll(asksToConfirmLeaving).toBe(false);
   });
+
+  test("left before it could be written: on another note, 再試一次 still writes it", async () => {
+    const { vault, clock, router, file } = await open();
+    const tryAgain = page.getByRole("button", { name: "再試一次", exact: true });
+    vault.failWrites(true);
+    await moveBy(50);
+    clock.advance(3000);
+    await router.navigate({ to: "/n/$", params: { _splat: "札記/別的.md" } });
+    await expect.element(page.getByText("別的", { exact: true }).last()).toBeVisible();
+    await expect.element(tryAgain).toBeVisible();
+    vault.failWrites(false);
+    await userEvent.click(tryAgain);
+    await expect.poll(() => file()).toBe(board(50));
+  });
 });
 
 test("changed elsewhere, with something to write: both are kept", async () => {

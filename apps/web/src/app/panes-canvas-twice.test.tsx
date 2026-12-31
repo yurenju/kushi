@@ -563,7 +563,7 @@ describe("one canvas in two panes that cannot be saved", () => {
     await move(0, "甲");
     await move(1, "乙");
     clock.advance(3000);
-    await expect.poll(notices).toEqual([expect.stringContaining("再試一次")]);
+    await expect.poll(notices).toEqual(["「板」沒有存進去。再試一次"]);
     for (const index of [0, 1]) {
       expect([xOf(index, "甲"), xOf(index, "乙")]).toEqual([20, 220]);
       expect(seenIn(index)).toMatchObject({ allowed: "all", unsaved: true });

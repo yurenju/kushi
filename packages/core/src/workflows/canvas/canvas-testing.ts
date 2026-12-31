@@ -101,8 +101,14 @@ export const openCanvasAt = async (
           return () => opened.delete(at);
         },
         keepUnwritten: (at, changes) => unwritten.set(at, changes),
-        forgetUnwritten: (at) => unwritten.delete(at),
-        takeUnwritten: (at) => unwritten.get(at),
+        forgetUnwritten: (at, changes) => {
+          if (unwritten.get(at) === changes) unwritten.delete(at);
+        },
+        takeUnwritten: (at) => {
+          const changes = unwritten.get(at);
+          unwritten.delete(at);
+          return changes;
+        },
       },
       listing: {
         files: () => files,
@@ -190,6 +196,8 @@ export const openCanvasAt = async (
       clock.advance(ms);
       await done();
     },
+    /** Lists the vault again, as the app does once told that it changed. */
+    list,
     /** The person comes back to Kushi: the vault is listed, then what is open is looked at. */
     comeBack: async () => {
       await list();

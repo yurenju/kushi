@@ -17,14 +17,16 @@ import {
   type EditKind,
   emptyHistory,
   type History,
+  type OutsideStep,
+  passOutside,
   recordEdit,
+  recordOutside,
   redo,
   undo,
 } from "./history.ts";
 import { type ImageLinkFates, imageLinkRewriter } from "./image-links.ts";
-import type { Replacement } from "./link-rewrite.ts";
 import { type NoteText, serializeNoteText } from "./note-text.ts";
-import { replaceRanges } from "./replacing.ts";
+import { replaceInHistory, replaceRanges, type ReplacementsFor } from "./replacing.ts";
 import { caret, type Position, type Selection } from "./selection.ts";
 import {
   linkTask,
@@ -75,7 +77,11 @@ export type ContentInView = {
    * whether it changes any text. The view draws it, then calls `tell`.
    */
   readonly record: (before: EditorState, edit: Edit, kind: EditKind, at: number) => boolean;
-  /** Takes back the last edit, wherever it was made, or makes it again; undefined when there is none. The view draws it, then calls `tell`. */
+  /**
+   * Takes back the last edit, wherever it was made, or makes it again;
+   * undefined when there is none, or it was done outside the note
+   * (`addOutsideStep`). The view draws it, then calls `tell`.
+   */
   readonly undo: () => Edit | undefined;
   readonly redo: () => Edit | undefined;
   /** Has the other views, and who listens, know of what was just recorded. */
@@ -107,11 +113,15 @@ export type NoteContent = {
   readonly onTextChange: (listener: () => void) => () => void;
   /**
    * Makes the replacements `replacementsFor` gives for the note's text, an
-   * edit from outside the editor (links a move rewrote): one undo step of
-   * its own, each selection moving with the text around it. Made at once,
-   * or during a composition once it ends, on the text as it is then.
+   * edit from outside the editor (links a move rewrote), each selection
+   * moving with the text around it, and those it gives for every text there
+   * is to undo and redo to: no undo step, so undoing brings no link back to
+   * where nothing is any more. Made at once, or during a composition once it
+   * ends, on the text as it is then.
    */
-  readonly replace: (replacementsFor: (text: string) => readonly Replacement[]) => void;
+  readonly replace: (replacementsFor: ReplacementsFor) => void;
+  /** `step` was done outside the note just now: undoing in it takes that back in its turn. */
+  readonly addOutsideStep: (step: OutsideStep) => void;
   /**
    * Links the checkbox on `line` to the task `id` in the task store, or to
    * none: an undo step of its own (see `NoteTasks.linkMoved`).
@@ -233,10 +243,17 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
     replace: (replacementsFor) =>
       whenComposed(() => {
         const replacements = replacementsFor(serializeNoteText(note));
-        if (replacements.length > 0) {
-          makeOutside((before) => replaceRanges(before, replacements), asStep);
-        }
+        const inHistory = () => {
+          history = replaceInHistory(history, replacementsFor);
+        };
+        // Taken out since, a link may only be in what there is to undo.
+        if (replacements.length === 0) inHistory();
+        else makeOutside((before) => replaceRanges(before, replacements), inHistory);
       }),
+    addOutsideStep: (step) => {
+      const selection = leading()?.selection() ?? caret(0, 0);
+      history = recordOutside(history, { note, selection }, step);
+    },
     linkTask: (line, id) => {
       const asked = note;
       whenComposed(() => {
@@ -301,7 +318,12 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
     show: (view) => {
       views.add(view);
       const moveInHistory = (move: typeof undo): Edit | undefined => {
-        const step = history[move === undo ? "undo" : "redo"].at(-1);
+        const way = move === undo ? "undo" : "redo";
+        for (let passed = passOutside(history, way); passed; passed = passOutside(history, way)) {
+          ({ history } = passed);
+          if (passed.begun) return undefined;
+        }
+        const step = history[way].at(-1);
         const moved = move(history);
         if (moved === undefined || step === undefined) return undefined;
         const before = note;

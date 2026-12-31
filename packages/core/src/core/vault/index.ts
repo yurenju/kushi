@@ -93,4 +93,12 @@ export {
   planFolderMove,
 } from "./moving.ts";
 export { retryingChangedOutside } from "./retrying.ts";
-export { isInTrash, moveToTrash, type TrashFileError } from "./trash.ts";
+export {
+  GoneFromTrash,
+  type InFolderTrash,
+  isInTrash,
+  moveToTrash,
+  type RestoreFileError,
+  restoreFromTrash,
+  type TrashFileError,
+} from "./trash.ts";

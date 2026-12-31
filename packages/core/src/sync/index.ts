@@ -11,6 +11,7 @@ export type {
   ServerMoveError,
   Unsubscribe,
   VaultAdapter,
+  InServerTrash,
 } from "./capabilities.ts";
 export { filesBehind } from "./already-synced.ts";
 export { applyChanges } from "./file-list.ts";

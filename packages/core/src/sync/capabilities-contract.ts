@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { panic } from "../lib/result/index.ts";
 import type { FileVersion, VaultEntry } from "../core/vault/index.ts";
 import { notePath, type VaultSeed } from "../core/vault/vault-contract.ts";
-import type { Capabilities, VaultAdapter } from "./capabilities.ts";
+import type { Capabilities, InServerTrash, VaultAdapter } from "./capabilities.ts";
 
 const unwrap = <T>(result: { _tag: "Ok"; value: T } | { _tag: "Err"; error: unknown }): T =>
   result._tag === "Ok" ? result.value : panic("expected Ok", result.error);
@@ -194,6 +194,52 @@ export const describeCapabilitiesContract = (open: (seed: VaultSeed) => Promise<
 
         expect(failure(await trash(adapter, "missing.md", version))).toEqual(
           expect.objectContaining({ _tag: "FileNotFound", path: "missing.md" }),
+        );
+      });
+
+      const restore = async (adapter: VaultAdapter, trashed: InServerTrash) =>
+        (adapter.capabilities.restoreTrashed ?? panic("no restoreTrashed"))(trashed);
+
+      test("puts back the very content it took, the path deleted again since", async (context) => {
+        const adapter = await openWith("restoreTrashed", context, {
+          name: "v",
+          files: { "日記/圖.png": new Uint8Array([0xff, 1]) },
+        });
+        const { vault } = adapter;
+        const path = notePath("日記/圖.png");
+        const first = unwrap(await trash(adapter, path, unwrap(await vault.readVersion(path))));
+        const other = unwrap(await vault.createFile(path, new Uint8Array([0xff, 2])));
+        unwrap(await trash(adapter, path, other));
+
+        const version = unwrap(await restore(adapter, first));
+        expect(unwrap(await vault.readBytes(path))).toEqual(new Uint8Array([0xff, 1]));
+        expect(unwrap(await vault.readVersion(path))).toEqual(version);
+        expect(pathsOf(unwrap(await vault.listTree()))).toEqual(["日記", "日記/圖.png"]);
+      });
+
+      test("puts nothing back over a file there, nor twice", async (context) => {
+        const adapter = await openWith("restoreTrashed", context, {
+          name: "v",
+          files: { "a.md": "一" },
+        });
+        const { vault } = adapter;
+        const path = notePath("a.md");
+        const trashed = unwrap(
+          await trash(adapter, path, unwrap(await vault.readNote(path)).version),
+        );
+        unwrap(await vault.createNote(path, "二"));
+        const { version } = unwrap(await vault.readNote(path));
+        expect(failure(await restore(adapter, trashed))).toEqual(
+          expect.objectContaining({ _tag: "AlreadyExists", path }),
+        );
+        expect(unwrap(await vault.readNote(path)).text).toBe("二");
+
+        unwrap(await trash(adapter, path, version));
+        unwrap(await restore(adapter, trashed));
+        expect(unwrap(await vault.readNote(path)).text).toBe("一");
+        unwrap(await vault.moveFile(path, notePath("b.md"), unwrap(await vault.readVersion(path))));
+        expect(failure(await restore(adapter, trashed))).toEqual(
+          expect.objectContaining({ _tag: "GoneFromTrash", path }),
         );
       });
     });

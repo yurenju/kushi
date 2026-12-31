@@ -141,10 +141,12 @@ export const ConvertDialog = (props: {
   readonly path: NotePath;
   /** The dialog closed, confirmed or not. */
   readonly onEnd: () => void;
-  /** The image was replaced by the one at `to`, just before it goes off the lists. */
+  /** The image was replaced by the one at `to`, or that one by it again (復原), just before it goes off the lists. */
   readonly onReplaced?: (to: NotePath) => void;
+  /** The note it is shown in, when asked for there: undoing in it undoes the conversion too. */
+  readonly note?: NotePath | undefined;
 }) => {
-  const { path, onEnd, onReplaced } = props;
+  const { path, onEnd, onReplaced, note } = props;
   const { dialog, end } = useModalDialog();
   const ids = useId();
   const listing = useVaultListing();
@@ -157,7 +159,7 @@ export const ConvertDialog = (props: {
   const start = (image: ConvertedImage) =>
     end(() => {
       onEnd();
-      void convertImage(image, onReplaced);
+      void convertImage(image, { note, onReplaced });
     });
   const ready = conversion._tag === "Converted" && found !== undefined ? conversion : undefined;
   return (

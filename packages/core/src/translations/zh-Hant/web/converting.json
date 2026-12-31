@@ -147,6 +147,90 @@
     "from": "This file isn’t synced.",
     "text": "這個檔案沒同步。"
   },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "undoing": {
+    "from": "Restoring “{name}”…",
+    "text": "正在還原「{name}」…"
+  },
+  "convertingAgain": {
+    "from": "Converting “{name}” to WebP again…",
+    "text": "正在把「{name}」再轉成 WebP…"
+  },
+  "undone": {
+    "from": "Restored “{name}”. The WebP is in the trash.",
+    "text": "已還原「{name}」。WebP 在垃圾桶。"
+  },
+  "undoneLinksLeft": {
+    "from": "Restored “{name}”. The WebP stays where it is, as it may still be used.",
+    "text": "已還原「{name}」。WebP 可能還有地方用到，所以留在原處。"
+  },
+  "undoneNotOnServer": {
+    "from": "Restored “{name}”. Not everything has reached the server yet, so the WebP stays where it is.",
+    "text": "已還原「{name}」。還有東西沒送到伺服器，所以 WebP 留在原處。"
+  },
+  "undoneChanged": {
+    "from": "Restored “{name}”. The WebP was changed since, so it stays where it is.",
+    "text": "已還原「{name}」。WebP 後來又被改過，所以留在原處。"
+  },
+  "undoneGone": {
+    "from": "Restored “{name}”. The WebP is no longer where it was.",
+    "text": "已還原「{name}」。WebP 已經不在原來的位置。"
+  },
+  "undoneStays": {
+    "from": "Restored “{name}”. The WebP couldn’t be moved to the trash and stays where it is.",
+    "text": "已還原「{name}」。WebP 沒辦法移到垃圾桶，還在原處。"
+  },
+  "notUndone": {
+    "from": "“{name}” wasn’t restored.",
+    "text": "「{name}」沒有還原。"
+  },
+  "whyNotUndoneOffline": {
+    "from": "It can’t be restored while offline.",
+    "text": "離線時無法還原。"
+  },
+  "whyNotUndoneFirstSync": {
+    "from": "It can’t be restored until the sync is done.",
+    "text": "同步完成前無法還原。"
+  },
+  "whyNotUndoneUnsynced": {
+    "from": "The WebP isn’t synced.",
+    "text": "WebP 沒有同步。"
+  },
+  "whyNotInTrash": {
+    "from": "It is no longer in the trash.",
+    "text": "它已經不在垃圾桶。"
+  },
+  "whyTaken": {
+    "from": "Something else is where it was.",
+    "text": "原來的位置有別的東西。"
+  },
+  "whyWebpGone": {
+    "from": "The WebP is no longer where it was.",
+    "text": "WebP 已經不在原來的位置。"
+  },
+  "whyEdited": {
+    "from": "It was changed since.",
+    "text": "它後來又被改過。"
+  },
+  "whyWebpEdited": {
+    "from": "The WebP was changed since.",
+    "text": "WebP 後來又被改過。"
+  },
+  "whyWebpNotInTrash": {
+    "from": "The WebP is no longer in the trash.",
+    "text": "WebP 已經不在垃圾桶。"
+  },
+  "whyWebpTaken": {
+    "from": "Something else is where the WebP was.",
+    "text": "WebP 原來的位置有別的東西。"
+  },
+  "whyNotPutBack": {
+    "from": "The file couldn’t be taken out of the trash.",
+    "text": "檔案沒辦法從垃圾桶拿出來。"
+  },
   "offline": {
     "from": "Can’t convert while offline",
     "text": "離線時無法轉換"

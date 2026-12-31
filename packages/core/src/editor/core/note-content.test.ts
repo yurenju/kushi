@@ -315,7 +315,9 @@ test("whatever is done in two views, in any order, both have the one text, and u
         const end = content.text();
         const all = Array.from({ length: 100 }, (_, index) => (index % 2 === 0 ? left : right));
         for (const view of all) view.undo();
-        expect(content.text()).toBe(start);
+        // What was replaced from outside is so in all there is to undo to, too.
+        const replaced = steps.some(([, one]) => one.kind === "outside");
+        expect(content.text()).toBe(replaced ? start.replace(/^a/, "bb") : start);
         for (const view of all) view.redo();
         // A redo not made when something was typed after an undo is gone, as ever.
         const undone = steps.some(([, one]) => one.kind === "undo");

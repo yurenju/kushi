@@ -74,6 +74,7 @@ export const useNoteImageMenu = (
         {converting !== undefined && (
           <ConvertDialog
             path={converting}
+            note={path}
             onEnd={() => {
               setConverting(undefined);
               refocus();

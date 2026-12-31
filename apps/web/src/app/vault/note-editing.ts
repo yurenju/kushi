@@ -715,6 +715,7 @@ export const openForPanes = (
       content.replace(replacementsFor);
       if (onlyRelinks) relinked = content.text();
     },
+    addOutsideStep: content.addOutsideStep,
     hold: async () => {
       holding = true;
       await tracked.flush();

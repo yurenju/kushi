@@ -166,6 +166,7 @@ export {
   type EditKind,
   emptyHistory,
   type History,
+  type OutsideStep,
   recordEdit,
   redo,
   STEP_PAUSE_MS,
@@ -188,7 +189,7 @@ export { notesLinkingTo } from "./linking-notes.ts";
 export { type CanvasAt, canvasesUsing } from "./canvases-using.ts";
 export { type Deleting, type TaskLoss, type TaskUsing, tasksUsing } from "./tasks-using.ts";
 export { type Preview, previewOf } from "./preview.ts";
-export { replaceRanges } from "./replacing.ts";
+export { replaceRanges, type ReplacementsFor } from "./replacing.ts";
 export {
   type Appended,
   appendToSection,

@@ -141,9 +141,10 @@ const rewriteOpen = (
   const editor = open.get(path);
   if (editor === undefined) return "NotHeld";
   const replacementsFor = (text: string) => linkReplacements(plan, path, text);
-  if (replacementsFor(editor.text()).length === 0) return "Unchanged";
+  const hasSome = replacementsFor(editor.text()).length > 0;
+  // With none in the text, one may still come back with an undo.
   editor.rewriteLinks(replacementsFor);
-  return "Written";
+  return hasSome ? "Written" : "Unchanged";
 };
 
 /**

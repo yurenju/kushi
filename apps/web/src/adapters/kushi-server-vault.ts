@@ -37,6 +37,7 @@ import {
   type FileVersion,
   FolderNotEmpty,
   foldersAbove,
+  GoneFromTrash,
   isInDotEntry,
   isNote,
   isWithin,
@@ -46,6 +47,7 @@ import {
   type NotePath,
   NoteTooLarge,
   NotUtf8,
+  type RestoreFileError,
   type Vault,
   VaultAccessFailed,
   type VaultEntry,
@@ -82,6 +84,8 @@ import {
   type Cursor,
   type ExtendedCapabilities,
   followChanges,
+  type InServerTrash,
+  type NotInTrash,
   type ReportState,
   type MoveOptions,
   type FileMerge,
@@ -229,6 +233,30 @@ const createFileError = (error: AlreadyExists | FileNotFound | TooLarge | Reques
     case "AlreadyExists":
     case "FileNotFound":
       return error;
+    case "Unauthenticated":
+    case "Forbidden":
+    case "IncompatibleApiVersion":
+    case "ServerUnreachable":
+    case "ServerFailed":
+      return accessFailed(error);
+    default:
+      return unreachable(error);
+  }
+};
+
+/** Why the file from `path` did not come back from the trash, as the vault names it. */
+const restoreError = (
+  error: NotInTrash | AlreadyExists | FileNotFound | RequestError,
+  path: NotePath,
+): RestoreFileError => {
+  switch (error._tag) {
+    case "NotInTrash":
+      return new GoneFromTrash(path);
+    case "AlreadyExists":
+      return error;
+    // A file stands where a folder above it has to be.
+    case "FileNotFound":
+      return new AlreadyExists(path);
     case "Unauthenticated":
     case "Forbidden":
     case "IncompatibleApiVersion":
@@ -2093,26 +2121,68 @@ export const kushiServerAdapter = (
     return ok(notes.map(({ path }) => path).filter((path) => may.has(path)));
   };
 
+  /** The hash of what was deleted last from `path`; undefined when the server cannot tell. */
+  const newestInTrash = async (asked: ServerVault, path: NotePath) => {
+    const inTrash = reached(await asked.trash());
+    return inTrash._tag === "Ok"
+      ? inTrash.value.find((file) => file.path === path)?.hash
+      : undefined;
+  };
+
   const trashFile = async (
     asked: ServerVault,
     path: NotePath,
     expected: FileVersion,
-  ): AsyncResult<void, ChangedOutside | FileNotFound | VaultAccessFailed> => {
+  ): ReturnType<ExtendedCapabilities["trashFile"]> => {
     await upToDate();
+    const base = serverVersion(path, expected.token);
+    const entry = localEntries().get(path);
+    // A change waiting to be sent has no hash yet, and what is listed may be older.
+    const known = entry?.kind === "file" && entry.version === base && entry.hash !== "";
+    const hash = known ? entry.hash : undefined;
     if (direct()) {
-      const deleted = await deleteOnServer(asked, path, serverVersion(path, expected.token));
-      if (deleted._tag === "Ok") return deleted;
+      const deleted = await deleteOnServer(asked, path, base);
+      if (deleted._tag === "Ok")
+        return ok({ path, hash: hash ?? (await newestInTrash(asked, path)) });
       if (!unreachableServer(deleted.error)) return err(refusal(deleted.error));
     }
     const id = crypto.randomUUID();
-    return wait<FileNotFound | ChangedOutside>((changes) => {
+    const waits = await wait<FileNotFound | ChangedOutside>((changes) => {
       const current = localVersion(path);
       if (current === undefined) return err(new FileNotFound(path));
       if (current !== expected.token) return err(new ChangedOutside(path));
       // A write or create waiting goes first, so the trash holds what was written last.
-      const base = serverVersion(path, expected.token);
-      return ok([...changes, { id, type: "delete", path, base }]);
+      const from = serverVersion(path, expected.token);
+      return ok([...changes, { id, type: "delete", path, base: from }]);
     });
+    return waits._tag === "Ok" ? ok({ path, hash }) : waits;
+  };
+
+  const restoreTrashed = async (
+    asked: ServerVault,
+    { path, hash }: InServerTrash,
+  ): ReturnType<ExtendedCapabilities["restoreTrashed"]> => {
+    await upToDate();
+    if (!online) return err(new VaultAccessFailed(new Offline()));
+    // Its deletion may still wait to be sent.
+    await sendPending();
+    const inTrash = reached(await asked.trash());
+    if (inTrash._tag === "Err") return err(accessFailed(inTrash.error));
+    const file = inTrash.value.find((each) => each.path === path && each.hash === hash);
+    // Without a hash none matches: which of those deleted there it was is not known.
+    if (file === undefined) {
+      // Put back already, by a request whose answer was lost.
+      await refresh(asked);
+      const entry = localEntries().get(path);
+      const isBack = hash !== undefined && entry?.kind === "file" && entry.hash === hash;
+      return isBack
+        ? ok(versionOf(shownVersion(path, entry.version)))
+        : err(new GoneFromTrash(path));
+    }
+    const restored = reached(await own(asked.restoreTrashed)(file.id));
+    if (restored._tag === "Err") return err(restoreError(restored.error, path));
+    listedNow({ kind: "file", path, ...restored.value });
+    return ok(versionOf(restored.value.version));
   };
 
   const remote: RemoteStatus = {
@@ -2210,6 +2280,7 @@ export const kushiServerAdapter = (
         thumbnail,
         mayLinkTo: (targets, notes) => mayLinkTo(asked, targets, notes),
         trashFile: (path, expected) => trashFile(asked, path, expected),
+        restoreTrashed: (trashed) => restoreTrashed(asked, trashed),
         moveFolder: async (from, to) => {
           if (!online) return offlineMove();
           const moved = await move(asked, from, to, { links: "keep" });

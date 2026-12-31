@@ -21,6 +21,7 @@ const editorCounting = (inUse = () => true) => {
   const note: OpenNote = {
     text: () => "",
     rewriteLinks: () => undefined,
+    addOutsideStep: () => undefined,
     hold: async () => () => undefined,
     movedTo: () => undefined,
     pending: () => false,

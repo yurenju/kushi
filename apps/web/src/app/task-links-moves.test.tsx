@@ -278,6 +278,18 @@ describe("on a Kushi server", () => {
       .toBe(`${REWRITTEN[0]}二 [[紅茶]]三`);
   });
 
+  test("undone in the description being written once the note is renamed: what was typed goes, no link goes back", async () => {
+    const app = await open();
+    await write("買茶", "二 [[[[茶]]");
+    await app.renameThere(TEA, RED);
+    await expect.poll(() => description().element().textContent).toContain("二 [[紅茶]]");
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await expect.poll(() => description().element().textContent).not.toContain("二");
+    await leave();
+    app.clock.advance(2_000);
+    await expect.poll(async () => (await app.descriptions())[0]).toBe(REWRITTEN[0]);
+  });
+
   test("the note renamed on another device while what was written here waits to be saved", async () => {
     const app = await open();
     await write("買茶", "二");

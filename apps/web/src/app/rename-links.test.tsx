@@ -407,14 +407,42 @@ describe("renaming a file rewrites the links in the open note through the editor
     ]);
   });
 
-  test("one undo takes back the rewrite, the next what was typed", async () => {
-    await typedInOpenNote();
+  const redoKeys = "{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}";
+
+  test("undo and redo go through what was typed, the link following the file, which keeps its name", async () => {
+    const { vault, clock } = await typedInOpenNote();
     await renameIdea();
     await expect.poll(editorText).toBe("新見 [[新的靈感]]。\n");
     await userEvent.click(editor());
     await userEvent.keyboard(undoKeys);
-    await expect.poll(editorText).toBe("新見 [[想法]]。\n");
+    await expect.poll(editorText).toBe("見 [[新的靈感]]。\n");
+    // Nothing else was typed.
     await userEvent.keyboard(undoKeys);
-    await expect.poll(editorText).toBe("見 [[想法]]。\n");
+    expect(editorText()).toBe("見 [[新的靈感]]。\n");
+    await userEvent.keyboard(redoKeys);
+    await expect.poll(editorText).toBe("新見 [[新的靈感]]。\n");
+    await userEvent.keyboard(undoKeys);
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("寫作.md")).toBe("見 [[新的靈感]]。\n");
+    expect(vault.textOf("新的靈感.md")).toBe("# 想法\n");
+  });
+
+  test("a link taken out before the rename comes back to the new name, also in a note left meanwhile", async () => {
+    const { vault, clock } = await typedInOpenNote();
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}沒有連結");
+    await expect.poll(editorText).toBe("沒有連結");
+    clock.advance(1000);
+    await expect.poll(() => vault.textOf("寫作.md")).toBe("沒有連結");
+    await userEvent.click(row("想法"), { force: true });
+    await expect.poll(editorText).toContain("# 想法");
+    await userEvent.click(row("想法"), { button: "right", force: true });
+    await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
+    await userEvent.keyboard("新的靈感{Enter}");
+    await expect.poll(() => vault.textOf("新的靈感.md")).toBe("# 想法\n");
+    await userEvent.click(row("寫作"), { force: true });
+    await expect.poll(editorText).toBe("沒有連結");
+    await userEvent.click(editor());
+    await userEvent.keyboard(undoKeys);
+    await expect.poll(editorText).toContain("[[新的靈感]]");
   });
 });

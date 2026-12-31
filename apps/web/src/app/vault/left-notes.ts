@@ -17,7 +17,12 @@ import {
   withKept,
 } from "@kushi/core/core/note-places/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { createKeptHistories, type KeptHistories } from "@kushi/core/editor/core/index.ts";
+import {
+  createKeptHistories,
+  type KeptHistories,
+  linkReplacements,
+  type MovePlan,
+} from "@kushi/core/editor/core/index.ts";
 import { keepingFor } from "../storage/local-settings.ts";
 
 /** What was folded in each note, by its path, or in each task's description, by the task's id. */
@@ -28,7 +33,7 @@ export type LeftFolds<Key extends string> = {
 };
 
 export type LeftNotes = {
-  readonly histories: Pick<KeptHistories, "keep" | "take">;
+  readonly histories: Pick<KeptHistories, "keep" | "take" | "addOutsideStep">;
   /** Where the note at `path` was left, in the lines it has now; undefined when it was at its start, or never open here. */
   readonly placeIn: (path: NotePath, lines: readonly string[]) => PlaceNow | undefined;
   /** The note at `path`, of `lines`, is left at `place`. */
@@ -36,6 +41,11 @@ export type LeftNotes = {
   readonly folds: LeftFolds<NotePath>;
   /** Of the descriptions that are no note's text. */
   readonly descriptionFolds: LeftFolds<string>;
+  /**
+   * Links were rewritten for `plan`: what can still be undone in the notes
+   * left follows, each at its path before it. Told before `moved`.
+   */
+  readonly linksMoved: (plan: MovePlan) => void;
   /** Kushi moved or renamed files, each from a path to another. */
   readonly moved: (moves: ReadonlyMap<NotePath, NotePath>) => void;
   /** The file at `path` was deleted. */
@@ -79,6 +89,8 @@ export const createLeftNotes = (vaultName: string): LeftNotes => {
       of: descriptions.of,
       left: (id, left) => descriptions.set(id, orNone(left)),
     },
+    linksMoved: (plan) =>
+      histories.relinked((path) => (text) => linkReplacements(plan, path, text)),
     moved: (moves) => {
       histories.moved(moves);
       places.update((before) => movedKept(before, moves));

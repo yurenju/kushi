@@ -3,7 +3,12 @@ import type { SavedNote } from "@kushi/core/core/saving/index.ts";
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
-import type { MovePlan, Replacement, TextCount } from "@kushi/core/editor/core/index.ts";
+import type {
+  MovePlan,
+  OutsideStep,
+  Replacement,
+  TextCount,
+} from "@kushi/core/editor/core/index.ts";
 import type { Folding } from "../../editor/view/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
 
@@ -54,6 +59,8 @@ export type OpenNote = OpenFile & {
   readonly text: () => string;
   /** Makes the link rewrites of a move, given for that text, there (`NoteContent.replace`): saving them alone is no modification (修改). */
   readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
+  /** `step` was done outside the note just now: undoing in it takes that back in its turn (`NoteContent.addOutsideStep`). */
+  readonly addOutsideStep: (step: OutsideStep) => void;
   /** Whether it is a file by now, not a day whose note is still to be made. */
   readonly isMade: () => boolean;
   /** Whether its file is not where it was any more, which the person has yet to decide about. */

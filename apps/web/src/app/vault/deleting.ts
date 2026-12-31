@@ -15,10 +15,13 @@ import {
   filesIn,
   folderAt,
   type FolderNotEmpty,
+  GoneFromTrash,
   isWithin,
   moveToTrash,
   nameOf,
   type NotePath,
+  type RestoreFileError,
+  restoreFromTrash,
   retryingChangedOutside,
   sameVersion,
   type TrashFileError,
@@ -57,6 +60,12 @@ import { useVaultListing } from "./vault-listing.ts";
 import { deletingMessages } from "./deleting.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
+/** A file put in the trash, which that very file can be put back from. */
+export type InTrash = {
+  /** Puts it back where it was; resolves to its version there. */
+  readonly restore: (operation?: DiagnosticId) => AsyncResult<FileVersion, RestoreFileError>;
+};
+
 /** Where the open vault puts what is deleted (垃圾桶), and how the screen says it. */
 export type Trash = {
   /**
@@ -69,7 +78,7 @@ export type Trash = {
     path: NotePath,
     expected: FileVersion,
     operation?: DiagnosticId,
-  ) => AsyncResult<void, TrashFileError>;
+  ) => AsyncResult<InTrash, TrashFileError>;
   /** What the dialog says will happen. */
   readonly explanation: string;
   /** What the notice says once it is done. */
@@ -78,12 +87,16 @@ export type Trash = {
 
 /** The trash of a vault in a folder on this computer: its `.trash/`, as Obsidian has it. */
 const folderTrash = (vault: Vault): Trash => ({
-  putFile: (path) => moveToTrash(vault, path),
+  putFile: async (path) => {
+    const put = await moveToTrash(vault, path);
+    return put._tag === "Ok" ? ok(undefined) : put;
+  },
   putFileAt: (path, expected) =>
     gen(async function* () {
       const version = yield* await vault.readVersion(path);
       if (!sameVersion(version, expected)) return yield* fail(new ChangedOutside(path));
-      return yield* await moveToTrash(vault, path);
+      const inTrash = yield* await moveToTrash(vault, path);
+      return { restore: () => restoreFromTrash(vault, inTrash, path) };
     }),
   explanation: t(deletingMessages.toVaultTrash),
   done: (name) => t(deletingMessages.inVaultTrash, { name }),
@@ -97,7 +110,11 @@ const TRASH_TRIES = 3;
  * (`trashFile`), its files kept for 30 days: offline too, the file going
  * there once the server is reached.
  */
-const serverTrash = (vault: Vault, trashFile: ExtendedCapabilities["trashFile"]): Trash => ({
+const serverTrash = (
+  vault: Vault,
+  trashFile: ExtendedCapabilities["trashFile"],
+  restoreTrashed: ExtendedCapabilities["restoreTrashed"] | undefined,
+): Trash => ({
   // Deleted as it is now: one changed elsewhere since its version was read goes at its new one.
   putFile: (path, operation) => {
     const asked = adapterIn({ vault, capabilities: { trashFile } }, operation);
@@ -105,14 +122,22 @@ const serverTrash = (vault: Vault, trashFile: ExtendedCapabilities["trashFile"])
     return retryingChangedOutside(TRASH_TRIES, () =>
       gen(async function* () {
         const version = yield* await asked.vault.readVersion(path);
-        return yield* await put(path, version);
+        yield* await put(path, version);
       }),
     );
   },
-  putFileAt: (path, expected, operation) => {
-    const { capabilities } = adapterIn({ vault, capabilities: { trashFile } }, operation);
-    return (capabilities.trashFile ?? trashFile)(path, expected);
-  },
+  putFileAt: (path, expected, operation) =>
+    gen(async function* () {
+      const { capabilities } = adapterIn({ vault, capabilities: { trashFile } }, operation);
+      const inTrash = yield* await (capabilities.trashFile ?? trashFile)(path, expected);
+      return {
+        restore: async (restoring?: DiagnosticId) => {
+          const asked = adapterIn({ vault, capabilities: {} }, restoring);
+          const putBack = asked.capabilities.restoreTrashed ?? restoreTrashed;
+          return putBack === undefined ? err(new GoneFromTrash(path)) : putBack(inTrash);
+        },
+      };
+    }),
   explanation: t(deletingMessages.toTrash),
   done: (name) => t(deletingMessages.inTrash, { name }),
 });
@@ -125,8 +150,10 @@ const serverTrash = (vault: Vault, trashFile: ExtendedCapabilities["trashFile"])
  */
 export const useTrash = (): Trash => {
   const vault = useVault();
-  const { trashFile } = useCapabilities();
-  return trashFile === undefined ? folderTrash(vault) : serverTrash(vault, trashFile);
+  const { trashFile, restoreTrashed } = useCapabilities();
+  return trashFile === undefined
+    ? folderTrash(vault)
+    : serverTrash(vault, trashFile, restoreTrashed);
 };
 
 /** The note, open or closed, has changes that could not be saved: deleting it would lose them. */

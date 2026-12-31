@@ -1,6 +1,6 @@
 /* 任務的對話框 (Dialog in docs/design-system.md): a task over the week or the
    month, as 任務內頁 has it: a note on paper, not a form. */
-.task-dialog:modal {
+.task-dialog:is(:modal, [data-leaving]) {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;

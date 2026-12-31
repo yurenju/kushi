@@ -1,0 +1,53 @@
+/* What floats over the page as it comes (動態 in docs/design-system.md): from
+   the window's edge it slides in, elsewhere it fades in from very near. As
+   it goes only its picture is left, which shell/floating-motion.ts moves;
+   what moves is the same there. What comes up as someone types or is called
+   to type in is there at once: suggestions, search, commands and 新增任務. */
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-sheet:not([data-dragged], [popover]) {
+    animation: slide-in var(--duration-open) var(--ease-move);
+  }
+
+  :is(.dialog, .task-dialog):not(.quick-switcher, .quick-add, [popover]) {
+    --float-from: var(--space-2);
+    animation: float-in var(--duration-open) var(--ease-move);
+  }
+
+  /* From the button that opened it, which is over it or under it. */
+  :is(.menu, .sync-details, .event-card):not([popover="manual"]) {
+    --float-from: calc(-1 * var(--space-1));
+    animation: float-in var(--duration-open) var(--ease-move);
+
+    &[data-above] {
+      --float-from: var(--space-1);
+    }
+  }
+
+  .notice:not([data-leaving]) {
+    --float-from: var(--space-2);
+    animation: float-in var(--duration-open) var(--ease-move);
+  }
+
+  :is(.bottom-sheet, .dialog, .task-dialog):not(.quick-switcher, .quick-add, [popover])::backdrop {
+    animation: fade-in var(--duration-open) var(--ease-move);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@keyframes float-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--float-from);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

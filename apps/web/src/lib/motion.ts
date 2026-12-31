@@ -27,13 +27,13 @@ export type Way = "open" | "close";
 
 /**
  * Moves `element` through `keyframes`, which leave out where it is without
- * them; `pseudo` moves its `::before`. Once over, nothing is left of it.
+ * them, or what `pseudo` names of it. Once over, nothing is left of it.
  */
 export const move = (
   element: Element,
   keyframes: Keyframe[],
   way: Way,
-  pseudo?: "::before",
+  pseudo?: "::before" | "::backdrop",
 ): Animation =>
   element.animate(keyframes, {
     duration: durationOf(way === "open" ? "--duration-open" : "--duration-close", element),

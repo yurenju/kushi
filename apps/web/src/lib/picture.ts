@@ -9,7 +9,7 @@
 export const LEAVING_ATTRIBUTE = "data-leaving";
 
 /** What tells one element from another, for code that looks for it: not for a picture to have. */
-const IDENTITY = ["id", "name", "for", "autofocus", "data-entry-path"];
+const IDENTITY = ["id", "name", "for", "autofocus", "open", "data-entry-path"];
 
 /** A picture of `element`, on no page yet, with what is in it but for what `leavesOut` says. */
 export const pictureOf = (

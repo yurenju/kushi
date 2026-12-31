@@ -38,7 +38,7 @@
 }
 
 /* The settings' dialogs. */
-.form-dialog:modal {
+.form-dialog:is(:modal, [data-leaving]) {
   inline-size: min(480px, 100% - 2 * var(--space-4));
 }
 
@@ -216,7 +216,7 @@
 
 /* The publish screen (發布畫面): what is asked beside all that will be public,
    and under both what the button does. */
-.publish-dialog:modal {
+.publish-dialog:is(:modal, [data-leaving]) {
   display: flex;
   flex-direction: column;
   inline-size: min(980px, 100% - 2 * var(--space-5));

@@ -1,6 +1,6 @@
 /* BottomSheet (docs/design-system.md): the phone layout's menus and details,
    a modal dialog across the bottom of the window, on the scrim. */
-.bottom-sheet:modal {
+.bottom-sheet:is(:modal, [data-leaving]) {
   position: fixed;
   /* On the keyboard, while one is up. */
   inset: auto 0 var(--keyboard-height);

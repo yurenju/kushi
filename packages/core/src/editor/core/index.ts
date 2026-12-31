@@ -49,16 +49,23 @@ export {
 } from "./blocks.ts";
 export {
   changeBetween,
-  foldedCalloutAround,
+  foldablesIn,
+  foldableOn,
+  foldAround,
+  foldHeadings,
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
   type NoteFolds,
   reachesInto,
+  sectionOf,
   toggleFold,
   unfoldAllIn,
   unfoldFor,
-} from "./callout-folds.ts";
+  unfoldSections,
+  withSections,
+} from "./folds.ts";
+export type { Foldable } from "./foldables.ts";
 export type { Callout } from "./callouts.ts";
 export { followSelection } from "./follow-change.ts";
 export { type LineRange, noteBody, sectionLines, topLines, wholeNote } from "./excerpt.ts";

@@ -546,6 +546,49 @@ const spansAreEmbedsOnly = (text: string, description: LineDescription): boolean
     (span) => span.embed !== undefined || BLANK.test(text.slice(span.from, span.to)),
   );
 
+/**
+ * What a line outside any block is to the lines under it: a heading or a
+ * list item, whose text starts at `textFrom`, a line that goes on with an
+ * item, nothing, or anything else. As `describeLine` has it, without
+ * describing what is in it.
+ */
+export type LineOutline =
+  | { readonly kind: "heading"; readonly level: number; readonly textFrom: number }
+  | { readonly kind: "item"; readonly level: number; readonly textFrom: number }
+  | { readonly kind: "continuation"; readonly level: number }
+  | { readonly kind: "blank" | "other" };
+
+export const outlineOf = (text: string, indentUnit: number): LineOutline => {
+  if (BLANK.test(text)) return { kind: "blank" };
+  if (DIVIDER.test(text) || isDelimiterRow(text)) return { kind: "other" };
+  const markEnd = headingMarkEnd(text);
+  if (markEnd !== undefined) {
+    return { kind: "heading", level: text.slice(0, markEnd).trim().length, textFrom: markEnd };
+  }
+  if (QUOTE_OPENING.test(text)) return { kind: "other" };
+  const marks = listMarksOf(text, 0);
+  if (marks !== undefined) {
+    const textFrom = marks.task?.textFrom ?? marks.contentFrom;
+    return { kind: "item", level: itemLevel(marks.indent, indentUnit), textFrom };
+  }
+  const level = continuationLevel(LEADING_WHITESPACE.exec(text)?.[0] ?? "", indentUnit);
+  return level === undefined ? { kind: "other" } : { kind: "continuation", level };
+};
+
+/** The level of an item indented by `indent`, from 1. */
+const itemLevel = (indent: string, indentUnit: number): number =>
+  Math.floor(columnsOf(indent, indentUnit) / indentUnit) + 1;
+
+/**
+ * The level of the item that text indented by `indent` continues: the deepest
+ * whose text starts at or before it, (level - 1) units in, then `- `. An
+ * item's text starts at least two columns in, so with less it continues none.
+ */
+const continuationLevel = (indent: string, indentUnit: number): number | undefined => {
+  const columns = columnsOf(indent, indentUnit);
+  return columns < 2 ? undefined : Math.floor((columns - 2) / indentUnit) + 1;
+};
+
 /** How to draw the line `text`, short of telling whether it holds embeds only. */
 const describeShape = (
   text: string,
@@ -754,7 +797,7 @@ const describeListLine = (
   const marks = listMarksOf(text, from);
   if (marks !== undefined) {
     const { marker, ordered, contentFrom, task } = marks;
-    const level = Math.floor(columnsOf(marks.indent, indentUnit) / indentUnit) + 1;
+    const level = itemLevel(marks.indent, indentUnit);
     if (task !== undefined) {
       const { box, state, textFrom } = task;
       const spans: Span[] = [{ from, to: box.to, role: "task-mark", styles: [] }];
@@ -784,14 +827,12 @@ const describeListLine = (
     };
   }
   const indent = LEADING_WHITESPACE.exec(rest)?.[0] ?? "";
-  const columns = columnsOf(indent, indentUnit);
-  // An item's text starts at least two columns in (`- `), so a continuation does too.
+  const level = continuationLevel(indent, indentUnit);
   // Outside a quote a line of whitespace alone is blank; inside one it is quote text.
-  if (columns < 2 || indent.length === rest.length) return undefined;
+  if (level === undefined || indent.length === rest.length) return undefined;
   return {
     kind: "list-continuation",
-    // The deepest item whose text starts at or before this line's: (level - 1) units, then `- `.
-    level: Math.floor((columns - 2) / indentUnit) + 1,
+    level,
     spans: [
       { from, to: from + indent.length, role: "hanging-space", styles: [] },
       ...inlineSpans(text, from + indent.length, text.length, found),

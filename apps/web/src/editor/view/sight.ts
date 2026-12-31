@@ -5,7 +5,7 @@
  */
 import type { Position } from "@kushi/core/editor/core/index.ts";
 import type { TypingArea } from "./caret.ts";
-import { domFromPosition, lineElementsOf, lineTextOf } from "./dom-position.ts";
+import { domFromPosition, isFoldedAway, lineElementsOf, lineTextOf } from "./dom-position.ts";
 
 /** A place in the text, and how far below the top of the typing area the row it is on starts, in pixels (above it when negative). */
 export type PlaceInNote = { readonly position: Position; readonly below: number };
@@ -86,10 +86,14 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
     show: ({ position, below }) => {
       const top = typingArea?.now()?.top;
       if (top === undefined) return;
-      // Inside a callout folded by now, it is the title that is in sight.
+      // Folded away by now, it is the line that hides it that is in sight.
       const lines = lineElementsOf(root);
       let { line } = position;
-      while (line > 0 && lines[line]?.checkVisibility() === false) line -= 1;
+      const isHidden = (at: number) => {
+        const element = lines[at];
+        return element !== undefined && isFoldedAway(element);
+      };
+      while (line > 0 && isHidden(line)) line -= 1;
       const isSeen = line === position.line && position.column > 0;
       const now = (isSeen ? rowTop(position) : undefined) ?? lineTop(line);
       if (now === undefined) return;

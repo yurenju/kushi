@@ -900,6 +900,7 @@ export const openForPanes = (
       onOpenLink: links.open,
       typingArea: typingAreaAt(host),
       tasks: taskLines.forEditor,
+      foldsSections: true,
       ...(begins === undefined ? {} : { folds: begins.folds }),
       ...(comesTo === undefined ? {} : { selection: comesTo.selection }),
       ...devEditorOptions,

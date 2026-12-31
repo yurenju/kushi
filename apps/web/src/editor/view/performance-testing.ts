@@ -36,6 +36,7 @@ import { fakeVault, mountForTest } from "./testing.ts";
 
 // The pure half runs in Node and is tested there.
 export {
+  CLICK,
   COMPOSITION_END,
   domChangesMismatch,
   KEY,
@@ -206,7 +207,7 @@ export type Scenario = {
 export const mountPlain =
   (options: EditorOptions = {}) =>
   async (text: string): Promise<EditorView> =>
-    mountForTest(text, options);
+    mountForTest(text, { foldsSections: true, ...options });
 
 /**
  * Puts the caret at `place` in `view`, which shows the long or the short
@@ -362,6 +363,7 @@ export const mountWithImagesFor = async (text: string): Promise<EditorView> => {
   }
   const vault = fakeVault(files);
   const view = mountForTest(note, {
+    foldsSections: true,
     linkFiles: vault.linkFiles,
     images: {
       files: vault.linkFiles,

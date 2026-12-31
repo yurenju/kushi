@@ -10,7 +10,7 @@
  * composition ends, and what is composed is in the text only then.
  */
 import type { TaskStatus } from "../../core/tasks/index.ts";
-import { changeBetween } from "./callout-folds.ts";
+import { changeBetween } from "./folds.ts";
 import type { Edit, EditorState, LineChange } from "./edit-intents.ts";
 import {
   changesText,

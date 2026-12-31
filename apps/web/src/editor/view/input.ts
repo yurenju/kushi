@@ -1,21 +1,35 @@
 import { isComposition } from "@kushi/core/core/keyboard/index.ts";
-import type { EditIntent, Position, Selection } from "@kushi/core/editor/core/index.ts";
+import {
+  comparePositions,
+  type EditIntent,
+  isCollapsed,
+  type Position,
+  type Selection,
+} from "@kushi/core/editor/core/index.ts";
 import {
   HANGING_ATTRIBUTE,
   LINE_CLASS,
   positionFromDom,
+  readDomSelection,
   withoutHiddenEnds,
 } from "./dom-position.ts";
 import { isShortcut, platform } from "./keyboard.ts";
 import { taskMarkAt } from "./render.ts";
-import { TASK_TAG_CLASS } from "./task-tags.ts";
+import { AFTER_TEXT } from "./section-folds.ts";
 
 /**
- * A caret move the editor may make itself: one character left or right, one
- * row up or down, to the start of the line (Home, or Cmd+Left on Apple platforms) or to its
+ * A caret move the editor may make itself: one character or one word left or
+ * right, one row up or down, to the start of the line (Home, or Cmd+Left on Apple platforms) or to its
  * end (End, or Cmd+Right on Apple platforms).
  */
-export type Motion = "left" | "right" | "lineStart" | "lineEnd" | RowMove;
+export type Motion =
+  | "left"
+  | "right"
+  | "wordLeft"
+  | "wordRight"
+  | "lineStart"
+  | "lineEnd"
+  | RowMove;
 
 /** Which way a key moves the caret by rows. */
 export type RowMove = "up" | "down";
@@ -190,8 +204,13 @@ const isTab = (event: KeyboardEvent): boolean =>
 
 /** The caret move a key press asks for, or undefined when it is not one the editor makes. */
 const motionOf = (event: KeyboardEvent): { motion: Motion; extend: boolean } | undefined => {
-  if (event.altKey || event.ctrlKey) return undefined;
   const extend = event.shiftKey;
+  if (event.altKey || event.ctrlKey) {
+    const byWord = platform() === "apple" ? !event.ctrlKey : !event.altKey;
+    if (!byWord || event.metaKey) return undefined;
+    if (event.key === "ArrowLeft") return { motion: "wordLeft", extend };
+    return event.key === "ArrowRight" ? { motion: "wordRight", extend } : undefined;
+  }
   if (event.metaKey) {
     if (platform() !== "apple") return undefined;
     if (event.key === "ArrowLeft") return { motion: "lineStart", extend };
@@ -298,7 +317,12 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
     }
     const intent = editIntentForInput(event.inputType, textOf(event));
     if (intent === undefined) return;
-    handlers.onEditIntent(intent, targetRange(root, event, intent));
+    const range = targetRange(root, event, intent);
+    if (range !== undefined && isWrongWay(root, event, range)) {
+      handlers.onEditIntent({ _tag: "DeleteBackward" }, undefined);
+      return;
+    }
+    handlers.onEditIntent(intent, range);
   };
 
   const onCompositionStart = () => {
@@ -384,8 +408,8 @@ export const attachInput = (root: HTMLElement, handlers: InputHandlers): (() => 
   const onMouseDown = (event: MouseEvent) => {
     vertical = undefined;
     if (composing || event.button !== 0) return;
-    // A press on what follows a task line is not one on the text: the caret and the focus stay.
-    if (event.target instanceof Element && event.target.closest(`.${TASK_TAG_CLASS}`) !== null) {
+    // A press on what follows a line's text is not one on the text: the caret and the focus stay.
+    if (event.target instanceof Element && event.target.closest(AFTER_TEXT) !== null) {
       event.preventDefault();
       return;
     }
@@ -488,4 +512,19 @@ const targetRange = (
   if (anchor === undefined || focus === undefined) return undefined;
   const { start, end } = withoutHiddenEnds(root, anchor, focus);
   return { anchor: start, focus: end };
+};
+
+/**
+ * Whether a word or a line to delete before the caret is, as the browser has
+ * it, after it: Chromium looks for it in what is folded right before the
+ * caret, sees nothing there, and takes the word after it instead.
+ */
+const isWrongWay = (root: HTMLElement, event: InputEvent, { anchor }: Selection): boolean => {
+  if (!event.inputType.endsWith("Backward")) return false;
+  const selection = readDomSelection(root);
+  return (
+    selection !== undefined &&
+    isCollapsed(selection) &&
+    comparePositions(anchor, selection.focus) >= 0
+  );
 };

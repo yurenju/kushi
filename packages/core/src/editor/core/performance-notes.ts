@@ -13,15 +13,17 @@ export const SAMPLES = 30;
 /** Which events a sample runs between. */
 export type Trigger = {
   /** The event that starts the work; its timeStamp is the start of the sample. */
-  readonly startsOn: "keydown" | "compositionend" | "paste";
+  readonly startsOn: "keydown" | "compositionend" | "paste" | "click";
   /** The event the editor does the work in; the sample ends once it has bubbled. */
-  readonly handledOn: "beforeinput" | "keydown" | "compositionend" | "paste";
+  readonly handledOn: "beforeinput" | "keydown" | "compositionend" | "paste" | "click";
 };
 
 /** A key press: from keydown until the editor has handled its beforeinput. */
 export const KEY: Trigger = { startsOn: "keydown", handledOn: "beforeinput" };
 /** A key the editor handles in its keydown, as ↓ in a table. */
 export const MOTION_KEY: Trigger = { startsOn: "keydown", handledOn: "keydown" };
+/** A button pressed. */
+export const CLICK: Trigger = { startsOn: "click", handledOn: "click" };
 /** The end of a composition, handled in the compositionend itself. */
 export const COMPOSITION_END: Trigger = { startsOn: "compositionend", handledOn: "compositionend" };
 /** A paste, handled in the paste event itself. */

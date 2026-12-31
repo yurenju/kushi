@@ -1,13 +1,17 @@
 import { describe, expect, test } from "vitest";
 import {
-  foldedCalloutAround,
+  foldAround,
+  foldHeadings,
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
   type NoteFolds,
+  sectionOf,
   toggleFold,
   unfoldFor,
-} from "./callout-folds.ts";
+  unfoldSections,
+  withSections,
+} from "./folds.ts";
 import type { Selection } from "./selection.ts";
 import { parseNoteText } from "./note-text.ts";
 
@@ -48,7 +52,7 @@ describe("the folded callout around a line", () => {
   const folds = open("前", "> [!info]- 外", "> 內容", "> > [!tip]- 內", "> > 內容", "後");
 
   test("is the outermost one that hides it, not the one it is the title of", () => {
-    const hiding = [0, 1, 2, 3, 4, 5].map((line) => foldedCalloutAround(folds, line)?.from);
+    const hiding = [0, 1, 2, 3, 4, 5].map((line) => foldAround(folds, line)?.from);
     expect(hiding).toEqual([undefined, undefined, 1, 1, 1, undefined]);
   });
 
@@ -104,7 +108,7 @@ describe("folds after an edit", () => {
       removed: 1,
       inserted: 1,
     });
-    expect(foldedCalloutAround(inCode, 2)).toBeUndefined();
+    expect(foldAround(inCode, 2)).toBeUndefined();
     expect(after(inCode, ["前", "> [!info]- 一", "> 內容", "```", "碼", "```"], 0, 1, 1)).toEqual([
       1,
     ]);
@@ -169,5 +173,81 @@ describe("unfoldFor", () => {
     expect(unfoldFor(folds, to(4, 6))).toBe(folds);
     expect(unfoldFor(folds, to(1, 5))).toBe(folds);
     expect(foldedLines(unfoldFor(folds, to(2, 3)))).toEqual([3]);
+  });
+});
+
+describe("folds of headings and list items", () => {
+  const sections = (...lines: string[]) => withSections(open(...lines));
+  const folded = (lines: string[], ...titles: number[]) =>
+    titles.reduce(toggleFold, sections(...lines));
+  const after = (folds: NoteFolds, lines: string[], ...change: [number, number, number]) => {
+    const [from, removed, inserted] = change;
+    return foldedLines(foldsAfter(folds, note(...lines), { from, removed, inserted }));
+  };
+
+  test("only fold where they are to, and with something under them", () => {
+    expect(foldedLines(toggleFold(open("# A", "a"), 0))).toEqual([]);
+    expect(foldedLines(folded(["# A", "a", "# B"], 0, 2))).toEqual([0]);
+  });
+
+  test("hide what is under them, the outermost first", () => {
+    const folds = folded(["# A", "a", "## B", "- b", "  - c", "# D"], 2, 3);
+    expect([0, 1, 2, 3, 4, 5].map((line) => foldAround(folds, line)?.from)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      2,
+      2,
+      undefined,
+    ]);
+    expect(foldedLines(unfoldFor(folds, caret(4, 0)))).toEqual([]);
+    expect(foldedLines(unfoldFor(folds, caret(3, 0)))).toEqual([3]);
+  });
+
+  test("stay as the heading's text or level changes", () => {
+    const folds = folded(["## A", "a", "### B", "b"], 0);
+    expect(after(folds, ["## Ab", "a", "### B", "b"], 0, 1, 1)).toEqual([0]);
+    expect(after(folds, ["#### A", "a", "### B", "b"], 0, 1, 1)).toEqual([0]);
+  });
+
+  test("go once there is nothing to fold, and do not come back with it", () => {
+    const folds = folded(["# A", "a", "# B"], 0);
+    const emptied = foldsAfter(folds, note("# A", "", "# B"), { from: 1, removed: 1, inserted: 1 });
+    expect(foldedLines(emptied)).toEqual([]);
+    expect(after(emptied, ["# A", "new", "# B"], 1, 1, 1)).toEqual([]);
+    expect(after(folds, ["A", "a", "# B"], 0, 1, 1)).toEqual([]);
+  });
+
+  test("stay while the lines around make a heading code for a moment", () => {
+    const folds = folded(["x", "# A", "a", "```", "c", "```"], 1);
+    const inCode = foldsAfter(folds, note("```", "# A", "a", "```", "c", "```"), {
+      from: 0,
+      removed: 1,
+      inserted: 1,
+    });
+    expect(foldAround(inCode, 2)).toBeUndefined();
+    expect(after(inCode, ["x", "# A", "a", "```", "c", "```"], 0, 1, 1)).toEqual([1]);
+  });
+
+  test("stay with items indented, and renumbered after a new one", () => {
+    const folds = folded(["1. a", "2. b", "   - c", "3. d", "   - e"], 1, 3);
+    expect(after(folds, ["1. a", "2. new", "3. b", "   - c", "4. d", "   - e"], 1, 3, 4)).toEqual([
+      2, 4,
+    ]);
+    const list = folded(["- a", "- b", "  - c"], 1);
+    expect(after(list, ["- a", "  - b", "    - c"], 1, 2, 2)).toEqual([1]);
+  });
+
+  test("every heading folds, the small ones too, and all unfolds but callouts", () => {
+    const folds = sections("# A", "a", "## B", "- b", "  - c", "> [!info]- d", "> e");
+    const all = foldHeadings(folds);
+    expect(foldedLines(all)).toEqual([0, 2, 5]);
+    expect(foldedLines(unfoldSections(toggleFold(all, 3)))).toEqual([5]);
+  });
+
+  test("the section of a line is the innermost item or heading it is in", () => {
+    const folds = sections("top", "# A", "a", "- b", "  - c", "- d", "# E", "", "> # F", "> f");
+    const found = [0, 1, 2, 3, 4, 5, 6, 8].map((line) => sectionOf(folds, line)?.from);
+    expect(found).toEqual([undefined, 1, 1, 3, 3, 1, 6, 6]);
   });
 });

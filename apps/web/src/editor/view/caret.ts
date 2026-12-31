@@ -1,5 +1,11 @@
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { CELL_BREAK_CLASS, CELL_CLASS, LINE_CLASS, TABLE_SCROLL_CLASS } from "./dom-position.ts";
+import {
+  CELL_BREAK_CLASS,
+  CELL_CLASS,
+  LINE_CLASS,
+  lineBreakOf,
+  TABLE_SCROLL_CLASS,
+} from "./dom-position.ts";
 import { pinnedEndBeside } from "./table-pins.ts";
 
 /** The part of the window what is typed can be seen in: not under a phone's keyboard, or bars. */
@@ -220,7 +226,7 @@ const rangeRect = (
       : next instanceof Element && next.classList.contains(CELL_BREAK_CLASS)
         ? next.lastElementChild
         : null;
-  const lineBreak = inCell ?? (line.lastChild instanceof HTMLBRElement ? line.lastChild : line);
+  const lineBreak = inCell ?? lineBreakOf(line) ?? line;
   const { left, top, height } = lineBreak.getBoundingClientRect();
   // Firefox's <br> is as tall as the line, Chromium's as the font. Text is
   // centred in its line, so centre a caret of the font's height.

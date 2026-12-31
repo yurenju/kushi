@@ -5,6 +5,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import type { EditorView } from "./editor.ts";
 import { fixedLinkFiles } from "./link-suggestions.ts";
 import {
+  CLICK,
   COMPOSITION_END,
   commit,
   compose,
@@ -28,7 +29,7 @@ import {
   WORST_CASES,
   type WorstCase,
 } from "./performance-testing.ts";
-import { inChromium, mountForTest, placeCaret, unmountAll } from "./testing.ts";
+import { inChromium, lineAt, mountForTest, placeCaret, unmountAll } from "./testing.ts";
 
 // The timing gate (#89): in the 10,000-character note, every scenario's p95
 // stays under 50ms. Not a frame budget: what a millisecond buys depends on
@@ -258,6 +259,40 @@ describe.runIf(inChromium)("in the worst cases, one key's work stays under the l
 
   test("in the middle of a thousand-line code block", async () => {
     expect(await workInLongNote(typing(WORST_CASES.codeBlock))).toBeLessThan(LIMIT_MS);
+  });
+});
+
+// What folds is worked out anew for each edit, over the whole note.
+
+describe.runIf(inChromium)("in a note of 3,000 lines of headings and lists", () => {
+  const FOLDING_NOTE = Array.from(
+    { length: 300 },
+    (_, index) =>
+      `${"#".repeat((index % 3) + 1)} 第 ${index} 節\n\n一段文字。\n\n- 一\n  - 二\n    - 三\n- [ ] 四\n  1. 五\n`,
+  ).join("\n");
+  /** A heading in the middle of it. */
+  const LINE = 1_500;
+
+  const mounted = async () => {
+    const view = await mountPlain()(FOLDING_NOTE);
+    expect(view.state().note.lines[LINE]?.text).toMatch(/^#+ /);
+    return view;
+  };
+
+  test("a key typed stays under the limit", async () => {
+    const view = await mounted();
+    await placeCaret(view, LINE + 2, 2);
+    const type = () => userEvent.keyboard("a");
+    expect(await workPerInput(view, KEY, type)).toBeLessThan(LIMIT_MS);
+  });
+
+  test("folding a heading stays under the limit", async () => {
+    const view = await mounted();
+    await placeCaret(view, 2, 0);
+    const toggle = lineAt(view, LINE).querySelector("button") ?? panic("no toggle");
+    toggle.focus();
+    const press = () => userEvent.keyboard("{Enter}");
+    expect(await workPerInput(view, CLICK, press)).toBeLessThan(LIMIT_MS);
   });
 });
 

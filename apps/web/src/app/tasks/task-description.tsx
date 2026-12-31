@@ -103,6 +103,7 @@ export const TaskDescription = (props: {
       onUpFromTop: () => onUp(),
       onOpenLink: links.open,
       typingArea: typingAreaAt(element),
+      foldsSections: true,
     });
     mounted.element.ariaLabel = t(tasksMessages.description);
     view.current = mounted;

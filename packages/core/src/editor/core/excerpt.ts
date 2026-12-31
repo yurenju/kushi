@@ -5,7 +5,7 @@
  */
 import { headingOn } from "./append.ts";
 import { unreachable } from "../../lib/result/index.ts";
-import { type NoteFolds, foldedCalloutAround } from "./callout-folds.ts";
+import { type NoteFolds, foldAround } from "./folds.ts";
 import type { LineDescription } from "./line-description.ts";
 import { calloutsAround, describeNoteLine, noteContextOf } from "./note-context.ts";
 import { lineCount, lineText, type NoteText } from "./note-text.ts";
@@ -176,7 +176,7 @@ export const sectionLines = (note: NoteText, subpath: string): LineRange | undef
 export const topLines = (folds: NoteFolds, range: LineRange, count: number): LineRange => {
   let left = count;
   for (let line = range.from; line <= range.to; line += 1) {
-    if (foldedCalloutAround(folds, line) === undefined) left -= 1;
+    if (foldAround(folds, line) === undefined) left -= 1;
     if (left > 0) continue;
     const { to } = withWholeBlocks(folds.note, { from: range.from, to: line });
     return { from: range.from, to: Math.min(to, range.to) };

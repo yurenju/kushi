@@ -85,10 +85,22 @@ const placeMore = (line: HTMLElement): void => {
   }
 };
 
-const hide = (element: Element, isHidden: boolean): void => {
-  if (element.hasAttribute("hidden") === isHidden) return;
-  if (isHidden) element.setAttribute("hidden", HIDDEN);
-  else element.removeAttribute("hidden");
+/**
+ * How many lines one step hides for the browser to find: each takes it far
+ * longer than one it is to forget. In a long note, all of them would have
+ * 全部收合 wait for a tenth of a second.
+ */
+const FINDABLE_AT_ONCE = 100;
+
+/** Has the browser find what is hidden in `root` for good so far, some of it at a time, once what was asked for is on screen. */
+const makeFindable = (root: HTMLElement): void => {
+  setTimeout(() => {
+    const left = root.querySelectorAll(':scope > [hidden=""]');
+    for (const element of Array.from(left).slice(0, FINDABLE_AT_ONCE)) {
+      element.setAttribute("hidden", HIDDEN);
+    }
+    if (left.length > FINDABLE_AT_ONCE) makeFindable(root);
+  }, 0);
 };
 
 /** The editors something is hidden in. */
@@ -100,6 +112,7 @@ const showHidden = (root: HTMLElement, folds: NoteFolds): void => {
   else if (!hiding.delete(root)) return;
   let line = 0;
   let isHidden = false;
+  let findable = 0;
   for (const child of root.children) {
     const count = child.classList.contains(LINE_CLASS)
       ? 1
@@ -111,9 +124,16 @@ const showHidden = (root: HTMLElement, folds: NoteFolds): void => {
       const around = foldAround(folds, line);
       isHidden = around !== undefined && around.kind !== "callout";
     }
-    hide(child, isHidden);
     line += count;
+    if (child.hasAttribute("hidden") === isHidden) continue;
+    if (!isHidden) {
+      child.removeAttribute("hidden");
+      continue;
+    }
+    findable += 1;
+    child.setAttribute("hidden", findable > FINDABLE_AT_ONCE ? "" : HIDDEN);
   }
+  if (findable > FINDABLE_AT_ONCE) makeFindable(root);
 };
 
 /**

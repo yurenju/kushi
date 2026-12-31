@@ -409,6 +409,17 @@ describe("the browser's find in page", () => {
   });
 });
 
+test("what is hidden in a long note can be found too, a moment later", async () => {
+  const view = mount(`# 一\n${"字\n".repeat(250)}# 二\n字`);
+  await press(view, 0);
+  expect(hiddenIn(view)).toHaveLength(250);
+  const last = lineAt(view, 250);
+  expect(last.getBoundingClientRect().height).toBe(0);
+  await expect.poll(() => last.getAttribute("hidden")).toBe("until-found");
+  await press(view, 0);
+  expect(hiddenIn(view)).toEqual([]);
+});
+
 describe("with a finger", () => {
   const asTouch = () => {
     document.documentElement.dataset["touch"] = "";

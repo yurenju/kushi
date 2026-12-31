@@ -42,6 +42,17 @@ const firstOf = (count: number, is: (index: number) => boolean): number => {
   return low;
 };
 
+/** Line `line`, or while that is folded away the one that hides it. */
+const seenLine = (lines: readonly HTMLElement[], line: number): number => {
+  let seen = line;
+  const isHidden = () => {
+    const element = lines[seen];
+    return element !== undefined && isFoldedAway(element);
+  };
+  while (seen > 0 && isHidden()) seen -= 1;
+  return seen;
+};
+
 export const createSight = (root: HTMLElement, typingArea: TypingArea | undefined): Sight => {
   const scroller = () => typingArea?.scroller?.() ?? document.scrollingElement;
 
@@ -54,6 +65,10 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
   };
   const lineTop = (line: number) => lineElementsOf(root)[line]?.getBoundingClientRect().top;
 
+  /** Where a line ends in the window; one folded away, where the line that hides it does. */
+  const lineBottom = (lines: readonly HTMLElement[], line: number): number =>
+    lines[seenLine(lines, line)]?.getBoundingClientRect().bottom ?? 0;
+
   /** The place last kept, and where the page was scrolled to then. */
   let last:
     | { readonly place: PlaceInNote; readonly at: number; readonly width: number }
@@ -64,10 +79,7 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
       const top = typingArea?.now()?.top;
       if (top === undefined) return undefined;
       const lines = lineElementsOf(root);
-      const line = firstOf(
-        lines.length,
-        (index) => (lines[index]?.getBoundingClientRect().bottom ?? 0) > top,
-      );
+      const line = firstOf(lines.length, (index) => lineBottom(lines, index) > top);
       const element = lines[line];
       if (element === undefined) return undefined;
       const start = element.getBoundingClientRect().top;
@@ -88,12 +100,7 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
       if (top === undefined) return;
       // Folded away by now, it is the line that hides it that is in sight.
       const lines = lineElementsOf(root);
-      let { line } = position;
-      const isHidden = (at: number) => {
-        const element = lines[at];
-        return element !== undefined && isFoldedAway(element);
-      };
-      while (line > 0 && isHidden(line)) line -= 1;
+      const line = seenLine(lines, position.line);
       const isSeen = line === position.line && position.column > 0;
       const now = (isSeen ? rowTop(position) : undefined) ?? lineTop(line);
       if (now === undefined) return;

@@ -15,6 +15,8 @@ import {
   foldableOn,
   type Foldable,
   foldAround,
+  foldablesIn,
+  foldHeadings,
   foldsAfter,
   foldsOnOpening,
   hiddenBetween,
@@ -25,6 +27,7 @@ import {
   noTableSources,
   sameCell,
   placeInTables,
+  sectionOf,
   selectInTables,
   stepInTables,
   tableAt,
@@ -50,7 +53,6 @@ import {
   type Position,
   positionAfter,
   positionBefore,
-  reachesInto,
   type Selection,
   selectAll,
   selectedText,
@@ -62,6 +64,7 @@ import {
   toggleFold,
   unfoldAllIn,
   unfoldFor,
+  unfoldSections,
   wholeNote,
   withSections,
   withTaskLinesSet,
@@ -180,6 +183,11 @@ export type EditorView = {
   readonly moved: () => void;
   /** Which callouts, headings and list items are folded, to hand to a view opened from this one (`EditorOptions.folds`). */
   readonly folds: () => NoteFolds;
+  /**
+   * What folds or unfolds several of its headings and list items, or the one
+   * its caret is in; undefined while none of them can fold.
+   */
+  readonly folding: () => Folding | undefined;
   /** Which of the note's tables are drawn as tables, and which were switched to their source. */
   readonly tables: () => TableView;
   /** What is at the top of the typing area, for another view to begin there; undefined while the note's start is in sight. */
@@ -226,6 +234,16 @@ export type EditorView = {
    */
   readonly settled: () => Promise<void>;
   readonly destroy: () => void;
+};
+
+/** The commands for the headings and list items of a note where any can fold (收合). Callouts stay as they are. */
+export type Folding = {
+  /** Folds every heading, the small ones too. */
+  readonly foldAll: () => void;
+  /** Unfolds every heading and list item. */
+  readonly unfoldAll: () => void;
+  /** Folds or unfolds the list item or the heading the caret is in; not there while it is in none that can fold. */
+  readonly foldSection?: () => void;
 };
 
 /** What the editor needs to know of the tasks its task lines are linked to. */
@@ -511,28 +529,62 @@ export const mountEditor = (
   };
 
   /**
-   * Folds or unfolds what line `title` is the first line of. The focus
-   * stays where it is, and the selection too, unless one of its ends would
-   * be hidden: then the caret goes to the end of that line, which goes on
+   * Folds as `next` says, asked for by the person. The focus stays where it
+   * is, and the selection too, unless one of its ends would be hidden: then
+   * the caret goes to the end of the line that hides it, which goes on
    * showing no source.
    */
-  const toggleFoldAt = (title: number) => {
-    const foldable = foldableOn(folds, title);
-    if (foldable === undefined) return;
+  const foldAs = (next: NoteFolds) => {
     state = syncedState();
-    const next = toggleFold(folds, title);
-    if (!next.folded.has(title) || !reachesInto(state.note, foldable, state.selection)) {
+    const { anchor, focus } = state.selection;
+    const isReached = unfoldFor(next, state.selection) !== next;
+    const hiding = isReached
+      ? (foldAround(next, focus.line) ?? foldAround(next, anchor.line))
+      : undefined;
+    if (hiding === undefined) {
       setFolds(next);
       caret.update();
       return;
     }
-    foldedOnto = { line: title, column: lineText(state.note, title).length };
+    foldedOnto = { line: hiding.from, column: lineText(state.note, hiding.from).length };
     state = setSelection(state, { anchor: foldedOnto, focus: foldedOnto });
     if (document.activeElement === element) showSelection();
     else showSelectionUnfocused();
     setFolds(next);
     caret.update();
     checkAfterInput([]);
+  };
+
+  /** Folds or unfolds what line `title` is the first line of. */
+  const toggleFoldAt = (title: number) => {
+    if (foldableOn(folds, title) !== undefined) foldAs(toggleFold(folds, title));
+  };
+
+  /** Folds as `next` makes of the folds, for a command. What is at the top of the page stays there, or what hides it does. */
+  const foldByCommand = async (next: (folds: NoteFolds) => NoteFolds) => {
+    if (composition !== undefined) {
+      element.blur();
+      await settled();
+      if (destroyed) return;
+    }
+    const place = sight.place();
+    foldAs(next(folds));
+    if (place !== undefined) sight.show(place);
+  };
+  const folding = (): Folding | undefined => {
+    if (!foldablesIn(folds).some(({ kind }) => kind !== "callout")) return undefined;
+    const atCaret = (now: NoteFolds) => sectionOf(now, state.selection.focus.line);
+    const toggleAtCaret = (now: NoteFolds) => {
+      const section = atCaret(now);
+      return section === undefined ? now : toggleFold(now, section.from);
+    };
+    return {
+      foldAll: () => void foldByCommand(foldHeadings),
+      unfoldAll: () => void foldByCommand(unfoldSections),
+      ...(atCaret(folds) === undefined
+        ? {}
+        : { foldSection: () => void foldByCommand(toggleAtCaret) }),
+    };
   };
 
   /**
@@ -1020,7 +1072,8 @@ export const mountEditor = (
   const syncedState = (): EditorState => {
     if (held !== undefined) return state;
     const selection = readDomSelection(element);
-    return selection === undefined ? state : setSelection(state, selection);
+    if (selection === undefined) return state;
+    return setSelection(state, isBesideFoldToggle() ? atTextStart(selection, false) : selection);
   };
 
   /** Whether what is drawn after a line's text is between two places next to each other: the browser would stop at it. */
@@ -1667,6 +1720,7 @@ export const mountEditor = (
     showImagePlace,
     moved: () => suggestions.moved(),
     folds: () => folds,
+    folding,
     tables: () => tables,
     place: sight.place,
     showPlace: sight.show,

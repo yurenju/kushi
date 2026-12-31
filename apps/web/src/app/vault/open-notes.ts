@@ -4,6 +4,7 @@ import type { NodeId } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import type { MovePlan, Replacement, TextCount } from "@kushi/core/editor/core/index.ts";
+import type { Folding } from "../../editor/view/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
 
 /** A note or a canvas (白板) open on screen, as moving and deleting its file need it. */
@@ -35,6 +36,8 @@ export type NoteInPane = {
   readonly inUse: () => boolean;
   /** Opens the choice of what becomes of its caret's line as a task; undefined while it is no checkbox. */
   readonly chooseTask: () => (() => void) | undefined;
+  /** 全部收合, 全部展開 and 收合或展開這一節 there; undefined while no heading or list item can fold. */
+  readonly folding: () => Folding | undefined;
   /** How long what is selected there is, or with nothing selected the whole note. */
   readonly counted: () => Counted;
   /** Focuses the editor there, the caret at the note's start. */
@@ -168,9 +171,9 @@ export type OpenNotes = {
   readonly unwrittenPaths: () => readonly NotePath[];
   /** The changes kept for the note at `path`, if any, no longer kept. */
   readonly takeUnwritten: (path: NotePath) => Unwritten | undefined;
-  /** Calls `listener` whenever a note opened, closed, moved, was made or gone, or had its text changed. */
+  /** Calls `listener` whenever a note opened in a pane, closed, moved, was made or gone, or had its text changed. */
   readonly subscribe: (listener: () => void) => () => void;
-  /** The text of an open note changed, or its file was made. */
+  /** The text of an open note changed, its file was made, or one more pane shows it. */
   readonly changed: () => void;
 };
 

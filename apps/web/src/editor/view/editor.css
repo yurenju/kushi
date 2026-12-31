@@ -541,6 +541,11 @@ br + .kushi-fold-more {
   border-block-width: 0;
 }
 
+/* Not yet for the browser's find (section-folds.ts). */
+.kushi-editor-text > [hidden=""] {
+  display: none;
+}
+
 /*
  * Bullets: an unordered item's raw `-`, `*` or `+` hangs where the marker
  * would, but stays hidden behind an ink-faint dot drawn by ::before, its

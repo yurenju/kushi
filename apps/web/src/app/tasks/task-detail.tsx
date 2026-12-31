@@ -217,6 +217,7 @@ const TaskOnPage = (props: {
             // one. While it is typed in, the task stays as it was.
             key={task.description}
             ref={description}
+            of={task.id}
             asPage
             startsWith={() =>
               editing.typed()?.description ??

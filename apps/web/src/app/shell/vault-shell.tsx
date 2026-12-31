@@ -1,5 +1,12 @@
 import { useRouteContext } from "@tanstack/react-router";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   foldersTo,
@@ -458,17 +465,25 @@ export const VaultShell = (props: {
         }
       : {}),
   });
+  // Asked again as the text of a note changes: ⋯ lists 全部收合 once something can fold.
+  useSyncExternalStore(openNotes.subscribe, () =>
+    allPanes
+      .filter(({ id }) => openNotes.shownIn(id)?.inPane(id)?.folding() !== undefined)
+      .map(({ id }) => id)
+      .join(" "),
+  );
   /** What each command does for what `pane` shows. */
   const actionsIn = (pane: Pane): CommandActions => {
     const shown = fileOf(shownIn(pane));
     const open = shown !== undefined && (isNote(shown) || isCanvas(shown)) ? shown : undefined;
     // 變成任務或改期…, while the caret is on a checkbox of the note open.
-    const lineTask =
-      open === undefined ? undefined : openNotes.get(open)?.inPane(pane.id)?.chooseTask();
+    const inPane = open === undefined ? undefined : openNotes.get(open)?.inPane(pane.id);
+    const lineTask = inPane?.chooseTask();
     return {
       ...actionsAnywhere,
       ...paneActions(pane),
       ...(open === undefined ? {} : { ...noteActions(open), ...publishActions(open) }),
+      ...inPane?.folding(),
       ...(lineTask === undefined ? {} : { lineTask }),
       ...offered.get(pane.id),
     };

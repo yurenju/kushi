@@ -24,7 +24,10 @@ const mountTwo = (text: string) => {
 };
 
 /** An editor on `content` in a box of its own that scrolls, 200px high. */
-const mountScrolling = (content: ReturnType<typeof createNoteContent>) => {
+const mountScrolling = (
+  content: ReturnType<typeof createNoteContent>,
+  options: EditorOptions = {},
+) => {
   const box: { current?: HTMLElement } = {};
   const typingArea: EditorOptions["typingArea"] = {
     scroller: () => box.current,
@@ -35,7 +38,7 @@ const mountScrolling = (content: ReturnType<typeof createNoteContent>) => {
     followsPress: () => false,
     onChange: () => () => {},
   };
-  const view = mountForTest(content, { typingArea });
+  const view = mountForTest(content, { typingArea, ...options });
   const host = view.element.closest<HTMLElement>("body > div") ?? panic("no host");
   host.style.cssText += "; block-size: 200px; inline-size: 300px; overflow: auto";
   box.current = host;
@@ -163,6 +166,64 @@ test("one opened from another begins at what that has at the top", () => {
   expect(below).toBeCloseTo(there, 0);
   left.host.scrollTop = 0;
   expect(left.view.place()).toBeUndefined();
+});
+
+describe("with headings folded", () => {
+  /** Ten long sections, each of a heading and 30 lines: line 31 × n is a heading. */
+  const sections = () =>
+    createNoteContent(
+      Array.from({ length: 10 }, (_, index) =>
+        [`# 第 ${index} 節`, ...Array.from({ length: 30 }, () => "一行")].join("\n"),
+      ).join("\n"),
+    );
+  const fold = async (view: EditorView, line: number) => {
+    lineAt(view, line).querySelector("button")?.click();
+    await view.settled();
+  };
+  const below = (view: EditorView, host: HTMLElement, line: number) =>
+    lineAt(view, line).getBoundingClientRect().top - host.getBoundingClientRect().top;
+
+  test("the place at the top is the one in sight, whatever is hidden below it", async () => {
+    const { view, host } = mountScrolling(sections(), { foldsSections: true });
+    host.style.marginBlockStart = "20px";
+    for (let index = 2; index < 10; index += 1) await fold(view, 31 * index);
+    host.scrollTop += below(view, host, 40) + 3;
+    expect(view.place()?.position).toEqual({ line: 40, column: 0 });
+    expect(view.place()?.below).toBeCloseTo(-3, 0);
+  });
+
+  test("so it is after folded code and callouts, whose lines are nowhere", async () => {
+    const text = [
+      "# 一",
+      "```",
+      ...Array.from({ length: 30 }, () => "碼"),
+      "```",
+      "# 二",
+      ...Array.from({ length: 12 }, () => "一行"),
+      "> [!info]- 三",
+      ...Array.from({ length: 60 }, () => "> 一行"),
+      "",
+      ...Array.from({ length: 30 }, () => "一行"),
+    ].join("\n");
+    const { view, host } = mountScrolling(createNoteContent(text), { foldsSections: true });
+    host.style.marginBlockStart = "20px";
+    await fold(view, 0);
+    host.scrollTop += below(view, host, 40) + 3;
+    expect(view.place()?.position).toEqual({ line: 40, column: 0 });
+  });
+
+  test("folding all of them leaves the section being read at the top, and unfolding all leaves it there", async () => {
+    const { view, host } = mountScrolling(sections(), { foldsSections: true });
+    host.style.marginBlockStart = "20px";
+    host.style.blockSize = "60px";
+    host.scrollTop += below(view, host, 31 * 3 + 10);
+    view.folding()?.foldAll();
+    await view.settled();
+    expect(below(view, host, 31 * 3)).toBeCloseTo(0, 0);
+    view.folding()?.unfoldAll();
+    await view.settled();
+    expect(below(view, host, 31 * 3)).toBeCloseTo(0, 0);
+  });
 });
 
 describe.runIf(inChromium)("while composing in one", () => {

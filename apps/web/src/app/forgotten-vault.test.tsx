@@ -24,7 +24,7 @@ const TRIP = storedTask("旅行", { folder: "專案/旅行" });
 const TICKET = storedTask("買票", { parent: TRIP.id });
 const FILES = {
   "甲.md": `- [ ] 買票 ^${TICKET.id}`,
-  "乙.md": "乙文",
+  "乙.md": "# 乙文\n字",
   "專案/旅行/README.md": "旅行的",
   [taskStorePath]: tasksFileText([TRIP, TICKET, storedTask("訂座", { parent: TICKET.id })]),
   [BOARD_PATH]: JSON.stringify({
@@ -55,6 +55,7 @@ test.each([
       "kushi-filter-folder",
       "kushi-folded-tasks",
       "kushi-matched-task-lines",
+      "kushi-note-folds",
       "kushi-note-places",
       "kushi-panes",
       "kushi-panes",
@@ -75,7 +76,8 @@ test.each([
   await expect.poll(() => linesIn(0)).toEqual(["- [ ] 買票"]);
   await userEvent.click(editorAt(0));
   await userEvent.click(treeRow("乙"));
-  await expect.poll(() => linesIn(0)).toEqual(["乙文"]);
+  await expect.poll(() => linesIn(0)).toEqual(["# 乙文", "字"]);
+  await userEvent.click(page.getByRole("button", { name: "乙文", exact: true }));
   await clickBeside(treeRow("板.canvas"));
   await expect.poll(shown).toEqual(["乙", "「板.canvas」"]);
   await expect.poll(() => panes()[1]?.querySelector(".canvas-pane")).not.toBeNull();

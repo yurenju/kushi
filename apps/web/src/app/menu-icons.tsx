@@ -36,6 +36,12 @@ export const DeleteIcon = () => <Lines d="M3 4.5h10M6 4.5v-2h4v2M4.5 4.5l.5 9h6l
 /** Two panes side by side: 向右分割. */
 export const SplitIcon = () => <Lines d="M2.5 3h11v10h-11zM8 3v10" />;
 
+/** Two chevrons, to each other: 全部收合. */
+export const FoldAllIcon = () => <Lines d="M4.5 2.5 8 6l3.5-3.5M4.5 13.5 8 10l3.5 3.5" />;
+
+/** Two chevrons, from each other: 全部展開. */
+export const UnfoldAllIcon = () => <Lines d="M4.5 6 8 2.5 11.5 6M4.5 10 8 13.5l3.5-3.5" />;
+
 /** A clock: 活動紀錄. */
 export const ActivityIcon = () => (
   <Lines d="M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0zM8 5v3l2 1.5" />

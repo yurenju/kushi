@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { type VaultFiles, vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -293,6 +293,19 @@ describe.runIf(inChromium)("in a note of 3,000 lines of headings and lists", () 
     toggle.focus();
     const press = () => userEvent.keyboard("{Enter}");
     expect(await workPerInput(view, CLICK, press)).toBeLessThan(LIMIT_MS);
+  });
+
+  test("folding all of it stays under the limit", async () => {
+    const view = await mounted();
+    const button = document.createElement("button");
+    onTestFinished(() => button.remove());
+    button.addEventListener("click", () => view.folding()?.foldAll());
+    document.body.append(button);
+    button.focus();
+    const press = () => userEvent.keyboard("{Enter}");
+    const unfold = async () => view.folding()?.unfoldAll();
+    const work = await workPerInput(view, CLICK, press, unfold);
+    expect(work).toBeLessThan(LIMIT_MS);
   });
 });
 

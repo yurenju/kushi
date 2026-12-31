@@ -3,15 +3,15 @@ import { panic } from "../../lib/result/index.ts";
 import { notePath } from "../vault/vault-contract.ts";
 import {
   keptPlace,
-  movedPlaces,
+  movedKept,
   type NotePlace,
   type NotePlaces,
   parseNotePlaces,
   placeIn,
   type PlaceNow,
-  placeOf,
-  PLACES_LIMIT,
-  withPlace,
+  keptOf,
+  KEPT_LIMIT,
+  withKept,
 } from "./index.ts";
 
 const A = notePath("甲.md");
@@ -87,26 +87,26 @@ describe("the places of a vault's notes", () => {
   const other = kept(at(3, 1));
 
   test("one left again is first, and has its new place", () => {
-    const places = withPlace(withPlace(withPlace([], A, place), B, place), A, other);
+    const places = withKept(withKept(withKept([], A, place), B, place), A, other);
     expect(places).toEqual([
       [A, other],
       [B, place],
     ]);
-    expect(placeOf(places, A)).toBe(other);
+    expect(keptOf(places, A)).toBe(other);
   });
 
   test("past the limit the one left longest ago goes", () => {
     let places: NotePlaces = [];
-    for (let index = 0; index <= PLACES_LIMIT; index++) {
-      places = withPlace(places, notePath(`${index}.md`), place);
+    for (let index = 0; index <= KEPT_LIMIT; index++) {
+      places = withKept(places, notePath(`${index}.md`), place);
     }
-    expect(places).toHaveLength(PLACES_LIMIT);
-    expect(placeOf(places, notePath("0.md"))).toBeUndefined();
-    expect(placeOf(places, notePath("1.md"))).toBe(place);
+    expect(places).toHaveLength(KEPT_LIMIT);
+    expect(keptOf(places, notePath("0.md"))).toBeUndefined();
+    expect(keptOf(places, notePath("1.md"))).toBe(place);
   });
 
   test("one forgotten is gone", () => {
-    expect(withPlace(withPlace([], A, place), A, undefined)).toEqual([]);
+    expect(withKept(withKept([], A, place), A, undefined)).toEqual([]);
   });
 
   test("one moved keeps its place, two that trade names too, and what was there before has none", () => {
@@ -114,12 +114,12 @@ describe("the places of a vault's notes", () => {
       [A, place],
       [B, other],
     ];
-    expect(movedPlaces(places, new Map([[A, C]]))).toEqual([
+    expect(movedKept(places, new Map([[A, C]]))).toEqual([
       [C, place],
       [B, other],
     ]);
     expect(
-      movedPlaces(
+      movedKept(
         places,
         new Map([
           [A, B],
@@ -130,8 +130,8 @@ describe("the places of a vault's notes", () => {
       [B, place],
       [A, other],
     ]);
-    expect(movedPlaces(places, new Map([[A, B]]))).toEqual([[B, place]]);
-    expect(movedPlaces(places, new Map([[C, notePath("丁.md")]]))).toBe(places);
+    expect(movedKept(places, new Map([[A, B]]))).toEqual([[B, place]]);
+    expect(movedKept(places, new Map([[C, notePath("丁.md")]]))).toBe(places);
   });
 
   test("they are read as they were written", () => {

@@ -29,6 +29,7 @@
 | offline access            | 離線存取                     |                      |
 | device                    | 裝置                         | 設備                 |
 | table                     | 表格                         | 試算表               |
+| fold、unfold              | 收合、展開                   | 折疊、摺疊           |
 | source（表格的顯示方式）  | 原始碼                       | 源碼                 |
 | event                     | 行程                         | 事件、活動           |
 | calendar（Google 的）     | 日曆                         | 行事曆、月曆         |

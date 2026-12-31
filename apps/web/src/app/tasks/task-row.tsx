@@ -404,6 +404,7 @@ const WideRow = (props: TaskRowProps) => {
       {edited && hasDescription && (
         <TaskDescription
           ref={description}
+          of={task.id}
           startsWith={() => editing.typed()?.description ?? task.description}
           readOnly={!editable}
           onType={(typed) => editing.onType({ description: typed })}
@@ -476,6 +477,7 @@ const DescriptionShown = (props: {
     onClick={props.onEdit}
   >
     <TaskDescription
+      of={props.task.id}
       startsWith={() => props.task.description}
       readOnly
       hint={t(props.editable ? tasksMessages.addDescription : tasksMessages.noDescription)}

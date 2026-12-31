@@ -15,13 +15,18 @@ const SERVER_TEST_INPUTS: readonly string[] = [
   "pnpm-workspace.yaml",
 ];
 
+/** What of those the server cannot import (`kushi/package-imports`). */
+const NEVER_LOADED = "packages/core/src/workflows/";
+
 /** Whether a change to `paths` can break the server's tests; when they are unknown, it can. */
 export const needsServerTests = (paths: readonly string[] | undefined): boolean =>
   paths === undefined ||
-  paths.some((path) =>
-    SERVER_TEST_INPUTS.some((input) =>
-      input.endsWith("/") ? path.startsWith(input) : path === input,
-    ),
+  paths.some(
+    (path) =>
+      !path.startsWith(NEVER_LOADED) &&
+      SERVER_TEST_INPUTS.some((input) =>
+        input.endsWith("/") ? path.startsWith(input) : path === input,
+      ),
   );
 
 /**

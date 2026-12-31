@@ -25,9 +25,16 @@ describe("needsServerTests", () => {
       "apps/web/package.json",
       "docs/agents/testing.md",
       "scripts/check.ts",
+      // The server cannot import it (`kushi/package-imports`).
+      "packages/core/src/workflows/canvas/canvas-session.ts",
     ];
     expect(needsServerTests(paths)).toBe(false);
     expect(needsServerTests([])).toBe(false);
+  });
+
+  test("is true when a workflow changed along with another layer of its package", () => {
+    const workflow = "packages/core/src/workflows/recording.ts";
+    expect(needsServerTests([workflow, "packages/core/src/sync/protocol.ts"])).toBe(true);
   });
 
   test("is true when what changed is unknown", () => {

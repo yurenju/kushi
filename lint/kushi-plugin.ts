@@ -107,9 +107,18 @@ const noTryCatch: Rule = {
 
 /**
  * `src/` layers, top (may be imported by everyone) to bottom. Each package's
- * `src/` holds some of them: @kushi/core lib to sync, @kushi/web the rest.
+ * `src/` holds some of them: @kushi/core lib to workflows, @kushi/web the rest.
  */
-const LAYERS = ["lib", "core", "editor/core", "sync", "editor/view", "adapters", "app"] as const;
+const LAYERS = [
+  "lib",
+  "core",
+  "editor/core",
+  "sync",
+  "workflows",
+  "editor/view",
+  "adapters",
+  "app",
+] as const;
 
 /** The layer index of a path inside `src/`, or undefined if it is outside every layer. */
 const layerOf = (srcRelative: string): number | undefined => {
@@ -135,7 +144,8 @@ const layerImports: Rule = {
     messages: {
       upward:
         "Layer `{{from}}` must not import from layer `{{to}}` ({{specifier}}). " +
-        "Imports only point down: lib → core → editor/core → sync → editor/view → adapters → app. " +
+        "Imports only point down: " +
+        `${LAYERS.join(" → ")}. ` +
         "Move what both need into `{{from}}` or a layer above it, or pass it in as a parameter. " +
         `See ${LAYERS_DOC}.`,
     },
@@ -221,6 +231,10 @@ const packageName = (specifier: string): string => {
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] ?? "");
 };
 
+const SERVER_PACKAGE = "@kushi/server";
+/** What only the app runs: `pnpm check:fast` skips the server's tests when nothing else changed. */
+const WORKFLOWS = "@kushi/core/workflows/";
+
 const packageImports: Rule = {
   meta: {
     type: "problem",
@@ -238,6 +252,10 @@ const packageImports: Rule = {
         "`{{specifier}}` reaches outside {{pkg}} into another package's files. " +
         "Import it from the package by name instead (`@kushi/core/...`), after adding it to " +
         "the package.json dependencies, or move the code into a package both may use. " +
+        `See ${PACKAGES_DOC}.`,
+      workflow:
+        "`{{specifier}}` is a workflow, which only the app runs. " +
+        "Move what the server needs of it into a layer below `workflows/`. " +
         `See ${PACKAGES_DOC}.`,
     },
   },
@@ -260,6 +278,10 @@ const packageImports: Rule = {
         return;
       }
       if (isBuiltin(source) || source.startsWith("virtual:")) return;
+      if (own.name === SERVER_PACKAGE && source.startsWith(WORKFLOWS)) {
+        context.report({ node, messageId: "workflow", data: { specifier: source } });
+        return;
+      }
       // `cloudflare:workers` and friends are the Workers runtime's own modules;
       // a package that runs there declares their types.
       const dependency = source.startsWith("cloudflare:")

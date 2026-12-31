@@ -76,6 +76,14 @@ tester.run("layer-imports", rule("layer-imports"), {
     { code: "import { App } from './app/App.tsx';", filename: `${SRC}/main.tsx` },
     { code: "import React from 'react';", filename: `${SRC}/core/vault.ts` },
     { code: "import { x } from './sibling.ts';", filename: `${SRC}/editor/core/doc.ts` },
+    {
+      code: "import { stepCanvas } from '../../core/canvas/index.ts';",
+      filename: `${SRC}/workflows/canvas/canvas-store.ts`,
+    },
+    {
+      code: "import { exceededEditLimit } from '../../sync/index.ts';",
+      filename: `${SRC}/workflows/canvas/canvas-session.ts`,
+    },
   ],
   invalid: [
     {
@@ -100,6 +108,16 @@ tester.run("layer-imports", rule("layer-imports"), {
       filename: `${SRC}/core/lazy.ts`,
       errors: [{ messageId: "upward" }],
     },
+    {
+      code: "import { openCanvasFile } from '../workflows/canvas/canvas-session.ts';",
+      filename: `${SRC}/sync/mirror.ts`,
+      errors: [{ messageId: "upward" }],
+    },
+    {
+      code: "import { mountEditor } from '../editor/view/index.ts';",
+      filename: `${SRC}/workflows/recording.ts`,
+      errors: [{ messageId: "upward" }],
+    },
   ],
 });
 
@@ -119,6 +137,7 @@ tester.run("package-imports", rule("package-imports"), {
     { code: "import React from 'react';", filename: WEB },
     { code: "import { createRoot } from 'react-dom/client';", filename: WEB },
     { code: "import { ok } from '@kushi/core/lib/result/index.ts';", filename: WEB },
+    { code: "import { recordingSave } from '@kushi/core/workflows/recording.ts';", filename: WEB },
     { code: "import { panic } from './defect.ts';", filename: CORE },
     { code: "import { ok } from '../../lib/result/index.ts';", filename: CORE },
     // Files outside apps/ and packages/ are not inside any package.
@@ -141,6 +160,17 @@ tester.run("package-imports", rule("package-imports"), {
       errors: [
         { messageId: "undeclared", data: { dependency: "@kushi/web", pkg: "@kushi/server" } },
       ],
+    },
+    // Changing a workflow alone skips the server's tests (scripts/server-tests.ts).
+    {
+      code: "import { recordingSave } from '@kushi/core/workflows/recording.ts';",
+      filename: SERVER,
+      errors: [{ messageId: "workflow" }],
+    },
+    {
+      code: "export type { SavingNews } from '@kushi/core/workflows/saving-news.ts';",
+      filename: SERVER,
+      errors: [{ messageId: "workflow" }],
     },
     {
       code: "import { mountEditor } from '../../web/src/editor/view/index.ts';",

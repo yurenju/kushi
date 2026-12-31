@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { notePath } from "../../core/vault/vault-contract.ts";
 import { panic } from "../../lib/result/index.ts";
+import { TASKS } from "../../sync/tasks-file-testing.ts";
 import { removeTask } from "./remove-task.ts";
-import { openTasks, tasksText } from "./tasks-testing.ts";
+import { ofNewerKushi, openTasks, tasksText } from "./tasks-testing.ts";
 
 type Opened = Awaited<ReturnType<typeof openTasks>>;
 
@@ -86,11 +87,16 @@ describe("undone, its folder", () => {
   });
 });
 
-test("nothing is deleted, nor brought back, while the tasks cannot be changed", async () => {
+test("nothing is deleted, nor brought back, while the tasks can be seen but not changed", async () => {
   const opened = await openTasks(tasksText({ title: "搬家" }, { title: "打包" }));
   const removal = await remove(opened, "搬家");
-  opened.vault.writeOutside(".kushi/tasks.json", "{ 壞了");
+  const newer = ofNewerKushi(opened.vault.textOf(TASKS) ?? panic("there is no tasks file"));
+  opened.vault.writeOutside(TASKS, newer);
   await opened.comeBack();
+  const titles = opened.store.getSnapshot().file.tasks.map(({ title }) => title);
+  expect(titles).toEqual(["搬家", "打包"]);
   expect(removal.undo()).toBe(false);
   expect(removeTask(opened.store, opened.tell, "打包")).toBeUndefined();
+  await opened.wait(1000);
+  expect(opened.vault.textOf(TASKS)).toBe(newer);
 });

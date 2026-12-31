@@ -5,7 +5,7 @@ import { match } from "@kushi/core/lib/result/index.ts";
 import type { Unlinked, WhyNotLinked } from "@kushi/core/workflows/tasks/link-folder.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
-import type { NoticeAction, Notices } from "../notice/notices.ts";
+import { closing, type Notices, showClosableWarning } from "../notice/notices.ts";
 import { sayWithUndo } from "./say-with-undo.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
 import { tasksOffReason } from "./tasks-off-notice.tsx";
@@ -15,11 +15,6 @@ const NOT_MOVED_IN = "description-not-moved";
 /** Of all unlinkings: only the last one can be undone. */
 const UNLINKED = "folder-unlinked";
 const NOT_LINKED_AGAIN = "folder-not-linked-again";
-
-const closing = (notices: Notices, key: string): NoticeAction => ({
-  label: t(commonMessages.close),
-  run: () => notices.dismiss(key),
-});
 
 const wordsOf = (why: WhyNotLinked): string =>
   match(why, {
@@ -74,12 +69,8 @@ export const sayUnlinked = (notices: Notices, { task, folder, linkAgain }: Unlin
   const title = taskName(task);
   /** Says why it is not linked again. */
   const say = (why: string): true => {
-    notices.show({
-      key: NOT_LINKED_AGAIN,
-      tone: "warn",
-      text: t(taskFoldersMessages.notLinkedAgain, { title, folder, why }),
-      actions: [closing(notices, NOT_LINKED_AGAIN)],
-    });
+    const text = t(taskFoldersMessages.notLinkedAgain, { title, folder, why });
+    showClosableWarning(notices, NOT_LINKED_AGAIN, text);
     return true;
   };
   sayWithUndo(notices, {

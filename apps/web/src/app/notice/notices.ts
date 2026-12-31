@@ -126,6 +126,12 @@ export const createNotices = (clock: Clock): Notices => {
   };
 };
 
+/** 關閉 on the notice `key`: takes it away. */
+export const closing = (notices: Notices, key: string): NoticeAction => ({
+  label: t(commonMessages.close),
+  run: () => notices.dismiss(key),
+});
+
 /** Shows a `warn` notice saying `text`, which stays until its 關閉 is pressed; `actions` come before that. */
 export const showClosableWarning = (
   notices: Notices,
@@ -137,7 +143,7 @@ export const showClosableWarning = (
     key,
     tone: "warn",
     text,
-    actions: [...actions, { label: t(commonMessages.close), run: () => notices.dismiss(key) }],
+    actions: [...actions, closing(notices, key)],
   });
 
 /** The open vault's notices. The root route provides them along with the vault. */

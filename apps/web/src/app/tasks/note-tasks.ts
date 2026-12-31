@@ -25,7 +25,7 @@ import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { mayHaveTaskLines } from "@kushi/core/sync/index.ts";
 import { askingBelow, type StatusQuestion } from "@kushi/core/workflows/tasks/asking-below.ts";
 import { type Removal, removeTask } from "@kushi/core/workflows/tasks/remove-task.ts";
-import type { EditOf } from "@kushi/core/workflows/tasks/task-store.ts";
+import type { EditOf } from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import type { EditorView, NoteTasks, TaskTag } from "../../editor/view/index.ts";
 import type { Notices } from "../notice/notices.ts";
 import { dismissDeleted, sayDeleted } from "./delete-task.ts";

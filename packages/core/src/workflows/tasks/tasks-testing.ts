@@ -33,7 +33,7 @@ import type { ListedVault } from "../listed-files.ts";
 import { done } from "../turns-testing.ts";
 import { type LinkChoice, linkAsChosen, type LinkServices } from "./link-folder.ts";
 import type { TaskNews } from "./task-news.ts";
-import { createTaskStore } from "./task-store.ts";
+import { createSavedTasks } from "./saved-tasks.ts";
 
 /** Three days before these tests take place, in the minutes of a `TasksEdit`. */
 const DAYS_AGO = -3 * 24 * 60;
@@ -59,6 +59,10 @@ export const tasksText = (...tasks: readonly TaskThere[]): string =>
       ? made
       : edited(made, { task: title, changeId: `had-${title}`, minute: at, set: more });
   }, undefined) ?? panic("a file of no tasks");
+
+/** The tasks file `text`, as a newer Kushi writes it: its tasks can be seen, and not changed. */
+export const ofNewerKushi = (text: string): string =>
+  text.replace(/"version":\s*\d+/, '"version": 99');
 
 /** What the vault is asked to write a note with. */
 type Writing = "createNote" | "writeNote";
@@ -102,7 +106,7 @@ export const openTasks = async (
   const tell = (news: TaskNews) => void told.push(news);
   const autosaves = createAutosaveGroup();
   let ids = 0;
-  const store = createTaskStore({
+  const store = createSavedTasks({
     ...{ vault: watched, clock, autosaves, copyMark, tell },
     newId: () => {
       ids += 1;
@@ -204,14 +208,19 @@ export const openTasks = async (
       await done();
       return { mainNote, why: failed?.why, again: failed?.again };
     },
-    /** Kushi moves the folder at `from` in this vault: gives what became of the tasks' descriptions. */
-    moveFolder: async (from: string, to: string) => {
+    /**
+     * Kushi moves the folder at `from` in this vault, all that was changed before written first, as
+     * the app does: gives what became of the tasks' descriptions. `meanwhile` is done as the files move.
+     */
+    moveFolder: async (from: string, to: string, meanwhile?: () => void) => {
+      await autosaves.flush();
       const [path, target] = [notePath(from), notePath(to)];
       const move = planFolderMove(folderAt(tree, path) ?? panic("no such folder"), target);
       const filesNow = vaultFilesOf(tree);
       const plan: MovePlan = {
         ...{ before: filesNow, after: filesAfterMoves(filesNow, move.files), moves: move.files },
       };
+      meanwhile?.();
       const moved = await moveFolder(watched, move);
       if (moved._tag === "Err") panic("the folder is not moved", moved.error);
       const became = await store.moved(plan, new Map([[path, target]]));

@@ -1,6 +1,7 @@
 // What the app says, and has to press, for all that the workflows of the tasks
 // (任務庫) tell of, and for all that linking one to a folder (連結目錄) comes to.
 import { expect, test } from "vitest";
+import { createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import {
   addTask,
@@ -9,12 +10,13 @@ import {
   type Task,
   UnreadableTasksFile,
 } from "@kushi/core/core/tasks/index.ts";
+import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { err, ok, panic } from "@kushi/core/lib/result/index.ts";
 import type { WhyNotAgain, WhyNotLinked } from "@kushi/core/workflows/tasks/link-folder.ts";
 import type { TaskNews } from "@kushi/core/workflows/tasks/task-news.ts";
 import { createNotices, type Notices } from "../notice/notices.ts";
-import { dismissDeleted, sayDeleted } from "./delete-task.ts";
+import { deleteTask, dismissDeleted, sayDeleted } from "./delete-task.ts";
 import {
   dismissNotLinked,
   dismissNotMovedIn,
@@ -23,6 +25,7 @@ import {
   sayUnlinked,
 } from "./folder-notices.ts";
 import { taskNoticesIn } from "./task-notices.ts";
+import { createTaskStore } from "./task-store.ts";
 
 const FOLDER = notePath("專案/陽台種菜");
 const path = notePath(`${FOLDER}/README.md`);
@@ -66,12 +69,12 @@ const COPY = notePath(".kushi/tasks（Kushi 衝突 12-23 09.00）.json");
 test.each<readonly [string, TaskNews, ReturnType<typeof notice>]>([
   [
     "not saved",
-    { _tag: "NotSaved", tryAgain: () => undefined, discard: undefined },
+    { _tag: "SaveFailed", tryAgain: () => undefined, drop: undefined },
     notice("danger", "任務的修改沒有存進去。", "再試一次"),
   ],
   [
     "not saved, with nothing trying again can do",
-    { _tag: "NotSaved", tryAgain: () => undefined, discard: () => undefined },
+    { _tag: "SaveFailed", tryAgain: () => undefined, drop: () => undefined },
     notice("danger", "任務的修改沒有存進去。", "再試一次", "放棄修改"),
   ],
   [
@@ -91,20 +94,20 @@ test.each<readonly [string, TaskNews, ReturnType<typeof notice>]>([
 ])("%s", (_, news, expected) => {
   const { list, press } = shownFor((notices) => taskNoticesIn(notices)(news));
   expect(list()).toEqual(expected);
-  if (news._tag === "NotSaved") return;
+  if (news._tag === "SaveFailed") return;
   press("關閉");
   expect(list()).toEqual([]);
 });
 
 test("not saved: each button does its own, and it goes once that is over", () => {
   const { list, press, done, notices } = shownFor((all, did) =>
-    taskNoticesIn(all)({ _tag: "NotSaved", tryAgain: did("again"), discard: did("discard") }),
+    taskNoticesIn(all)({ _tag: "SaveFailed", tryAgain: did("again"), drop: did("drop") }),
   );
   press("再試一次");
   press("放棄修改");
-  expect(done).toEqual(["again", "discard"]);
+  expect(done).toEqual(["again", "drop"]);
   expect(list()).toHaveLength(1);
-  taskNoticesIn(notices)({ _tag: "NotSavedOver" });
+  taskNoticesIn(notices)({ _tag: "SaveFailureOver" });
   expect(list()).toEqual([]);
 });
 
@@ -240,6 +243,29 @@ test("deleted: it says so, with how many below it went too", () => {
   const { notices, list } = deletedWith(0);
   dismissDeleted(notices, task.id);
   expect(list()).toEqual([]);
+});
+
+test("deleted and brought back, its folder linked to another by then: that is said", async () => {
+  const clock = createManualClock();
+  const vault = createMemoryVault({ name: "筆記庫", files: {} });
+  const autosaves = createAutosaveGroup();
+  const { notices, list, press } = shownFor(() => undefined);
+  const store = createTaskStore({ vault, clock, autosaves, notices });
+  await store.read();
+  const add = (title: string) => store.add(title, null) ?? panic(`${title} is not added`);
+  const [id, otherId] = [add("陽台種菜"), add("訂旅館")];
+  store.change(id, { folder: FOLDER });
+  const now = store.getSnapshot().file.tasks.find((one) => one.id === id) ?? panic("no task");
+  deleteTask(store, notices, now, "row");
+  store.change(otherId, { folder: FOLDER });
+  press("復原");
+  expect(list()).toEqual(
+    notice(
+      "warn",
+      "「陽台種菜」復原了，但「專案/陽台種菜」已經連結「訂旅館」，所以沒有連結目錄。",
+      "關閉",
+    ),
+  );
 });
 
 test("deleted, and not brought back, the tasks not to be changed: it can be tried again", () => {

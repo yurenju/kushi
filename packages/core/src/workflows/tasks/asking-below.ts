@@ -1,5 +1,5 @@
 import { openBelow, type TaskStatus, taskName } from "../../core/tasks/index.ts";
-import type { EditOf, TaskStore } from "./task-store.ts";
+import type { EditOf, SavedTasks } from "./saved-tasks.ts";
 
 /** What a task is once it is no longer to do. */
 export type Finished = Exclude<TaskStatus, "open">;
@@ -23,7 +23,7 @@ export type StatusQuestion = {
  * so are those of `settled`, which the same action gives a status itself.
  */
 export const askingBelow = (
-  { store, ask }: { readonly store: TaskStore; readonly ask: (question: StatusQuestion) => void },
+  { store, ask }: { readonly store: SavedTasks; readonly ask: (question: StatusQuestion) => void },
   { id, title }: { readonly id: string; readonly title: string },
   status: TaskStatus,
   give: (below: readonly EditOf[]) => void,

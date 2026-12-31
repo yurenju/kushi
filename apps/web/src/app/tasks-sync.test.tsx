@@ -49,7 +49,7 @@ const titlesHere = () => taskTitles().map(String).toSorted();
 const sorted = (...titles: readonly string[]) => titles.toSorted();
 
 // What comes of two devices changing one task, or making the file: core's
-// task-store.test.ts online, and kushi-server-tasks.test.ts offline.
+// saved-tasks.test.ts online, and kushi-server-tasks.test.ts offline.
 test.each(["online", "offline"] as const)(
   "%s, two devices each adding a task: both have both, with no conflict copy",
   async (how) => {

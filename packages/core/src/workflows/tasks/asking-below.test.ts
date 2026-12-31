@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { TaskStatus } from "../../core/tasks/index.ts";
 import { askingBelow, type StatusQuestion } from "./asking-below.ts";
-import type { EditOf } from "./task-store.ts";
+import type { EditOf } from "./saved-tasks.ts";
 import { openTasks, tasksText } from "./tasks-testing.ts";
 
 /**

@@ -36,12 +36,12 @@ import {
 import type { ListedVault } from "../listed-files.ts";
 import type { OpenFile, UnwrittenNotes } from "../open-files.ts";
 import type { ReadsAfresh } from "../read-again.ts";
-import type { TasksOff, TaskStore } from "./task-store.ts";
+import type { TasksOff, SavedTasks } from "./saved-tasks.ts";
 
 /** What linking a task to a folder goes through. */
 export type LinkServices = {
   readonly vault: Vault;
-  readonly store: TaskStore;
+  readonly store: SavedTasks;
   readonly listing: ListedVault;
   readonly autosaves: AutosaveGroup;
   readonly openNotes: UnwrittenNotes & {
@@ -54,7 +54,7 @@ export type LinkServices = {
 };
 
 /** The main note a task is to have: `make` it, or take the one there. */
-export type LinkTarget = {
+type LinkTarget = {
   readonly mainNote: NotePath;
   readonly make?: {
     /** The note it starts from; undefined for a blank one. */
@@ -98,7 +98,7 @@ export type WhyNotLinked =
   | { readonly _tag: "NeedsFolder" };
 
 /** A task's description is not in its main note, or the task not linked. */
-export class NotLinked {
+class NotLinked {
   readonly _tag = "NotLinked";
   constructor(
     readonly why: WhyNotLinked,
@@ -298,7 +298,7 @@ const whyNotLinkable = async (
  * had then beside the one it has by now. Gives the main note,
  * which is in another folder than asked for when a new one got a number.
  */
-export const linkFolder = async (
+const linkFolder = async (
   services: LinkServices,
   id: string,
   target: LinkTarget,
@@ -343,7 +343,7 @@ export const linkFolder = async (
 };
 
 /** What becomes of a link that is made as it was chosen, for who chose it. */
-export type Linking = {
+type Linking = {
   /** Renames the note at `from` to `to`; false when it could not, which it says itself. */
   readonly rename: (from: NotePath, to: NotePath) => Promise<boolean>;
   /** The task is linked, to the folder of `mainNote`; it is still not to be edited. */
@@ -397,7 +397,7 @@ export type WhyNotAgain =
 
 /** Why the task `id`, unlinked from `folder`, is not linked to it again, as things are now; undefined when it can be. */
 const whyNotAgain = (
-  store: TaskStore,
+  store: SavedTasks,
   listing: ListedVault,
   id: string,
   folder: NotePath,
@@ -423,7 +423,7 @@ export type Unlinked = {
 
 /** 取消連結目錄: the task has a description of its own again; no file is touched. Undefined when it is linked to none, or the tasks cannot be changed. */
 export const unlinkFolder = (
-  store: TaskStore,
+  store: SavedTasks,
   listing: ListedVault,
   task: Task,
 ): Unlinked | undefined => {

@@ -154,11 +154,11 @@ describe("a new folder", () => {
 });
 
 describe("a folder already there", () => {
-  test("whose main note is open: what is typed there is kept, and the text shows", async () => {
-    const vault = vaultWith({ "專案/菜園/README.md": "原本的內容\n" }, [
+  test("whose main note, in whatever case, is open: what is typed there is kept, and the text shows", async () => {
+    const vault = vaultWith({ "專案/菜園/Readme.md": "原本的內容\n" }, [
       garden({ day: "2026-12-23" }),
     ]);
-    const { router } = await openAppOn(vault, "/n/專案/菜園/README.md");
+    const { router } = await openAppOn(vault, "/n/專案/菜園/Readme.md");
     await expect.poll(editorText).toContain("原本的內容");
     await userEvent.click(page.getByRole("main").getByText("原本的內容"));
     await userEvent.keyboard("{Home}剛打的");
@@ -166,7 +166,7 @@ describe("a folder already there", () => {
     await chooseLink();
     await chooseExisting("專案/菜園");
     await expect.poll(editorText).toMatch(/剛打的原本的內容.*自己種的菜/s);
-    expect(vault.textOf("專案/菜園/README.md")).toMatch(/^剛打的原本的內容\n\n想吃到/);
+    expect(vault.textOf("專案/菜園/Readme.md")).toMatch(/^剛打的原本的內容\n\n想吃到/);
   });
 
   test("with none, one of its notes is renamed to be it, the links to that following", async () => {

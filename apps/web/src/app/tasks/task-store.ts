@@ -4,10 +4,10 @@ import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import {
-  createTaskStore as createStore,
+  createSavedTasks,
   type TasksShown,
-  type TaskStore as Store,
-} from "@kushi/core/workflows/tasks/task-store.ts";
+  type SavedTasks,
+} from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import type { Notices } from "../notice/notices.ts";
 import { copyMark } from "../vault/file-names.ts";
 import { createHalfEdited, type HalfEdited } from "./half-edited.ts";
@@ -15,7 +15,7 @@ import type { RowLeft } from "./row-left.ts";
 import { taskNoticesIn } from "./task-notices.ts";
 
 /** The task store (任務庫) of the open vault, and what its pages leave for one another while the vault is open. */
-export type TaskStore = Store & {
+export type TaskStore = SavedTasks & {
   /** What is half typed as the title of a new subtask, by the task it would be under: kept only while the vault is open. */
   readonly newSubtasks: Map<string, string>;
   /** What is half typed as a new task in the daily note of a day, kept as those are. */
@@ -38,7 +38,7 @@ export const createTaskStore = ({
   readonly autosaves: AutosaveGroup;
   readonly notices: Notices;
 }): TaskStore => {
-  const store = createStore({
+  const store = createSavedTasks({
     ...options,
     copyMark,
     newId: () => crypto.randomUUID(),

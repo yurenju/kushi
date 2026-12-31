@@ -1,6 +1,6 @@
 // Folders tasks are linked to (連結目錄) renamed and moved in Kushi: the tasks
 // follow, changed once by whoever makes the move, this app or the server. Which
-// tasks do, and what else is written with that: core's task-store.test.ts.
+// tasks do, and what else is written with that: core's saved-tasks.test.ts.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
@@ -78,6 +78,21 @@ describe("in local mode", () => {
     await expect.poll(() => vault.textOf(`${GARDEN}/說明.md`)).toBeDefined();
     await moved();
     expect(vault.textOf(taskStorePath)).toBe(text);
+  });
+
+  test("a change not written yet when the folder moves is written with it", async () => {
+    const { vault, clock } = await open(tasksFileText([garden()]));
+    await userEvent.click(page.getByRole("textbox", { name: "新增任務" }));
+    await userEvent.keyboard("買土{Enter}");
+    await rename("專案", "計畫");
+    await expect
+      .poll(() => storedFile(vault).tasks.map(({ title, folder }) => [title, folder]))
+      .toEqual([
+        ["把陽台變成菜園", "計畫/陽台種菜"],
+        ["買土", undefined],
+      ]);
+    clock.advance(5_000);
+    expect(notices()).not.toContain("任務");
   });
 
   test("a move that fails changes no task", async () => {

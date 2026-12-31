@@ -6,7 +6,7 @@ import {
   taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
-import type { TasksOff } from "@kushi/core/workflows/tasks/task-store.ts";
+import type { TasksOff } from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
 

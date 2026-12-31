@@ -1,6 +1,6 @@
 import { linkedTasksIn, subtasksIn, type Task, type TasksFile } from "../../core/tasks/index.ts";
 import type { TaskNews } from "./task-news.ts";
-import type { TaskStore } from "./task-store.ts";
+import type { SavedTasks } from "./saved-tasks.ts";
 
 /** A task deleted together with those below it. */
 export type Removal = {
@@ -40,7 +40,7 @@ const linkedSince = ({ id, folder }: Task, then: TasksFile, now: TasksFile): Tas
  * is deleted. Undefined when it is not there, or the tasks cannot be changed.
  */
 export const removeTask = (
-  store: TaskStore,
+  store: SavedTasks,
   tell: (news: TaskNews) => void,
   id: string,
 ): Removal | undefined => {

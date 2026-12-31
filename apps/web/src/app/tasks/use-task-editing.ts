@@ -10,7 +10,7 @@ import {
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import type { MovePlan } from "@kushi/core/editor/core/index.ts";
-import type { TasksShown } from "@kushi/core/workflows/tasks/task-store.ts";
+import type { TasksShown } from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import { usePaneInUse } from "../panes/panes.tsx";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";

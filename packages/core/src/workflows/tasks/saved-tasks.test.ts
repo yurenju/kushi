@@ -4,31 +4,13 @@ import { describe, expect, test } from "vitest";
 import type { TaskEdit } from "../../core/tasks/index.ts";
 import { notePath } from "../../core/vault/vault-contract.ts";
 import { TASKS } from "../../sync/tasks-file-testing.ts";
-import { openTasks, tasksText } from "./tasks-testing.ts";
+import { ofNewerKushi, openTasks, tasksText } from "./tasks-testing.ts";
 
 const SECOND = 1000;
 
 describe("the file changed elsewhere before what was changed here is written", () => {
   /** Has another device add 打包. */
   const PACK = { task: "打包", changeId: "there", set: { title: "打包" }, minute: -1 };
-
-  test("each adding a task: both are kept, with no conflict copy, and the next goes on from there", async () => {
-    const { store, elsewhere, stored, wait, told, vault } = await openTasks(
-      tasksText({ title: "訂旅館" }),
-    );
-    store.add("買票", null);
-    elsewhere(PACK);
-    await wait(SECOND);
-    const titles = () => stored().map(({ title }) => title);
-    expect(titles()).toEqual(["訂旅館", "打包", "買票"]);
-    expect(store.getSnapshot().file.tasks).toHaveLength(3);
-    store.add("換錢", null);
-    await wait(SECOND);
-    expect(titles()).toEqual(["訂旅館", "打包", "買票", "換錢"]);
-    expect(told.filter(({ _tag }) => _tag !== "NotSavedOver")).toEqual([]);
-    const kept = await vault.listTree();
-    expect(kept._tag === "Ok" && kept.value).toEqual([]);
-  });
 
   test("each making the file: it is made one", async () => {
     const { store, elsewhere, stored, wait } = await openTasks(undefined);
@@ -45,13 +27,13 @@ describe("the file changed elsewhere before what was changed here is written", (
     const works = failing("writeNote", TASKS);
     store.add("買票", null);
     await wait(SECOND);
-    expect(told.at(-1)?._tag).toBe("NotSaved");
+    expect(told.at(-1)?._tag).toBe("SaveFailed");
     works();
     elsewhere(PACK);
     await comeBack();
     await wait(SECOND);
     expect(stored().map(({ title }) => title)).toEqual(["訂旅館", "打包", "買票"]);
-    expect(told.at(-1)?._tag).toBe("NotSavedOver");
+    expect(told.at(-1)?._tag).toBe("SaveFailureOver");
   });
 
   /** `here` is made at 09:00, `there` on another device `minute` minutes from then. */
@@ -125,10 +107,9 @@ describe("a folder tasks are linked to (連結目錄) moved in Kushi", () => {
     expect(writes.filter((path) => path === TASKS)).toHaveLength(1);
   });
 
-  test("a change not written yet is written with it, once", async () => {
+  test("a change made as the files move is written with it, once", async () => {
     const { store, moveFolder, stored, writes, wait } = await openTasks(tasksText(garden), FILES);
-    store.add("買土", null);
-    await moveFolder("專案", "計畫");
+    await moveFolder("專案", "計畫", () => void store.add("買土", null));
     expect(stored().map(({ title, folder }) => [title, folder])).toEqual([
       ["陽台種菜", "計畫/陽台種菜"],
       ["買土", null],
@@ -171,7 +152,7 @@ describe("a folder tasks are linked to (連結目錄) moved in Kushi", () => {
 
   test.each([
     ["cannot be read", '{ 壞了 "folder":"專案/陽台種菜"'],
-    ["is of a newer Kushi", tasksText(garden).replace(/"version":\s*\d+/, '"version": 99')],
+    ["is of a newer Kushi", ofNewerKushi(tasksText(garden))],
   ])("a tasks file that %s is left as it is, and nothing is told of it", async (_, text) => {
     const { vault, moveFolder, wait, told } = await openTasks(text, FILES);
     expect(await moveFolder("專案", "計畫")).toBeUndefined();

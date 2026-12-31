@@ -64,7 +64,7 @@ export type TasksShown = {
  * shown at once and written about a second later (`createAutosave`). The
  * file is made with the first task, never before.
  */
-export type TaskStore = {
+export type SavedTasks = {
   readonly getSnapshot: () => TasksShown;
   readonly subscribe: (listener: () => void) => () => void;
   /**
@@ -158,7 +158,7 @@ const readFile = async (vault: Vault): Promise<FileRead> =>
 const descriptionsOf = (file: TasksFile): ReadonlyMap<string, string> =>
   new Map(file.tasks.map(({ id, description }) => [id, description]));
 
-export const createTaskStore = (options: {
+export const createSavedTasks = (options: {
   readonly vault: Vault;
   readonly clock: Clock;
   readonly autosaves: AutosaveGroup;
@@ -167,7 +167,7 @@ export const createTaskStore = (options: {
   /** Gives an ID no other is the same as, for a task or a change. */
   readonly newId: () => string;
   readonly tell: (news: TaskNews) => void;
-}): TaskStore => {
+}): SavedTasks => {
   const { vault, clock, copyMark, newId, tell } = options;
   let shown: TasksShown = {
     file: emptyTasksFile,
@@ -365,17 +365,17 @@ export const createTaskStore = (options: {
 
   /** Lets go of the changes that could not be written (放棄修改). */
   const letGo = () => {
-    tell({ _tag: "NotSavedOver" });
+    tell({ _tag: "SaveFailureOver" });
     unsaved.clear();
     void tracked.flush().then(() => read());
   };
 
-  const sayNotSaved = () =>
+  const saySaveFailed = () =>
     tell({
-      _tag: "NotSaved",
+      _tag: "SaveFailed",
       tryAgain: () => void tracked.flush(),
       // Only a file that must not be written: any other failure may well pass.
-      discard: shown.off === undefined ? undefined : letGo,
+      drop: shown.off === undefined ? undefined : letGo,
     });
 
   const autosave = createAutosave({
@@ -385,10 +385,10 @@ export const createTaskStore = (options: {
       const saved = await saving;
       saving = undefined;
       if (saved) {
-        tell({ _tag: "NotSavedOver" });
+        tell({ _tag: "SaveFailureOver" });
         // The tasks are the same, but written now (`isSaved`).
         show({ file: shown.file });
-      } else sayNotSaved();
+      } else saySaveFailed();
       return saved;
     },
   });
@@ -513,7 +513,7 @@ export const createTaskStore = (options: {
       await tracked.flush();
       if (shown.off !== undefined) return leftByMove(plan);
       if (relinkedTasks.size === 0) return undefined;
-      // One that could not be written is told of by itself (`sayNotSaved`), and tried again.
+      // One that could not be written is told of by itself (`saySaveFailed`), and tried again.
       return { rewritten: relinkedTasks.size, left: false };
     },
     beforeServerMove: () => {

@@ -69,7 +69,7 @@ export { type Foldable, outlineAt } from "./foldables.ts";
 export { keptFoldsOf, openWithFolds } from "./kept-folds.ts";
 export type { Callout } from "./callouts.ts";
 export { followSelection } from "./follow-change.ts";
-export { type EmbeddedPart, embeddedPart } from "./embedded-part.ts";
+export { embeddedPart } from "./embedded-part.ts";
 export { type NoteEmbed, noteEmbedAt, sectionNames } from "./note-embeds.ts";
 export { type LineRange, noteBody, sectionLines, topLines, wholeNote } from "./excerpt.ts";
 export {

@@ -24,10 +24,12 @@ export type NoteInPane = {
   readonly inUse: () => boolean;
   /** Opens the choice of what becomes of its caret's line as a task; undefined while it is no checkbox. */
   readonly chooseTask: () => (() => void) | undefined;
-  /** 全部收合, 全部展開 and 收合或展開這一節 there; undefined while no heading or list item can fold. */
+  /** 全部收合, 全部展開 and 收合或展開這一節 there; undefined while no heading or list item can fold, nor the caret is on a note embedded. */
   readonly folding: () => Folding | undefined;
   /** How long what is selected there is, or with nothing selected the whole note. */
   readonly counted: () => Counted;
+  /** Focuses the editor there, the caret where it was. */
+  readonly focus: () => void;
   /** Focuses the editor there, the caret at the note's start. */
   readonly focusAtStart: () => void;
 };

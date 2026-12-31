@@ -19,7 +19,7 @@ export type NoteEmbed = {
 export const noteEmbedAt = (note: NoteText, line: number): NoteEmbed | undefined => {
   const text = lineText(note, line);
   // Most lines are told apart without describing them.
-  if (!/^ ?!\[\[/.test(text)) return undefined;
+  if (!/^\s*!\[\[/.test(text)) return undefined;
   const { kind, spans } = describeNoteLine(note, line);
   if (kind !== "body") return undefined;
   const link = spans.find((span) => span.link !== undefined)?.link;

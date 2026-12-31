@@ -12,6 +12,7 @@ import {
 import { createLinkSearch, type VaultFiles } from "@kushi/core/core/links/index.ts";
 import { isNote, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { Marked, MarkedFileName } from "../shell/marked.tsx";
+import { useVaultListing } from "../vault/vault-listing.ts";
 import { shownFolder, useNoteFinder } from "../shell/note-finder.ts";
 import { SearchPanel } from "./search-panel.tsx";
 import { t } from "../../lib/i18n/index.ts";
@@ -62,11 +63,14 @@ export const AddNote = (props: {
   readonly giveFocusBack: () => void;
 }) => {
   const { canvas, self, size } = props;
-  const { files, find } = useNoteFinder(self);
+  const listing = useVaultListing();
+  const [times] = useState(listing.modifiedNow);
+  const { files, find } = useNoteFinder(self, times);
   const [query, setQuery] = useState("");
   const others = useMemo(
-    () => (files === undefined ? undefined : createLinkSearch(files, { only: "others" })),
-    [files],
+    () =>
+      files === undefined ? undefined : createLinkSearch(files, { only: "others", written: times }),
+    [files, times],
   );
   const found = useMemo(() => {
     const notes = find(query).filter(({ target }) => target.path !== self);

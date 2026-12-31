@@ -67,6 +67,7 @@ export const embeddedIn = (options: {
   return {
     ...notes,
     files,
+    provisional: options.provisional,
     // A move changes it.
     get notePath() {
       return writer();

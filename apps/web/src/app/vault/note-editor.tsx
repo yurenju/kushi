@@ -129,7 +129,11 @@ export const NoteEditor = (
       relistVault: () => void listing.list(),
       noteWritten: (at: NotePath, version: FileVersion, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
-      linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
+      linkFiles: {
+        current: mainNoteTitles.files,
+        written: listing.writtenSince,
+        onChange: mainNoteTitles.subscribe,
+      },
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
       openNotes,

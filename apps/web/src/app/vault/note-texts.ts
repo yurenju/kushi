@@ -31,7 +31,7 @@ export const createNoteTexts = (options: {
   readonly vault: Vault;
   readonly capabilities: Capabilities;
   readonly listing: VaultListing;
-  readonly openNotes: OpenNotes;
+  readonly openNotes: Pick<OpenNotes, "get" | "unwrittenText" | "subscribe">;
   readonly wanted: () => Iterable<NotePath>;
   /** Whether what is typed in a note open elsewhere is told as it is typed, not only once it is written. */
   readonly followsTyping: boolean;
@@ -41,6 +41,8 @@ export const createNoteTexts = (options: {
   const listeners = new Map<NotePath, Set<() => void>>();
   /** What was typed in each note and not read back since. */
   const typed = new Map<NotePath, NoteOutcome & { readonly _tag: "Read" }>();
+  /** The notes just read again, before anyone is told. */
+  const readAgain = new Set<NotePath>();
   /** What each note had as its listeners were last told. */
   const told = new Map<NotePath, NoteOutcome | undefined>();
 
@@ -60,13 +62,14 @@ export const createNoteTexts = (options: {
     capabilities,
     wanted,
     listed,
-    // A text that was read stays while it cannot be read again.
-    keep: (path, outcome) =>
-      outcome._tag === "Read" || reads.of(path)?._tag !== "Read" || outcome._tag === "NotText"
-        ? outcome
-        : reads.of(path),
+    // A text that was read stays while it cannot be read again, and so does what was typed.
+    keep: (path, outcome) => {
+      const isKnown = outcome._tag === "Read" || outcome._tag === "NotText";
+      if (isKnown) readAgain.add(path);
+      return isKnown || reads.of(path)?._tag !== "Read" ? outcome : reads.of(path);
+    },
     changed: (paths) => {
-      for (const path of paths) typed.delete(path);
+      for (const path of paths) if (readAgain.delete(path)) typed.delete(path);
       tell(paths);
     },
   });

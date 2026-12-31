@@ -46,6 +46,8 @@ export type NoteSource = {
   /** The note being edited, which the embeds are resolved from, and which it never shows in itself. */
   readonly notePath: NotePath;
   readonly files: ImageSource["files"];
+  /** Whether a file missing from `files` may be there all the same: they are as last known, not listed yet. */
+  readonly provisional: () => boolean;
   /** The text of the note at `path` as last read, or as typed and not written yet; undefined before any was read. */
   readonly of: (path: NotePath) => EmbeddedText | undefined;
   /** Calls `listener` when that changes. Returns a function that unsubscribes. */
@@ -61,7 +63,7 @@ export type NoteSource = {
 
 const TITLE_CLASS = "kushi-note-embed-title";
 export const NOTE_EMBED_NAME_CLASS = "kushi-note-embed-name";
-export const NOTE_EMBED_PART_CLASS = "kushi-note-embed-part";
+const NOTE_EMBED_PART_CLASS = "kushi-note-embed-part";
 export const NOTE_EMBED_OPEN_CLASS = "kushi-note-embed-open";
 /** Folds and unfolds (收合) what is under the title. */
 export const NOTE_EMBED_FOLD_CLASS = "kushi-note-embed-fold";
@@ -121,7 +123,8 @@ type Drawn = {
   near: boolean;
   /** Its text changed while it was not near: it is drawn once it is. */
   stale: boolean;
-  content: Content;
+  /** What is drawn under the title; undefined when that is to be drawn anew. */
+  content: Content | undefined;
   note: ReadOnlyNote | undefined;
   unsubscribe: () => void;
   letGo: () => void;
@@ -180,7 +183,8 @@ export const attachNoteEmbeds = (
   const contentOf = (embed: NoteEmbed, { path }: Drawn): Content => {
     const { subpath } = embed;
     if (path === undefined) {
-      return source.files.current() === undefined
+      // As last known only, the vault may have it by now.
+      return source.files.current() === undefined || source.provisional()
         ? { _tag: "Waiting" }
         : why(t(editorMessages.embedMissing, { note: embedName(embed) }));
     }
@@ -232,7 +236,7 @@ export const attachNoteEmbeds = (
   const show = (one: Drawn, embed: NoteEmbed) => {
     const content = contentOf(embed, one);
     one.stale = false;
-    if (sameContent(one.content, content)) return;
+    if (one.content !== undefined && sameContent(one.content, content)) return;
     editor.holding(() => {
       one.content = content;
       if (content._tag === "Text" && one.path !== undefined) {
@@ -269,11 +273,12 @@ export const attachNoteEmbeds = (
     if (one.path !== path) {
       one.unsubscribe();
       one.letGo();
+      one.letGo = () => {};
       one.path = path;
       // What is drawn is another note's, whose images are found from elsewhere.
       one.note?.destroy();
       one.note = undefined;
-      one.content = { _tag: "Waiting" };
+      one.content = undefined;
       if (path !== undefined) {
         one.unsubscribe = source.subscribe(path, () => {
           if (one.near) later(one);
@@ -337,7 +342,7 @@ export const attachNoteEmbeds = (
       path: undefined,
       near: false,
       stale: false,
-      content: { _tag: "Waiting" },
+      content: undefined,
       note: undefined,
       unsubscribe: () => {},
       letGo: () => {},

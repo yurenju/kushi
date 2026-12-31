@@ -283,6 +283,42 @@ describe("the caret at an embedded note", () => {
     expect(noteOn(view, 1)).toBeUndefined();
   });
 
+  test("until the note it changed to is read, only the title shows, not the note before", async () => {
+    const notes = fakeNotes({ "故事.md": STORY, "故事2.md": "第二篇" }, { holds: true });
+    const view = mount(NOTE, { notes: notes.source });
+    await expect.poll(() => notes.wanted()).toEqual(["故事.md"]);
+    notes.arrive("故事.md");
+    await placeCaret(view, 1, 5);
+    await userEvent.keyboard("2");
+    await view.settled();
+    expect(noteOn(view, 1)).toEqual({ title: "故事2", opens: true });
+    notes.arrive("故事2.md");
+    expect(noteOn(view, 1)?.lines).toEqual(["第二篇"]);
+  });
+
+  test("one changed to a name not found leaves the note wanted for another that embeds it", async () => {
+    const notes = fakeNotes({ "故事.md": STORY });
+    const view = mount(`${NOTE}\n![[故事]]`, { notes: notes.source });
+    await drawn(view, 1);
+    await drawn(view, 3);
+    await placeCaret(view, 1, 5);
+    for (const key of ["x", "{Backspace}", "x"]) {
+      await userEvent.keyboard(key);
+      await view.settled();
+    }
+    expect(noteOn(view, 1)?.title).toBe("故事x");
+    expect(notes.wanted()).toEqual(["故事.md"]);
+  });
+
+  test("one not found says so only once the vault is listed", async () => {
+    const notes = fakeNotes({});
+    notes.lastKnown(true);
+    const view = mount(NOTE, { notes: notes.source });
+    expect(noteOn(view, 1)).toEqual({ title: "故事", opens: false });
+    notes.lastKnown(false);
+    await expect.poll(() => noteOn(view, 1)?.why).toBe("找不到「故事」");
+  });
+
   test("Enter after it, and Backspace before it, edit the lines around it", async () => {
     const notes = fakeNotes({ "故事.md": STORY });
     const view = mount(NOTE, { notes: notes.source });

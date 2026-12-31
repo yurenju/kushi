@@ -41,6 +41,11 @@ export const commandMessages = defineMessages("commands", {
     about: "Command: shows the version of Kushi, and looks for a newer one",
     en: "Version",
   },
+  showInFileTree: {
+    about:
+      "Command: opens the sidebar on the file tree, and goes to the row of the open note or canvas there",
+    en: "Show in file tree",
+  },
   renameNote: { about: "Command: renames the open note", en: "Rename" },
   moveNote: { about: "Command: asks for the folder to move the open note to", en: "Move to…" },
   deleteNote: { about: "Command, red in a menu: asks, then deletes the open note", en: "Delete" },

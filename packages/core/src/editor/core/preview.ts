@@ -28,7 +28,7 @@ const IMAGE = "\uFFFC";
 
 /**
  * `text` with each image `description` finds as one `IMAGE`, and each other
- * embed (`![[note]]`) as the link it is without its `!`; undefined when it
+ * embed (`![[a.pdf]]`) as the link it is without its `!`; undefined when it
  * has neither.
  */
 const withoutEmbeds = (text: string, description: LineDescription): string | undefined => {

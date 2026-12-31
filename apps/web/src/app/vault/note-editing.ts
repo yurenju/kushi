@@ -844,6 +844,7 @@ export const openForPanes = (
       const selected = !isCollapsed(selection) && showsSelection(view.element);
       return { ...(selected ? countSelected(note, selection) : countNote(note)), selected };
     },
+    focus: view.focus,
     focusAtStart: () => {
       view.focus();
       view.select(caret(0, 0));

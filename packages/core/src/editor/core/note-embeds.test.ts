@@ -80,6 +80,13 @@ test.each([
   ["![[甲#行李#衣服]]", "甲", "#行李#衣服"],
   ["![[甲#^clothes|別名]] ", "甲", "#^clothes"],
   ["![[#行李]]", "", "#行李"],
+  [" ![[甲]]", "甲", ""],
+  ["　　![[甲]]", "甲", ""],
 ])("%s names a note and a part of it", (line, target, subpath) => {
   expect(noteEmbedAt(parseNote(line), 0)).toMatchObject({ target, subpath });
+});
+
+test("indented as what continues a list item is, it is none", () => {
+  expect(noteEmbedAt(parseNote("  ![[甲]]"), 0)).toBeUndefined();
+  expect(noteEmbedAt(parseNote("- 項\n\t![[甲]]"), 1)).toBeUndefined();
 });

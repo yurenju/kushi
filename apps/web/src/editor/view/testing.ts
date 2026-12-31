@@ -148,6 +148,7 @@ export const fakeNotes = (
   if (notePath === undefined) panic("no note");
   const listing = () => vaultFilesOf(treeOf(["這篇.md", ...notes.keys()]));
   let current: VaultFiles | undefined = listing();
+  let provisional = false;
   const known = new Map<string, EmbeddedText>();
   const wanted = new Map<string, number>();
   const listeners = new Map<string, Set<() => void>>();
@@ -170,6 +171,7 @@ export const fakeNotes = (
   const source: NoteSource = {
     notePath,
     files: linkFiles,
+    provisional: () => provisional,
     of: (path) => known.get(path),
     subscribe: (path, listener) => {
       const all = listeners.get(path) ?? new Set();
@@ -204,6 +206,12 @@ export const fakeNotes = (
         current = listing();
         for (const listener of listListeners) listener();
       } else arrive(path);
+    },
+    /** Whether the vault is only as last known; it is listed again, the same. */
+    lastKnown: (isSo: boolean) => {
+      provisional = isSo;
+      current = listing();
+      for (const listener of listListeners) listener();
     },
     /** Lists the vault again without `path`; given none, as before it was ever listed. */
     unlist: (path?: string) => {

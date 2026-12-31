@@ -2,7 +2,7 @@ import type { AutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import type { NoteFile, NotePath, ReadNoteError, Vault } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, ok } from "@kushi/core/lib/result/index.ts";
 import type { Operation } from "@kushi/core/sync/diagnostics/index.ts";
-import { vaultIn } from "../../adapters/remote-vault.ts";
+import { vaultIn } from "@kushi/core/sync/remote-sync.ts";
 import type { Moves } from "./moves.ts";
 
 /** A file as an address opens it. */

@@ -12,7 +12,7 @@ import { notesLinkingTo, type TaskUsing } from "@kushi/core/editor/core/index.ts
 import { type AsyncResult, panic } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { type Failure, failureOf } from "@kushi/core/sync/diagnostics/index.ts";
-import { adapterIn } from "../../adapters/remote-vault.ts";
+import { adapterIn } from "@kushi/core/sync/remote-sync.ts";
 import { nameOrder } from "./name-order.ts";
 import { textsOf } from "./reading-notes.ts";
 import { useRecorder } from "./recording.ts";

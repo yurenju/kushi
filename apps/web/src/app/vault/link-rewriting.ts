@@ -33,7 +33,8 @@ import {
   rewriteCanvases,
   type ServerMoveError,
 } from "@kushi/core/sync/index.ts";
-import type { FilesMoved, OpenFile, OpenNotes } from "./open-notes.ts";
+import type { FilesMoved, OpenFile } from "@kushi/core/workflows/open-files.ts";
+import type { OpenNotes } from "./open-notes.ts";
 import { type ReadNote, readNotes } from "./reading-notes.ts";
 
 /** How far a move with its links rewritten is: reading the notes, then writing the rewrites. */

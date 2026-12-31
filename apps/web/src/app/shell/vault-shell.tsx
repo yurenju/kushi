@@ -36,7 +36,8 @@ import {
   type SyncToFolderFailed,
 } from "../../adapters/remote-vault.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
-import { createOpenCanvases, OpenCanvasesContext } from "../canvas/open-canvases.ts";
+import { createOpenCanvases } from "@kushi/core/workflows/canvas/open-canvases.ts";
+import { OpenCanvasesContext } from "../canvas/open-canvases-context.ts";
 import { NoticeArea } from "../notice/notice-area.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { QuickAdd } from "../tasks/quick-add.tsx";

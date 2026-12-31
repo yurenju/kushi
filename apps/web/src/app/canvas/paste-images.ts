@@ -19,7 +19,8 @@ import { imagesAmong } from "../vault/image-files.ts";
 import { type NotStored, useImageStore } from "../vault/image-store.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { isForCanvas } from "./canvas-input.ts";
-import type { CanvasSession } from "./canvas-session.ts";
+import type { CanvasSession } from "@kushi/core/workflows/canvas/canvas-session.ts";
+import type { CardWriting } from "./card-writing.ts";
 import { newId } from "./new-id.ts";
 import { pixelsOf } from "./picture.ts";
 import { sizeLabel } from "../size-text.ts";
@@ -64,7 +65,7 @@ const showNotPlaced = (notices: Notices, paths: readonly NotePath[]) => {
  */
 export const usePasteImages = (options: {
   /** The images are stored beside its file. */
-  readonly session: CanvasSession;
+  readonly session: CanvasSession<CardWriting>;
   readonly page: Element | null;
   /** The canvas point they are put at. */
   readonly placeAt: () => Point;

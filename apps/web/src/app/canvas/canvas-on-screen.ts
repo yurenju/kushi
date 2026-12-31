@@ -4,7 +4,7 @@
  * reads it.
  */
 import type { EditorView } from "../../editor/view/index.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 import type { DrawQueue } from "./draw-queue.ts";
 
 export type PaneOnScreen = {

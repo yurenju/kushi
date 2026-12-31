@@ -1,8 +1,8 @@
 /**
  * An open canvas (白板) and its file: when what is changed on it is written,
  * and what comes of a file changed, gone, moved or too large meanwhile. It
- * goes by the same steps as a note does (note-editing.ts), over the state
- * machine's document in place of an editor's text.
+ * goes by the same steps as a note does (note-editing.ts, in the app), over
+ * the state machine's document in place of an editor's text.
  *
  * Open in several panes (窗格), it is still opened once (`CanvasFile`): each
  * pane has a view of it, with a state machine of its own for the place, the
@@ -28,82 +28,98 @@ import {
   startEditing,
   vaultFileAt,
   type View,
-} from "@kushi/core/core/canvas/index.ts";
+} from "../../core/canvas/index.ts";
 import {
   type AutosaveGroup,
   CANVAS_AUTOSAVE,
   type Clock,
+  type CopyMark,
   createAutosave,
   openForEditing,
   restoreNote,
   type SavedNote,
   saveNote,
-} from "@kushi/core/core/saving/index.ts";
+} from "../../core/saving/index.ts";
 import {
   type FileVersion,
   type NoteFile,
   type NotePath,
   sameVersion,
   type Vault,
-} from "@kushi/core/core/vault/index.ts";
+} from "../../core/vault/index.ts";
 import {
   canvasMoveOf,
   linkReplacements,
   type MovePlan,
   type Replacement,
-} from "@kushi/core/editor/core/index.ts";
-import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
-import { match, ok, panic, type Result, unreachable } from "@kushi/core/lib/result/index.ts";
-import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
-import { exceededEditLimit, planMoveElsewhere, SIZE_LIMITS } from "@kushi/core/sync/index.ts";
-import { remoteOf } from "../../adapters/remote-vault.ts";
-import type { Notices } from "../notice/notices.ts";
-import type { ComingBack } from "../vault/coming-back.ts";
-import type { OpenCanvas, OpenNotes, Unwritten } from "../vault/open-notes.ts";
+} from "../../editor/core/index.ts";
+import { encodeUtf8 } from "../../lib/utf8/index.ts";
+import { match, ok, panic, type Result, unreachable } from "../../lib/result/index.ts";
+import type { Recorder } from "../../sync/diagnostics/index.ts";
+import { exceededEditLimit, planMoveElsewhere, SIZE_LIMITS } from "../../sync/index.ts";
+import { remoteSyncOf } from "../../sync/remote-sync.ts";
+import { catchUpCopy } from "../catch-up-copy.ts";
+import type { ListedFiles } from "../listed-files.ts";
+import type { OpenCanvas, OpenCanvasFiles, Unwritten } from "../open-files.ts";
+import { type NoteChecks, onReadAgain } from "../read-again.ts";
+import { recordingSave } from "../recording.ts";
+import type { SavingNews } from "../saving-news.ts";
+import { type CanvasStore, createCanvasStore, type Frames } from "./canvas-store.ts";
 import type { OpenCanvases } from "./open-canvases.ts";
-import { recordingSave } from "../vault/recording.ts";
-import {
-  catchUpCopy,
-  goneKey,
-  saveFailedKey,
-  showGone,
-  showKeptBoth,
-  showSaveFailed,
-  showTooLarge,
-} from "../vault/saving-file.ts";
-import type { VaultListing } from "../vault/vault-listing.ts";
-import { onReadAgain } from "./canvas-files.ts";
-import { type CanvasStore, createCanvasStore } from "./canvas-store.ts";
-import { type CardWriting, createCardWriting } from "./card-writing.ts";
-import { copyMark } from "../vault/file-names.ts";
 
 /** What a canvas's saving uses of the open vault. */
 export type CanvasServices = {
   readonly vault: Vault;
   readonly autosaves: AutosaveGroup;
   readonly clock: Clock;
-  readonly notices: Notices;
-  readonly comingBack: ComingBack;
+  /** Tells the person what came of saving it. */
+  readonly tell: (news: SavingNews) => void;
+  readonly comingBack: NoteChecks;
   readonly recorder: Recorder;
-  readonly openNotes: Pick<
-    OpenNotes,
-    "addCanvas" | "keepUnwritten" | "forgetUnwritten" | "takeUnwritten"
-  >;
-  /** The vault as last listed (`VaultListing`). */
-  readonly listing: Pick<VaultListing, "files" | "provisional" | "subscribe" | "list">;
+  readonly openNotes: OpenCanvasFiles;
+  /** The vault as last listed. */
+  readonly listing: ListedFiles;
+  /** Lists the vault again. */
+  readonly relistVault: () => void;
   readonly openCanvases: OpenCanvases;
   /** The canvas at `path` was written as `version`, at `modifiedAt` when the vault said, or now. */
   readonly written: (path: NotePath, version: FileVersion, modifiedAt: number | undefined) => void;
+  /** What a conflict copy's name has after the canvas's. */
+  readonly copyMark: CopyMark;
+  readonly frames: Frames;
+};
+
+/** Writing in the cards of a view of a canvas, as its saving needs it: the editor itself is the app's. */
+export type WritingInCards = {
+  /** What is being composed becomes text of the card or the label, before something else is done. */
+  readonly settle: () => void;
+  /** No more is written; what is being composed is kept too. */
+  readonly finish: () => void;
+  /**
+   * Files moved, of which `tell` tells the state machine: the editor makes
+   * the changes to links `linksIn` gives for its text itself, so it stays,
+   * with its caret, and a composition goes on.
+   */
+  readonly filesMoved: (
+    linksIn: (text: string) => readonly Replacement[],
+    tell: () => void,
+  ) => void;
+  /** Whether something is being composed. */
+  readonly composing: () => boolean;
+  /** Resolves once nothing is being composed. */
+  readonly composed: () => Promise<void>;
 };
 
 /** What a view of a canvas has of the pane it is in. */
-type CanvasPlace = {
+type CanvasPlace<Writing extends WritingInCards> = {
   /** Where the person last was on it there; undefined to see all of it. */
   readonly view: View | undefined;
   /** Leaves the canvas for the main area's 「從左邊選一篇筆記。」. */
   readonly leave: () => void;
   /** Opens the canvas at `path`. */
   readonly open: (path: NotePath) => void;
+  /** Has the text cards of the view with this state written in. */
+  readonly writing: (store: CanvasStore) => Writing;
 };
 
 /** What there is to show of the canvas; the same object until it changes. */
@@ -123,14 +139,16 @@ export type CanvasFile = {
   /** Where it is now, which a move changes. */
   readonly path: () => NotePath;
   /** A view of it in one more pane. It is closed as the last of them is. */
-  readonly view: (place: CanvasPlace) => CanvasSession;
+  readonly view: <Writing extends WritingInCards>(
+    place: CanvasPlace<Writing>,
+  ) => CanvasSession<Writing>;
 };
 
 /** A view of an open canvas: what one pane has of it. */
-export type CanvasSession = {
+export type CanvasSession<Writing extends WritingInCards> = {
   readonly store: CanvasStore;
   /** Writing in its text cards. */
-  readonly writing: CardWriting;
+  readonly writing: Writing;
   /** Where its file is now, which a move changes. */
   readonly path: () => NotePath;
   readonly status: () => CanvasStatus;
@@ -177,8 +195,8 @@ export const openCanvasFile = (
 /** One pane's: its own state machine, and its own editor in a card. */
 type CanvasView = {
   readonly store: CanvasStore;
-  readonly writing: CardWriting;
-  readonly place: CanvasPlace;
+  readonly writing: WritingInCards;
+  readonly place: Pick<CanvasPlace<WritingInCards>, "leave" | "open">;
   /** Resolves once the pane left it. */
   readonly left: PromiseWithResolvers<void>;
 };
@@ -200,9 +218,8 @@ const canvasFileOf = (
   handed: boolean,
   services: CanvasServices,
 ): CanvasFile => {
-  const { vault, clock, notices, recorder, openNotes, listing } = services;
-  const remote = remoteOf(vault);
-  const relistVault = () => void listing.list();
+  const { vault, clock, tell, recorder, openNotes, listing, relistVault, copyMark } = services;
+  const remote = remoteSyncOf(vault);
   /** Those there are, the last to come at the end; the last to go stays, for what is still being written. */
   let views: readonly CanvasView[] = [];
   /** What all of them have: the canvas and its steps, as one of them came to it. */
@@ -348,7 +365,7 @@ const canvasFileOf = (
 
   const failed = () => {
     if (whereabouts === "dropped") return true;
-    showSaveFailed(notices, saved.path, () => void tracked.flush());
+    tell({ _tag: "SaveFailed", path: saved.path, tryAgain: () => void tracked.flush() });
     return false;
   };
 
@@ -381,21 +398,23 @@ const canvasFileOf = (
     setOverLimit(true);
     keepForNext();
     const { path } = saved;
-    showTooLarge(notices, path, limit, () => views.at(-1)?.place.open(path));
+    tell({ _tag: "TooLarge", path, limit, open: () => views.at(-1)?.place.open(path) });
     return false;
   };
 
   /** Says the file is gone with changes not written, and asks what becomes of them. */
   const sayGone = () => {
     const { path } = saved;
-    showGone(notices, path, {
+    tell({
+      _tag: "Gone",
+      path,
       putBack: () => {
-        notices.dismiss(goneKey(path));
+        tell({ _tag: "GoneOver", path });
         whereabouts = "puttingBack";
         void tracked.flush();
       },
       drop: () => {
-        notices.dismiss(goneKey(path));
+        tell({ _tag: "GoneOver", path });
         whereabouts = "dropped";
         tracked.drop();
         allow();
@@ -405,7 +424,7 @@ const canvasFileOf = (
   };
 
   const keptBoth = async (outside: SavedNote, copy: SavedNote): Promise<boolean> => {
-    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder });
+    const caughtUp = await catchUpCopy(vault, copy, textNow, { clock, recorder, copyMark });
     if (caughtUp._tag === "Err") return failed();
     if (isComposing()) {
       // A word being composed is let end first, and goes there too.
@@ -417,7 +436,7 @@ const canvasFileOf = (
     send({ type: "forgetSteps" });
     setOverLimit(false);
     relistVault();
-    showKeptBoth(notices, outside.path, caughtUp.value.path);
+    tell({ _tag: "KeptBoth", path: outside.path, copy: caughtUp.value.path });
     return true;
   };
 
@@ -430,7 +449,7 @@ const canvasFileOf = (
     const { path } = saved;
     return match(await save(vault, saved, now, { at: clock.now(), copyMark }), {
       Ok: ({ value }) => {
-        notices.dismiss(saveFailedKey(path));
+        tell({ _tag: "SaveFailureOver", path });
         setOverLimit(false);
         forgetKept();
         if (puttingBack) {
@@ -458,7 +477,7 @@ const canvasFileOf = (
           FileNotFound: () => {
             relistVault();
             whereabouts = "gone";
-            notices.dismiss(saveFailedKey(path));
+            tell({ _tag: "SaveFailureOver", path });
             sayGone();
             return false;
           },
@@ -647,8 +666,8 @@ const canvasFileOf = (
       whereabouts = "dropped";
       tracked.drop();
       allow();
-      notices.dismiss(goneKey(saved.path));
-      notices.dismiss(saveFailedKey(saved.path));
+      tell({ _tag: "GoneOver", path: saved.path });
+      tell({ _tag: "SaveFailureOver", path: saved.path });
     },
   };
   let removeOpen = openNotes.addCanvas(saved.path, openedCanvas);
@@ -667,8 +686,8 @@ const canvasFileOf = (
   const canvasFile: CanvasFile = {
     path: () => saved.path,
     view: (place) => {
-      const store = createCanvasStore(opened, place.view);
-      const writing = createCardWriting(store);
+      const store = createCanvasStore(opened, place.view, services.frames);
+      const writing = place.writing(store);
       const mine: CanvasView = { store, writing, place, left: Promise.withResolvers() };
       store.send({ type: "shared", ...shared });
       const stopWatching = store.subscribe(() => follow(mine));

@@ -46,7 +46,8 @@ import { useDailyNoteDay } from "./use-daily-note-day.ts";
 import { useVault } from "./vault-context.ts";
 import { failureOf, fileAt, type Operation } from "@kushi/core/sync/diagnostics/index.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
-import { sizeFor, useRecorder } from "./recording.ts";
+import { sizeFor } from "@kushi/core/workflows/recording.ts";
+import { useRecorder } from "./recording.ts";
 import { pageMessages } from "../routes/routes.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 

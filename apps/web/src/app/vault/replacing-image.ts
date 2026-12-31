@@ -27,7 +27,8 @@ import {
 import { type AsyncResult, ok, panic } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities, DescriptionsMoved, VaultAdapter } from "@kushi/core/sync/index.ts";
 import { type DiagnosticId, failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { adapterIn, remoteOf } from "../../adapters/remote-vault.ts";
+import { adapterIn } from "@kushi/core/sync/remote-sync.ts";
+import { remoteOf } from "../../adapters/remote-vault.ts";
 import type { Notices } from "../notice/notices.ts";
 import { filesIn, usePanes } from "../panes/panes.tsx";
 import type { TaskStore } from "../tasks/task-store.ts";

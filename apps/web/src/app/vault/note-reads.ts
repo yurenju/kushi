@@ -44,22 +44,6 @@ export const createListedVersions = (listing: VaultListing): (() => ListedVersio
   };
 };
 
-/**
- * Calls `reached` each time the server of `vault` can be reached again.
- * Returns a function that stops it.
- */
-export const onReachedAgain = (vault: Vault, reached: () => void): (() => void) => {
-  const remote = remoteOf(vault);
-  let online = remote?.online();
-  const unsubscribe = remote?.subscribe(() => {
-    const now = remote.online();
-    if (now === online) return;
-    online = now;
-    if (now) reached();
-  });
-  return () => unsubscribe?.();
-};
-
 /** Reads the notes `wanted`, each once for each version of it, keeping what `keep` makes of it. */
 export const createNoteReads = <T>(options: {
   readonly vault: Vault;

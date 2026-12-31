@@ -10,7 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import { nextOnTab, shownArea } from "@kushi/core/core/canvas/index.ts";
 import { nodeOf } from "./canvas-input.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 
 /** The card, the group or the edge `id` in `pane`, or without it there `pane` itself. */
 const elementIn = (pane: HTMLElement | null, id: string): HTMLElement | SVGElement | null => {

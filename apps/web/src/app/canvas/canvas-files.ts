@@ -1,10 +1,8 @@
 /** The files of the vault a canvas (白板) shows. */
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { vaultFileAt } from "@kushi/core/core/canvas/index.ts";
-import type { NotePath, Vault } from "@kushi/core/core/vault/index.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import type { ComingBack } from "../vault/coming-back.ts";
-import { onReachedAgain } from "../vault/note-reads.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 
 /**
@@ -43,21 +41,3 @@ export const FindFileContext = createContext<((file: string) => FoundFile) | und
 
 export const useFindFile = (): ((file: string) => FoundFile) =>
   useContext(FindFileContext) ?? panic("useFindFile outside a canvas");
-
-/**
- * Calls `read` when what was read of the vault may have changed: the person
- * came back, the vault told of a change made elsewhere, or its server can be
- * reached again. Returns a function that stops it.
- */
-export const onReadAgain = (
-  vault: Vault,
-  comingBack: ComingBack,
-  read: () => Promise<void>,
-): (() => void) => {
-  const forget = comingBack.checkNote(read);
-  const unsubscribe = onReachedAgain(vault, () => void read());
-  return () => {
-    forget();
-    unsubscribe();
-  };
-};

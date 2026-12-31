@@ -40,7 +40,8 @@ import {
   type Recorder,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ExcludedPaths } from "@kushi/core/sync/excluded-paths.ts";
-import { isOffline, remoteOf, vaultIn } from "../../adapters/remote-vault.ts";
+import { vaultIn } from "@kushi/core/sync/remote-sync.ts";
+import { isOffline, remoteOf } from "../../adapters/remote-vault.ts";
 import type { ImportRun } from "./import-progress.ts";
 import { excludedPathsOf, existingIn, limitsFor, sameContent } from "./importing.ts";
 import type { VaultListing } from "./vault-listing.ts";

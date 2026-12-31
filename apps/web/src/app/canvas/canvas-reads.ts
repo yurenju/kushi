@@ -18,17 +18,13 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { LinkFiles } from "../../editor/view/index.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
-import {
-  createListedVersions,
-  createNoteReads,
-  type NoteOutcome,
-  onReachedAgain,
-} from "../vault/note-reads.ts";
+import { createListedVersions, createNoteReads, type NoteOutcome } from "../vault/note-reads.ts";
 import type { OpenNotes } from "../vault/open-notes.ts";
 import type { ReadsByVersion } from "../vault/reads-by-version.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
-import { onReadAgain } from "./canvas-files.ts";
-import type { CanvasStore } from "./canvas-store.ts";
+import { onReachedAgain } from "@kushi/core/sync/remote-sync.ts";
+import { onReadAgain } from "@kushi/core/workflows/read-again.ts";
+import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 import { createDrawQueue, type DrawQueue } from "./draw-queue.ts";
 import { createImageReads, type ImageReads } from "./image-reads.ts";
 import { onRest } from "./resting.ts";

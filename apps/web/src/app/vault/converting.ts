@@ -1,12 +1,14 @@
 /**
  * Converting an image of the vault to WebP (轉成 WebP): the WebP is stored
  * beside it, the links to it rewritten as for a rename (`moveRewritingLinks`),
- * and only once every one of them is known to be written does the original go
- * to the trash. Stopped anywhere before that, both files are there, and every
+ * and only once nothing is known to use the original any more
+ * (`findStillUsing`), on the server as well where there is one, does it go to
+ * the trash. Stopped anywhere before that, both files are there, and every
  * link finds one.
  */
 import { webpNameOf } from "@kushi/core/core/images/index.ts";
 import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
+import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import {
   canOpen,
   ChangedOutside,
@@ -19,13 +21,13 @@ import {
   matchKey,
   nameOf,
   nextFreeName,
+  nfc,
   type NotePath,
   type ReadVersionError,
   sameVersion,
   type Vault,
   withoutEntry,
 } from "@kushi/core/core/vault/index.ts";
-import { type MovePlan, rewriteLinks } from "@kushi/core/editor/core/index.ts";
 import {
   type AsyncResult,
   fail,
@@ -37,7 +39,7 @@ import {
 } from "@kushi/core/lib/result/index.ts";
 import type { VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import { failureOf, fileAt } from "@kushi/core/sync/diagnostics/index.ts";
-import { adapterIn } from "../../adapters/remote-vault.ts";
+import { adapterIn, remoteOf } from "../../adapters/remote-vault.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { sentences } from "../joining.ts";
 import { showClosableWarning, useNotices } from "../notice/notices.ts";
@@ -55,6 +57,7 @@ import type { OpenNotes } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { type RenamingOff, useRemoteStatus, whyRenamingOff } from "./remote-status.ts";
 import { useSaving } from "./saving-context.ts";
+import { findStillUsing } from "./still-using.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing, type VaultListing } from "./vault-listing.ts";
 
@@ -122,32 +125,14 @@ const mayLinkTo = async (
   return [...new Set([...paths, ...others])];
 };
 
-/**
- * Which of the notes and canvases open, or closed with changes that could not
- * be written, still have links that `plan` changes: on screen, among those
- * changes, or in the file. The others were read back as they were written.
- */
-const stillLinking = async (
-  vault: Vault,
-  plan: MovePlan,
-  open: Pick<OpenNotes, "get" | "fileAt" | "unwrittenText">,
-): Promise<readonly NotePath[]> => {
-  const linking = await Promise.all(
-    plan.after.targets.map(async ({ path }) => {
-      const unwritten = open.unwrittenText(path);
-      if (!canOpen(path) || (open.fileAt(path) === undefined && unwritten === undefined)) return [];
-      const file = await vault.readNote(path);
-      if (file._tag === "Err" && file.error._tag === "VaultAccessFailed") return [path];
-      const texts = [
-        unwritten,
-        open.get(path)?.text(),
-        file._tag === "Ok" ? file.value.text : undefined,
-      ];
-      const notes = texts.flatMap((text) => (text === undefined ? [] : [{ path, text }]));
-      return rewriteLinks(plan, notes).length > 0 ? [path] : [];
-    }),
-  );
-  return linking.flat();
+/** The conversions going on in each vault: one at a time, so an image asked for twice is converted once. */
+const goingOn = new WeakMap<Vault, Promise<void>>();
+
+/** Runs `work` once the conversions begun in `vault` before it are done. */
+const inTurn = (vault: Vault, work: () => Promise<void>): Promise<void> => {
+  const mine = (goingOn.get(vault) ?? Promise.resolve()).then(work, work);
+  goingOn.set(vault, mine);
+  return mine;
 };
 
 const OFF = {
@@ -194,8 +179,9 @@ export const useConvertImage = (): ((
   const recorder = useRecorder();
   const panes = usePanes();
   const trash = useTrash();
-  return async (image, onReplaced) => {
+  const run = async (image: ConvertedImage, onReplaced?: (to: NotePath) => void) => {
     const from = image.path;
+    const server = remoteOf(vault);
     const notConverted = (why: string) =>
       showClosableWarning(
         notices,
@@ -213,6 +199,14 @@ export const useConvertImage = (): ((
     if (listing.provisional()) await listing.firstEnded;
     operation.step("save");
     await autosaves.flush();
+    // In line with the server first, as before a rename there: what other devices linked is rewritten too.
+    const before = await server?.settle([from]);
+    if (before?.reached === false) {
+      operation.end({ ...about, outcome: "failed", rewritten: 0, notRewritten: 0 });
+      notConverted(t(OFF.offline));
+      return;
+    }
+    if (before !== undefined) await listing.list();
     operation.step("store");
     const stored = await store(adapter.vault, image, pathsIn(listing));
     // Listed for the links to find it as they change, or for what is gone to be seen so.
@@ -258,9 +252,17 @@ export const useConvertImage = (): ((
       plan.after.targets.map(({ path }) => openNotes.get(path)?.composed() ?? Promise.resolve()),
     );
     await autosaves.flush();
-    const notRewritten = [
-      ...new Set([...unwritten, ...(await stillLinking(adapter.vault, plan, openNotes))]),
-    ];
+    operation.step("check");
+    const settled = await server?.settle([from]);
+    await listing.list();
+    const using = await findStillUsing(adapter.vault, from, settled, { listing, openNotes, tasks });
+    const notRewritten = [...new Set([...unwritten, ...using.files])];
+    const tasksLeft = descriptions?.left === true || using.tasks;
+    // Gone from the server before these are there, the original would leave links without an image on other devices.
+    const isThere =
+      settled === undefined ||
+      (settled.reached &&
+        ![...settled.apart].some((path) => nfc(path) === nfc(to) || path === taskStorePath));
     const counted = { rewritten, notRewritten: notRewritten.length };
     const ended = { ...about, to: fileAt(to), ...counted };
     /** Has what is on screen show the vault as it is now. */
@@ -270,15 +272,22 @@ export const useConvertImage = (): ((
       if (filesIn(panes.now()).some(isCanvas)) await comingBack.run();
     };
 
-    if (notRewritten.length > 0 || descriptions?.left === true) {
+    if (notRewritten.length > 0 || tasksLeft) {
       operation.end({ ...ended, outcome: "kept" });
       showRewritten(
         notices,
         { rewritten, rewrittenCanvases, notRewritten },
-        descriptions,
+        { rewritten: descriptions?.rewritten ?? 0, left: tasksLeft },
         (path) => opening.open({ kind: "file", path }),
         t(convertingMessages.linksLeft, { name }),
       );
+      await showNow();
+      return;
+    }
+
+    if (!isThere) {
+      operation.end({ ...ended, outcome: "kept" });
+      showClosableWarning(notices, LINKS_NOTICE, t(convertingMessages.notOnServer, { name }));
       await showNow();
       return;
     }
@@ -317,4 +326,5 @@ export const useConvertImage = (): ((
     }
     await showNow();
   };
+  return (image, onReplaced) => inTurn(vault, () => run(image, onReplaced));
 };

@@ -91,6 +91,7 @@ import {
   type SyncTrigger,
   type TooLarge,
   type Unsubscribe,
+  type SkippedPath,
   type UnsyncedFile,
   type VaultAdapter,
   type VersionConflict,
@@ -405,6 +406,8 @@ export const localCopyAdapter = (
   const fromServer = new Map<NotePath, ServerVersion>();
   /** The files the last sync left unsynced (沒同步的檔案). */
   let unsynced: readonly UnsyncedFile[] = [];
+  /** The paths the last sync could not have alike in the folder and on the server, unsynced or not. */
+  let skipped: readonly SkippedPath[] = [];
   /** How long the files the server failed on wait to be tried again, and until when. */
   let retryDelay: number | undefined;
   let retryAt: Date | undefined;
@@ -1000,6 +1003,7 @@ export const localCopyAdapter = (
       followedTo = report.cursor;
       follow(report.cursor);
       unsynced = report.unsynced;
+      skipped = report.skipped;
       const failed = unsynced.some((file) => file.reason._tag === "ServerFailed");
       retryLater(failed);
     } else if (synced._tag === "Err") {
@@ -1687,6 +1691,21 @@ export const localCopyAdapter = (
       unsynced: () => unsynced,
       retryAt: () => retryAt,
       retryNow: () => void sync("manual"),
+      settle: async (targets) => {
+        await Promise.allSettled(writing);
+        await sync("move");
+        const named = await server.mayLinkTo(targets);
+        const left = [...unsynced, ...skipped].flatMap((file) => {
+          const path = parseNotePath(file.path);
+          return path._tag === "Ok" ? [path.value] : [];
+        });
+        return {
+          // A sync that failed, or was stopped, is owed still.
+          reached: online && !stopped && !fullOwed,
+          apart: new Set([...left, ...dirty.keys()].map(nfc)),
+          linking: named._tag === "Ok" ? named.value.map(nfc) : undefined,
+        };
+      },
       activity: (query) => server.activity(query),
       report: (event) => void reportsKept.report(event),
       watchMoves: (listener) => {

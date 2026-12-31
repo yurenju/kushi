@@ -99,6 +99,10 @@
     "from": "Converted to “{name}”. The original stays where it is, as it may still be used.",
     "text": "已轉成「{name}」。原本的圖片可能還有地方用到，所以留在原處。"
   },
+  "notOnServer": {
+    "from": "Converted to “{name}”. Not everything has reached the server yet, so the original stays where it is.",
+    "text": "已轉成「{name}」。還有東西沒送到伺服器，所以原本的圖片留在原處。"
+  },
   "originalChanged": {
     "from": "Converted to “{name}”. The original was changed meanwhile, so it stays where it is.",
     "text": "已轉成「{name}」。原本的圖片剛剛又被改過，所以留在原處。"

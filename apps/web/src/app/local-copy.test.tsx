@@ -1487,20 +1487,24 @@ describe("renaming and moving, with a folder on the computer", () => {
 // Files that did not sync (#219) ----------------------------------------------
 
 describe("converting an image to WebP, with a folder on the computer", () => {
-  test("the folder and the server get the WebP and the links to it, and the original goes to the trash of both", async () => {
-    const JPEG = photo(640, 480);
-    const server = newServer({
-      日記本: { files: { "散步.md": "![[海邊.jpg|300]]\n", "海邊.jpg": JPEG } },
-    });
-    const device = await newDevice();
-    await signIn(server, device);
-    await syncToFolderAndSettle();
+  const JPEG = photo(640, 480);
+  const convertPhoto = async () => {
     // Forced: a file that is not a note is aria-disabled, which Playwright takes for not clickable.
     await userEvent.click(treeRow("海邊.jpg"), { button: "right", force: true });
     await userEvent.click(page.getByRole("menuitem", { name: /^轉成 WebP…/u }));
     const convert = page.getByRole("dialog").getByRole("button", { name: "轉成 WebP" });
     await expect.element(convert).toBeEnabled();
     await userEvent.click(convert);
+  };
+
+  test("the folder and the server get the WebP and the links to it, and the original goes to the trash of both", async () => {
+    const server = newServer({
+      日記本: { files: { "散步.md": "![[海邊.jpg|300]]\n", "海邊.jpg": JPEG } },
+    });
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await convertPhoto();
     await expect.element(page.getByText("已轉成「海邊.webp」。原本的圖片在垃圾桶。")).toBeVisible();
     expect(await textAt(device.folder, "散步.md")).toBe("![[海邊.webp|300]]\n");
     expect(isWebp(await bytesAt(device.folder, "海邊.webp"))).toBe(true);
@@ -1510,6 +1514,43 @@ describe("converting an image to WebP, with a folder on the computer", () => {
     expect(await pathsOn(server)).toContain("海邊.webp");
     const trash = await server.vault("日記本").trash();
     expect(trash._tag === "Ok" && trash.value.map(({ path }) => path)).toEqual(["海邊.jpg"]);
+  });
+
+  test("a link another device just added is rewritten too", async () => {
+    const server = newServer({ 日記本: { files: { "散步.md": "一\n", "海邊.jpg": JPEG } } });
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    const phone = server.vault("日記本");
+    const read = await phone.read(notePath("散步.md"));
+    const { version } = read._tag === "Ok" ? read.value : panic("no note");
+    await phone.write(notePath("散步.md"), encodeUtf8("![[海邊.jpg]]\n"), version);
+    await convertPhoto();
+    await expect.element(page.getByText("已轉成「海邊.webp」。原本的圖片在垃圾桶。")).toBeVisible();
+    expect(await textOn(server, "散步.md")).toBe("![[海邊.webp]]\n");
+    expect(await pathsOn(server)).toContain("海邊.webp");
+  });
+
+  test("the WebP not taken by the server: the original stays in the folder and there", async () => {
+    const server = newServer({
+      日記本: { files: { "散步.md": "![[海邊.jpg]]\n", "海邊.jpg": JPEG } },
+    });
+    const device = await newDevice();
+    await signIn(server, device, {
+      openVault: (vault) => {
+        const inner = server.openVault(vault);
+        return {
+          ...inner,
+          create: async (at, content) =>
+            at === "海邊.webp" ? err(new ServerFailed(500)) : inner.create(at, content),
+        };
+      },
+    });
+    await syncToFolderAndSettle();
+    await convertPhoto();
+    await expect.element(page.getByText("還有東西沒送到伺服器", { exact: false })).toBeVisible();
+    expect(await bytesAt(device.folder, "海邊.jpg")).toEqual(JPEG);
+    expect(await pathsOn(server)).toContain("海邊.jpg");
   });
 });
 

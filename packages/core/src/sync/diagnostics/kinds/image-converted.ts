@@ -18,6 +18,10 @@ export const imageConverted = {
   rewritten: field.number,
   notRewritten: field.number,
   durationMs: field.number,
-  /** Writing what was typed, storing the new file, rewriting the links, then the old one into the trash. */
-  steps: field.optional(field.steps(["save", "store", "links", "trash"])),
+  /**
+   * Writing what was typed and, with a server, getting in line with it;
+   * storing the new file, rewriting the links, getting in line again and
+   * looking for links left (`check`), then the old one into the trash.
+   */
+  steps: field.optional(field.steps(["save", "store", "links", "check", "trash"])),
 };

@@ -85,6 +85,19 @@ export class SyncToFolderFailed {
   constructor(readonly cause: unknown) {}
 }
 
+/** What getting this device and the server in line came to (`RemoteStatus.settle`). */
+export type Settled = {
+  /** Whether the server was reached and all it has came here. */
+  readonly reached: boolean;
+  /** The files not alike on both sides all the same: not sent, too large, or not to be held here. */
+  readonly apart: ReadonlySet<NotePath>;
+  /**
+   * The notes on the server that may link to what was asked about, this
+   * device having them or not; undefined when the server cannot tell.
+   */
+  readonly linking: readonly NotePath[] | undefined;
+};
+
 /** How a remote vault stands with its server, and the settings it offers. */
 export interface RemoteStatus {
   /**
@@ -97,6 +110,12 @@ export interface RemoteStatus {
   readonly pending: () => number;
   /** Whether a change made here to the file at `path` waits to be sent. */
   readonly waits: (path: NotePath) => boolean;
+  /**
+   * Has this device and the server hold the same, as far as they can: sends
+   * what waits and takes in what the server has. Tells how that went, and
+   * which notes there may link to any of the files at `targets`.
+   */
+  readonly settle: (targets: readonly NotePath[]) => Promise<Settled>;
   /** Whether changes are being sent or the file list brought up to date now. */
   readonly syncing: () => boolean;
   /**

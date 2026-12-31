@@ -99,6 +99,10 @@
     "from": "Converted to “{name}”. The original stays where it is, as it may still be used.",
     "text": "「{name}」に変換しました。元の画像はまだ使われている可能性があるため、そのまま残しました。"
   },
+  "notOnServer": {
+    "from": "Converted to “{name}”. Not everything has reached the server yet, so the original stays where it is.",
+    "text": "「{name}」に変換しました。まだサーバーに届いていないものがあるため、元の画像はそのまま残しました。"
+  },
   "originalChanged": {
     "from": "Converted to “{name}”. The original was changed meanwhile, so it stays where it is.",
     "text": "「{name}」に変換しました。元の画像はその間に変更されたため、そのまま残しました。"

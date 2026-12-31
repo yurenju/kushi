@@ -348,6 +348,32 @@ describe("a step that fails leaves every link with its image, and the original",
     expect(await bytesOf(vault, PHOTO)).toEqual(JPEG);
   });
 
+  test("a link that no way of writing can hold the new path of: the original stays for it", async () => {
+    const vault = vaultOf({
+      [NOTE]: "![[海邊.jpg]]\n",
+      "旅行 [2026]/海邊.jpg": JPEG,
+      "海邊.webp": GREEN,
+    });
+    vault.deleteOutside(PHOTO);
+    await open(vault);
+    await userEvent.click(row("旅行 [2026]"));
+    await convertFromTree();
+    await expect.poll(() => noticesShown().join("")).toContain("所以留在原處");
+    expect(vault.textOf(NOTE)).toBe("![[海邊.jpg]]\n");
+    expect(await bytesOf(vault, "旅行 [2026]/海邊.jpg")).toEqual(JPEG);
+  });
+
+  test("a note that is not UTF-8 and may name it: the original stays for it", async () => {
+    const vault = vaultOf();
+    const big5 = new Uint8Array([0xae, 0xfc, ...new TextEncoder().encode(" ![[a.JPG]]")]);
+    await vault.createFile(notePath("舊的.md"), big5);
+    await open(vault);
+    await convertFromTree();
+    await expect.poll(() => noticesShown().join("")).toContain("所以留在原處");
+    expect(noticesShown().join("")).toContain("舊的");
+    expect(await bytesOf(vault, PHOTO)).toEqual(JPEG);
+  });
+
   test("the original not to be moved to the trash: it stays, and the notice says so", async () => {
     const vault = vaultOf();
     await open({ ...vault, moveFile: async () => err(new VaultAccessFailed("cannot move")) });
@@ -422,6 +448,17 @@ describe("straight on a Kushi server", () => {
     await userEvent.click(convertButton());
     await expect.poll(() => noticesShown().join("")).toContain("它在別的地方被改過");
     expect(await filesOnServer()).not.toContain("海邊.webp");
+  });
+
+  test("a link another device just added is rewritten too", async () => {
+    const { phone, textOf, filesOnServer } = await openOnServer();
+    await askFromTree();
+    await expect.element(convertButton()).toBeEnabled();
+    await phone.create(notePath("手機.md"), new TextEncoder().encode("![[海邊.jpg]]\n"));
+    await userEvent.click(convertButton());
+    await expect.poll(noticesShown).toEqual([DONE]);
+    expect(await textOf("手機.md")).toBe("![[海邊.webp]]\n");
+    expect(await filesOnServer()).not.toContain(PHOTO);
   });
 
   test("offline the item is off, saying why, in the tree and in a note", async () => {

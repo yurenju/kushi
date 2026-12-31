@@ -71,6 +71,11 @@ export const convertingMessages = defineMessages("converting", {
       "Notice when some links could not be changed, a sentence before which ones. {name} is the new file’s name",
     en: "Converted to “{name}”. The original stays where it is, as it may still be used.",
   },
+  notOnServer: {
+    about:
+      "Notice: the new file or the changed links did not get to the server, so other devices still need the original. {name} is the new file’s name",
+    en: "Converted to “{name}”. Not everything has reached the server yet, so the original stays where it is.",
+  },
   originalChanged: {
     about: "Notice: it was changed while it was converted. {name} is the new file’s name",
     en: "Converted to “{name}”. The original was changed meanwhile, so it stays where it is.",

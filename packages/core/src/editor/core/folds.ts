@@ -19,7 +19,7 @@ import {
 export type NoteFolds = {
   readonly note: NoteText;
   readonly folded: ReadonlySet<number>;
-  /** Whether its headings and list items fold too, not only its callouts. */
+  /** Whether its headings, its list items and the notes it embeds (嵌入) fold too, not only its callouts. */
   readonly sections: boolean;
 };
 
@@ -34,7 +34,7 @@ export const foldsOnOpening = (note: NoteText): NoteFolds => ({
   sections: false,
 });
 
-/** `folds` where the note's headings and list items fold too. */
+/** `folds` where the note's headings, list items and embedded notes fold too. */
 export const withSections = (folds: NoteFolds): NoteFolds => ({ ...folds, sections: true });
 
 const canFold = ({ sections }: NoteFolds, { kind }: Foldable): boolean =>
@@ -73,15 +73,18 @@ export const foldHeadings = (folds: NoteFolds): NoteFolds => {
   return { ...folds, folded: new Set([...folds.folded, ...headings.map(({ from }) => from)]) };
 };
 
-/** `folds` with every heading and list item unfolded. */
+/** `folds` with every heading and list item unfolded, and the rest as it is. */
 export const unfoldSections = (folds: NoteFolds): NoteFolds => ({
   ...folds,
   folded: new Set(
-    [...folds.folded].filter((title) => foldableOn(folds, title)?.kind === "callout"),
+    [...folds.folded].filter((title) => {
+      const kind = foldableOn(folds, title)?.kind;
+      return kind === "callout" || kind === "embed";
+    }),
   ),
 });
 
-/** The innermost list item or heading that line `line` is or is in, of those that fold. */
+/** The innermost list item or heading that line `line` is or is in, or the note embedded on it, of those that fold. */
 export const sectionOf = (folds: NoteFolds, line: number): Foldable | undefined =>
   folds.sections ? foldablesAround(folds, line).find(({ kind }) => kind !== "callout") : undefined;
 
@@ -141,7 +144,12 @@ export const unfoldAllIn = (folds: NoteFolds, selection: Selection): NoteFolds =
   const { start, end } = orderedRange(selection);
   const isOutside = (title: number): boolean => {
     const foldable = foldableOn(folds, title);
-    return foldable === undefined || foldable.to < start.line || foldable.from >= end.line;
+    return (
+      foldable === undefined ||
+      foldable.kind === "embed" ||
+      foldable.to < start.line ||
+      foldable.from >= end.line
+    );
   };
   const folded = [...folds.folded].filter(isOutside);
   return folded.length === folds.folded.size ? folds : { ...folds, folded: new Set(folded) };
@@ -177,7 +185,7 @@ export const foldTitle = (note: NoteText, line: number): string => {
   return "textFrom" in outline ? text.slice(outline.textFrom).trim() : text;
 };
 
-/** The first line with text that `foldable` hides: there always is one. */
+/** The first line with text that `foldable` hides: there always is one, but for a note embedded. */
 const firstHidden = (note: NoteText, { from, to }: Foldable): string | undefined =>
   note.lines.slice(from + 1, to + 1).find(({ text }) => text.trim() !== "")?.text;
 
@@ -244,6 +252,9 @@ export const foldsAfter = (
       .some(({ text }) => text === lineText(folds.note, title));
   // Not when its line only lost what was under it, to a line put between, say.
   olds = olds.filter((before) => !isStillThere(before));
-  matchBy((before, after) => firstHidden(folds.note, before) === firstHidden(note, after));
+  matchBy(
+    (before, after) =>
+      before.kind !== "embed" && firstHidden(folds.note, before) === firstHidden(note, after),
+  );
   return now;
 };

@@ -14,17 +14,24 @@ import {
 import {
   embeddedPart,
   type NoteEmbed,
+  type NoteFolds,
   noteEmbedAt,
   parseNote,
   sectionNames,
 } from "@kushi/core/editor/core/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { embedAround, NOTE_EMBED_CLASS, NOTE_EMBED_CONTENT_CLASS } from "./dom-position.ts";
+import {
+  embedAround,
+  LINE_CLASS,
+  lineElementsOf,
+  NOTE_EMBED_CLASS,
+  NOTE_EMBED_CONTENT_CLASS,
+} from "./dom-position.ts";
 import { editorMessages } from "./editor.messages.ts";
 import type { ImageSource } from "./embed-images.ts";
 import { type ReadOnlyNote, readOnlyNote } from "./read-only.ts";
-import { type NoteEmbedAt, noteEmbedOfLine } from "./render.ts";
+import { NOTE_EMBED_ATTRIBUTE, type NoteEmbedAt, noteEmbedOfLine } from "./render.ts";
 
 /** What came of reading a note embedded. */
 export type EmbeddedText =
@@ -56,6 +63,12 @@ const TITLE_CLASS = "kushi-note-embed-title";
 export const NOTE_EMBED_NAME_CLASS = "kushi-note-embed-name";
 export const NOTE_EMBED_PART_CLASS = "kushi-note-embed-part";
 export const NOTE_EMBED_OPEN_CLASS = "kushi-note-embed-open";
+/** Folds and unfolds (收合) what is under the title. */
+export const NOTE_EMBED_FOLD_CLASS = "kushi-note-embed-fold";
+
+/** Set on the element around a folded one. */
+export const NOTE_EMBED_FOLDED_ATTRIBUTE = "data-note-folded";
+
 /** Says why there is nothing to show of the note. */
 export const NOTE_EMBED_WHY_CLASS = "kushi-note-embed-why";
 
@@ -81,11 +94,24 @@ const why = (says: string): Content => ({ _tag: "Why", says });
 /** The name of the note an embed names, as its title says it. */
 const embedName = ({ target }: NoteEmbed): string => withoutNoteExtension(nameOf(target));
 
+const titleButton = (className: string): HTMLButtonElement => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  // Pressing it neither moves the caret nor takes the focus, nor starts a selection.
+  button.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  return button;
+};
+
 /** One embed as drawn. */
 type Drawn = {
   readonly element: HTMLElement;
   readonly name: HTMLElement;
   readonly part: HTMLElement;
+  readonly fold: HTMLButtonElement;
   readonly open: HTMLButtonElement;
   readonly body: HTMLElement;
   /** The line element it was last drawn for. */
@@ -105,6 +131,12 @@ export type NoteEmbeds = {
   readonly at: NoteEmbedAt;
   /** Draws the embeds of the lines as they are drawn now; also what had to wait while something was composed. */
   readonly sync: () => void;
+  /** Draws those that are folded as folded, and the others not. */
+  readonly showFolds: () => void;
+  /** The line of the embed `target` folds and unfolds, when that is what it is for. */
+  readonly foldedAt: (target: EventTarget | null) => number | undefined;
+  /** The line of the folded embed the browser is about to show, for what it found in it. */
+  readonly foundIn: (target: EventTarget | null) => number | undefined;
   /** Where the note starts from that the link `link` is in, for one of a note embedded here. */
   readonly pathAround: (link: Element) => NotePath | undefined;
   /** What a press on `target` does, when that is a button of an embed's title. */
@@ -125,6 +157,7 @@ export const attachNoteEmbeds = (
   editor: {
     readonly composing: () => boolean;
     readonly redraw: () => void;
+    readonly folds: () => NoteFolds;
     readonly holding: (change: () => void) => void;
   },
 ): NoteEmbeds => {
@@ -224,6 +257,7 @@ export const attachNoteEmbeds = (
     const name = embedName(embed);
     if (one.name.textContent !== name) {
       one.name.textContent = name;
+      one.fold.ariaLabel = name;
       one.open.ariaLabel = t(editorMessages.openEmbedded, { note: name });
       one.body.ariaLabel = name;
     }
@@ -283,15 +317,9 @@ export const attachNoteEmbeds = (
     const [name, part] = [document.createElement("span"), document.createElement("span")];
     part.className = NOTE_EMBED_PART_CLASS;
     label.append(name, part);
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = NOTE_EMBED_OPEN_CLASS;
-    // Pressing it neither moves the caret nor takes the focus, nor starts a selection.
-    open.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-    title.append(label, open);
+    const [fold, open] = [titleButton(NOTE_EMBED_FOLD_CLASS), titleButton(NOTE_EMBED_OPEN_CLASS)];
+    fold.ariaExpanded = "true";
+    title.append(...(editor.folds().sections ? [fold] : []), label, open);
     const body = document.createElement("div");
     body.className = NOTE_EMBED_CONTENT_CLASS;
     body.contentEditable = "false";
@@ -302,6 +330,7 @@ export const attachNoteEmbeds = (
       element,
       name,
       part,
+      fold,
       open,
       body,
       line: undefined,
@@ -323,6 +352,24 @@ export const attachNoteEmbeds = (
     drawn.delete(one.element);
   };
 
+  const showFolds = () => {
+    if (drawn.size === 0) return;
+    const { folded } = editor.folds();
+    lineElementsOf(root).forEach((line, index) => {
+      if (!line.hasAttribute(NOTE_EMBED_ATTRIBUTE)) return;
+      const one = oneAround(line);
+      const isFolded = folded.has(index);
+      if (one === undefined || one.element.hasAttribute(NOTE_EMBED_FOLDED_ATTRIBUTE) === isFolded) {
+        return;
+      }
+      one.element.toggleAttribute(NOTE_EMBED_FOLDED_ATTRIBUTE, isFolded);
+      one.fold.ariaExpanded = String(!isFolded);
+      // The browser's find in page still finds what is in it.
+      if (isFolded) one.body.setAttribute("hidden", "until-found");
+      else one.body.removeAttribute("hidden");
+    });
+  };
+
   const sync = () => {
     const all = waiting;
     waiting = false;
@@ -333,6 +380,7 @@ export const attachNoteEmbeds = (
       if (known === undefined) drawn.set(element, one);
       if (all || one.line !== element.firstElementChild) update(one);
     }
+    showFolds();
   };
 
   const unsubscribe = source.files.onChange(() => {
@@ -347,9 +395,24 @@ export const attachNoteEmbeds = (
     return element === null ? undefined : drawn.get(element);
   };
 
+  const lineOf = (one: Drawn | undefined): number | undefined => {
+    const line = one?.element.querySelector<HTMLElement>(`:scope > .${LINE_CLASS}`);
+    const index = line == null ? -1 : lineElementsOf(root).indexOf(line);
+    return index === -1 ? undefined : index;
+  };
+
   return {
     at,
     sync,
+    showFolds,
+    foldedAt: (target) => {
+      const button = target instanceof Element ? target.closest(`.${NOTE_EMBED_FOLD_CLASS}`) : null;
+      return button === null ? undefined : lineOf(oneAround(button));
+    },
+    foundIn: (target) => {
+      const embed = target instanceof Element ? embedAround(root, target) : undefined;
+      return embed === undefined ? undefined : lineOf(drawn.get(embed));
+    },
     pathAround: (link) => {
       const embed = embedAround(root, link);
       return embed === undefined ? undefined : drawn.get(embed)?.path;

@@ -452,3 +452,128 @@ describe("a change to what is embedded", () => {
     await expect.poll(() => noteOn(view, 1)?.lines).toEqual(["新的"]);
   });
 });
+
+describe("folding what is embedded", () => {
+  const LINES = "# 一\n前面\n![[故事]]\n後面";
+  const mountFolding = (note = LINES) => {
+    const notes = fakeNotes({ "故事.md": STORY });
+    return withMargin(mount(note, { notes: notes.source, foldsSections: true }));
+  };
+  /** A page's margin beside the text, where the chevrons are. */
+  const withMargin = (view: EditorView) => {
+    const host = view.element.parentElement?.parentElement ?? panic("no host");
+    host.style.paddingInline = "48px";
+    return view;
+  };
+  const foldOn = (view: EditorView, line: number) => snapshotOf(view).lines[line]?.fold;
+  const chevronOn = (view: EditorView, line: number): HTMLElement =>
+    embedOn(view, line).querySelector<HTMLElement>(".kushi-note-embed-fold") ??
+    panic(`no chevron on ${line}`);
+  const contentOn = (view: EditorView, line: number): HTMLElement =>
+    embedOn(view, line).querySelector<HTMLElement>(".kushi-note-embed-content") ??
+    panic(`no content on ${line}`);
+
+  test("its chevron leaves only the title, and shows it again; the caret, the text and undo stay", async () => {
+    const view = mountFolding();
+    await drawn(view, 2);
+    await placeCaret(view, 1, 1);
+    await userEvent.keyboard("改");
+    await view.settled();
+    const tall = embedOn(view, 2).offsetHeight;
+    const chevron = chevronOn(view, 2);
+    expect([chevron.ariaLabel, chevron.ariaExpanded]).toEqual(["故事", "true"]);
+    await userEvent.click(chevron);
+    await view.settled();
+    expect(foldOn(view, 2)).toBe("folded");
+    expect(chevron.ariaExpanded).toBe("false");
+    expect(contentOn(view, 2).offsetHeight).toBe(0);
+    expect(embedOn(view, 2).offsetHeight).toBeLessThan(tall / 2);
+    expect(caretOf(view)).toEqual({ line: 1, column: 2 });
+    expect(view.text()).toBe(LINES.replace("前面", "前改面"));
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await view.settled();
+    expect(view.text()).toBe(LINES);
+    expect(foldOn(view, 2)).toBe("folded");
+    await userEvent.click(chevron);
+    await view.settled();
+    expect(foldOn(view, 2)).toBe("unfolded");
+    expect(embedOn(view, 2).offsetHeight).toBe(tall);
+  });
+
+  test("pressing it does not put the focus in the text", async () => {
+    const view = mountFolding();
+    await drawn(view, 2);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await userEvent.click(chevronOn(view, 2));
+    await view.settled();
+    expect(foldOn(view, 2)).toBe("folded");
+    expect(view.element.contains(document.activeElement)).toBe(false);
+  });
+
+  test("the command folds the one the caret is on; those for all of it leave it", async () => {
+    const view = mountFolding();
+    await drawn(view, 2);
+    await placeCaret(view, 2, 0);
+    view.folding()?.foldSection?.();
+    await view.settled();
+    expect([foldOn(view, 0), foldOn(view, 2)]).toEqual(["unfolded", "folded"]);
+    view.folding()?.unfoldAll?.();
+    await view.settled();
+    expect(foldOn(view, 2)).toBe("folded");
+    view.folding()?.foldSection?.();
+    await view.settled();
+    expect(foldOn(view, 2)).toBe("unfolded");
+    view.folding()?.foldAll?.();
+    view.folding()?.unfoldAll?.();
+    await view.settled();
+    expect(foldOn(view, 2)).toBe("unfolded");
+  });
+
+  test("where nothing else folds, only the command for the one at the caret is there", async () => {
+    const view = mountFolding("前面\n![[故事]]\n![[這篇]]");
+    await drawn(view, 1);
+    await placeCaret(view, 0, 0);
+    expect(view.folding()).toBeUndefined();
+    await placeCaret(view, 2, 0);
+    expect(view.folding()).toBeUndefined();
+    await placeCaret(view, 1, 0);
+    expect(Object.keys(view.folding() ?? {})).toEqual(["foldSection"]);
+  });
+
+  test("the browser finding something in it unfolds it", async () => {
+    const view = mountFolding();
+    await drawn(view, 2);
+    await userEvent.click(chevronOn(view, 2));
+    await view.settled();
+    expect(contentOn(view, 2).getAttribute("hidden")).toBe("until-found");
+    contentOn(view, 2).dispatchEvent(new Event("beforematch", { bubbles: true }));
+    expect(foldOn(view, 2)).toBe("unfolded");
+  });
+
+  test("stays folded as its text changes, and as lines are put above it", async () => {
+    const notes = fakeNotes({ "故事.md": STORY });
+    const view = withMargin(mount(LINES, { notes: notes.source, foldsSections: true }));
+    await drawn(view, 2);
+    await userEvent.click(chevronOn(view, 2));
+    notes.write("故事.md", "新的");
+    await placeCaret(view, 1, 0);
+    await userEvent.keyboard("{Enter}");
+    await view.settled();
+    expect(noteOn(view, 3)?.lines).toEqual(["新的"]);
+    expect(foldOn(view, 3)).toBe("folded");
+  });
+
+  test("with a mouse the chevron is left of the text; with a finger it is last, as large as a finger needs", async () => {
+    const view = mountFolding();
+    await drawn(view, 2);
+    const box = (element: Element) => element.getBoundingClientRect();
+    expect(box(chevronOn(view, 2)).right).toBeLessThanOrEqual(box(lineAt(view, 1)).left);
+    expect(box(chevronOn(view, 2)).left).toBeGreaterThanOrEqual(box(embedOn(view, 2)).left);
+    document.documentElement.dataset["touch"] = "";
+    const open = embedOn(view, 2).querySelector(".kushi-note-embed-open") ?? panic("no icon");
+    const chevron = box(chevronOn(view, 2));
+    expect([chevron.width, chevron.height]).toEqual([44, 44]);
+    expect(chevron.left).toBeGreaterThanOrEqual(box(open).right);
+    expect(getComputedStyle(chevronOn(view, 2)).opacity).toBe("1");
+  });
+});

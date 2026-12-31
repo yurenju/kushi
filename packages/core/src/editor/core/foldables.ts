@@ -1,5 +1,6 @@
 import { type Line, lineCount, type NoteText } from "./note-text.ts";
 import { calloutsOf, noteContextOf } from "./note-context.ts";
+import { noteEmbedAt } from "./note-embeds.ts";
 import { type LineOutline, outlineOf } from "./line-description.ts";
 
 /**
@@ -7,10 +8,11 @@ import { type LineOutline, outlineOf } from "./line-description.ts";
  * written with a `-` or `+`, a heading with what is under it, or a list item
  * with the deeper ones right under it. Lines after `from` to `to`, both
  * included, are what is hidden; one with none, or none but blank lines, does
- * not fold. Any two of them are apart, or one is in what the other hides.
+ * not fold. So does a note embedded (嵌入), on its one line: what it hides is
+ * no line of this note. Any two of them are apart, or one is in what the other hides.
  */
 export type Foldable = {
-  readonly kind: "callout" | "heading" | "item";
+  readonly kind: "callout" | "heading" | "item" | "embed";
   readonly from: number;
   readonly to: number;
   /** The innermost one it is in. */
@@ -95,7 +97,14 @@ const scanFoldables = (note: NoteText): Foldables => {
   const callouts = calloutsOf(note)
     .filter(({ folding }) => folding !== undefined)
     .map(({ from, to }): Range => ({ kind: "callout", from, to }));
-  const ranges = [...sectionsOf(note), ...callouts].toSorted((a, b) => a.from - b.from);
+  const embeds = note.lines.flatMap((_, line): Range[] => {
+    const embed = noteEmbedAt(note, line);
+    // One that names no note is of this one, which is never in itself.
+    return embed === undefined || embed.target === ""
+      ? []
+      : [{ kind: "embed", from: line, to: line }];
+  });
+  const ranges = [...sectionsOf(note), ...callouts, ...embeds].toSorted((a, b) => a.from - b.from);
   const all: Foldable[] = [];
   const at: (Foldable | undefined)[] = [];
   let next = 0;

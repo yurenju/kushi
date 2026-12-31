@@ -1464,7 +1464,8 @@ br + .kushi-fold-more {
   font-weight: 400;
 }
 
-.kushi-note-embed-open {
+.kushi-note-embed-open,
+.kushi-note-embed-fold {
   position: relative;
   flex: none;
   inline-size: 27px;
@@ -1485,11 +1486,7 @@ br + .kushi-fold-more {
     position: absolute;
     inset: 0;
     margin: auto;
-    inline-size: 16px;
-    block-size: 16px;
     background: currentColor;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 3H13v3.5M13 3L7.5 8.5M7 3.5H4A1 1 0 0 0 3 4.5V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9'/%3E%3C/svg%3E")
-      center / contain no-repeat;
     content: "";
   }
 
@@ -1497,6 +1494,42 @@ br + .kushi-fold-more {
     background: var(--label);
     color: var(--ink);
   }
+}
+
+.kushi-note-embed-open::before {
+  inline-size: 16px;
+  block-size: 16px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 3H13v3.5M13 3L7.5 8.5M7 3.5H4A1 1 0 0 0 3 4.5V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* With a mouse it is left of the text, in the fill that reaches out. */
+.kushi-note-embed-fold {
+  &::before {
+    inline-size: 14px;
+    block-size: 14px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 5.25L7 8.75l3.5-3.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  &[aria-expanded="false"]::before {
+    rotate: -90deg;
+  }
+
+  :where(:root:not([data-touch])) & {
+    position: absolute;
+    inset-inline-start: calc(var(--embed-reach-start, var(--embed-reach)) - 23px);
+    inline-size: 22px;
+  }
+}
+
+.kushi-note-embed[data-note-folded] {
+  padding-block-end: var(--space-2);
+}
+
+.kushi-note-embed-content[hidden] {
+  padding-block: 0;
+  content-visibility: hidden;
 }
 
 .kushi-note-embed-content {
@@ -1521,7 +1554,8 @@ br + .kushi-fold-more {
 }
 
 :where(:root:not([data-touch])) {
-  .kushi-note-embed:not(:hover) .kushi-note-embed-open:not(:focus-visible) {
+  .kushi-note-embed:not(:hover)
+    :is(.kushi-note-embed-open, .kushi-note-embed-fold[aria-expanded="true"]):not(:focus-visible) {
     opacity: 0;
   }
 }
@@ -1533,19 +1567,28 @@ br + .kushi-fold-more {
   }
 
   & > .kushi-line {
-    margin-inline-end: var(--touch-target);
+    margin-inline-end: calc(2 * var(--touch-target) - 15px);
   }
 
-  & .kushi-note-embed-open {
+  & > .kushi-note-embed-title {
+    gap: 0;
+  }
+
+  & :is(.kushi-note-embed-open, .kushi-note-embed-fold) {
     inline-size: var(--touch-target);
     block-size: var(--touch-target);
-    /* The icon, not its button, is where the text ends. */
-    margin-inline-end: -14px;
+  }
+
+  & .kushi-note-embed-fold {
+    order: 1;
+    /* The chevron, not its button, is where the text ends. */
+    margin-inline-end: -15px;
   }
 }
 
 @media print {
-  .kushi-note-embed-open {
+  .kushi-note-embed-open,
+  .kushi-note-embed-fold {
     display: none;
   }
 }

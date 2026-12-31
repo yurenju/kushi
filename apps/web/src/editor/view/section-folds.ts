@@ -18,6 +18,7 @@ import { TASK_TAG_CLASS } from "./task-tags.ts";
  * stays in the page, as `hidden="until-found"`: the browser's find in page
  * still finds it, and tells with `beforematch` before it shows it. Callouts
  * are drawn by render.ts instead: they have an element of their own to fold.
+ * So are notes embedded (嵌入), by note-embeds.ts.
  */
 
 /** Folds and unfolds the heading or list item it is in: a chevron beside the text, outside its flow. */
@@ -161,7 +162,7 @@ export const showSectionFolds = (root: HTMLElement, folds: NoteFolds): void => {
   const now = new Set<HTMLElement>();
   let hides = false;
   for (const { kind, from: index } of foldablesIn(folds)) {
-    if (kind === "callout") continue;
+    if (kind === "callout" || kind === "embed") continue;
     const line = lines[index] ?? panic(`line ${index} is not drawn`);
     now.add(line);
     before.delete(line);

@@ -313,7 +313,7 @@ describe.runIf(inChromium)("in a note of 3,000 lines of headings and lists", () 
     await placeCaret(view, 0, 4);
     (lineAt(view, 0).querySelector("button") ?? panic("no toggle")).focus();
     const press = () => userEvent.keyboard("{Enter}");
-    const unfold = async () => view.folding()?.unfoldAll();
+    const unfold = async () => view.folding()?.unfoldAll?.();
     expect(await workPerInput(view, CLICK, press, unfold)).toBeLessThan(MANY_LINES_LIMIT_MS);
   });
 
@@ -321,11 +321,11 @@ describe.runIf(inChromium)("in a note of 3,000 lines of headings and lists", () 
     const view = await mounted();
     const button = document.createElement("button");
     onTestFinished(() => button.remove());
-    button.addEventListener("click", () => view.folding()?.foldAll());
+    button.addEventListener("click", () => view.folding()?.foldAll?.());
     document.body.append(button);
     button.focus();
     const press = () => userEvent.keyboard("{Enter}");
-    const unfold = async () => view.folding()?.unfoldAll();
+    const unfold = async () => view.folding()?.unfoldAll?.();
     const work = await workPerInput(view, CLICK, press, unfold);
     expect(work).toBeLessThan(MANY_LINES_LIMIT_MS);
   });

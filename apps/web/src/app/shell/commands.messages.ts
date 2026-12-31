@@ -60,7 +60,7 @@ export const commandMessages = defineMessages("commands", {
   },
   foldAll: {
     about:
-      "Command: hides what is under every heading of the open note, smaller headings’ too; lists stay as they are",
+      "Command: hides what is under every heading of the open note, smaller headings’ too; lists and embedded notes stay as they are",
     en: "Fold all",
   },
   unfoldAll: {
@@ -70,7 +70,7 @@ export const commandMessages = defineMessages("commands", {
   },
   foldSection: {
     about:
-      "Command: hides what is under the heading or list item the caret is in, or shows it again",
+      "Command: hides what is under the heading or list item the caret is in, or what is shown of the note embedded on its line, or shows it again",
     en: "Fold or unfold this section",
   },
   lineTask: {

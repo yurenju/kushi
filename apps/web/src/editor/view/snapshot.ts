@@ -54,6 +54,8 @@ import {
   SUGGESTION_STATUS_CLASS,
 } from "./link-suggestions.ts";
 import {
+  NOTE_EMBED_FOLD_CLASS,
+  NOTE_EMBED_FOLDED_ATTRIBUTE,
   NOTE_EMBED_NAME_CLASS,
   NOTE_EMBED_OPEN_CLASS,
   NOTE_EMBED_WHY_CLASS,
@@ -265,6 +267,15 @@ const expandingIn = (line: HTMLElement, className: string) =>
 
 /** Whether what `element` is the first line of, if it folds, is drawn folded. */
 const foldOf = (element: HTMLElement): FoldSnapshot | undefined => {
+  if (element.hasAttribute(NOTE_EMBED_ATTRIBUTE)) {
+    const embed = element.parentElement;
+    const toggle = embed?.querySelector(`.${NOTE_EMBED_FOLD_CLASS}`);
+    if (embed == null || toggle == null) return undefined;
+    const isFolded = embed.hasAttribute(NOTE_EMBED_FOLDED_ATTRIBUTE);
+    const isHidden = embed.querySelector(`:scope > .${NOTE_EMBED_CONTENT_CLASS}[hidden]`) !== null;
+    if (toggle.ariaExpanded !== String(!isFolded) || isHidden !== isFolded) return "unclear";
+    return isFolded ? "folded" : "unfolded";
+  }
   const toggled = foldToggleOf(element);
   if (toggled !== undefined) {
     const isFolded = element.hasAttribute(SECTION_FOLDED_ATTRIBUTE);
@@ -619,6 +630,7 @@ const expectedLine = (
   const text = note.lines[index]?.text ?? "";
   // The line of a note embedded holds its source as it is written, all of it a mark.
   const drawsNote = view.drawsNoteAt(index);
+  const foldable = foldableOn(view.folds(), index);
   const spans: readonly Span[] = drawsNote
     ? [{ from: 0, to: text.length, role: "mark", styles: [] }]
     : (row?.spans ?? description.spans);
@@ -630,7 +642,7 @@ const expectedLine = (
     callouts: calloutsAround(note, index).map(({ depth }) => depth),
     showsCalloutSource: showingCalloutSource.has(index),
     ...withFold(
-      foldableOn(view.folds(), index) === undefined
+      foldable === undefined || (foldable.kind === "embed" && !drawsNote)
         ? undefined
         : view.folds().folded.has(index)
           ? "folded"

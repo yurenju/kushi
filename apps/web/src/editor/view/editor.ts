@@ -240,13 +240,13 @@ export type EditorView = {
   readonly destroy: () => void;
 };
 
-/** The commands for the headings and list items of a note where any can fold (收合). Callouts stay as they are. */
+/** The commands for the headings, list items and embedded notes (嵌入) of a note where any can fold (收合). Callouts stay as they are. */
 export type Folding = {
-  /** Folds every heading, the small ones too. */
-  readonly foldAll: () => void;
+  /** Folds every heading, the small ones too; not there while no heading or list item can fold. */
+  readonly foldAll?: () => void;
   /** Unfolds every heading and list item. */
-  readonly unfoldAll: () => void;
-  /** Folds or unfolds the list item or the heading the caret is in; not there while it is in none that can fold. */
+  readonly unfoldAll?: () => void;
+  /** Folds or unfolds the list item or the heading the caret is in, or the note embedded on its line; not there while it is in none that can fold. */
   readonly foldSection?: () => void;
 };
 
@@ -408,6 +408,7 @@ export const mountEditor = (
   const drawFolds = () => {
     showFolds(element, folds);
     showSectionFolds(element, folds);
+    noteEmbeds.showFolds();
   };
   /** Which tables were switched to their source, in this view alone. */
   let sources = noTableSources(state.note);
@@ -438,6 +439,9 @@ export const mountEditor = (
       ? {
           at: () => undefined,
           sync: () => {},
+          showFolds: () => {},
+          foldedAt: () => undefined,
+          foundIn: () => undefined,
           pathAround: () => undefined,
           pressedAt: () => undefined,
           destroy: () => {},
@@ -445,6 +449,7 @@ export const mountEditor = (
       : attachNoteEmbeds(element, options.notes, {
           composing: () => composition !== undefined,
           redraw: () => redrawPlaces(),
+          folds: () => folds,
           holding: (change) => {
             sight.holding(change);
             caret.update();
@@ -607,15 +612,28 @@ export const mountEditor = (
     if (place !== undefined) sight.show(place);
   };
   const folding = (): Folding | undefined => {
-    if (!foldablesIn(folds).some(({ kind }) => kind !== "callout")) return undefined;
-    const atCaret = (now: NoteFolds) => sectionOf(now, state.selection.focus.line);
+    const sections = foldablesIn(folds).some(({ kind }) => kind === "heading" || kind === "item");
+    const atCaret = (now: NoteFolds): Foldable | undefined => {
+      const { line } = state.selection.focus;
+      let section = sectionOf(now, line);
+      // One that is only a link does not fold.
+      if (section?.kind === "embed" && noteEmbeds.at(state.note, line) === undefined) {
+        section = section.outer;
+      }
+      return section?.kind === "callout" ? undefined : section;
+    };
+    if (!sections && atCaret(folds) === undefined) return undefined;
     const toggleAtCaret = (now: NoteFolds) => {
       const section = atCaret(now);
       return section === undefined ? now : toggleFold(now, section.from);
     };
     return {
-      foldAll: () => void foldByCommand(foldHeadings),
-      unfoldAll: () => void foldByCommand(unfoldSections),
+      ...(sections
+        ? {
+            foldAll: () => void foldByCommand(foldHeadings),
+            unfoldAll: () => void foldByCommand(unfoldSections),
+          }
+        : {}),
       ...(atCaret(folds) === undefined
         ? {}
         : { foldSection: () => void foldByCommand(toggleAtCaret) }),
@@ -1593,7 +1611,10 @@ export const mountEditor = (
     if (box !== undefined) return () => void pressLine(box, (line) => toggleTask(line, true));
     const table = tableToggledAt(element, target);
     if (table !== undefined) return () => void pressLine(table, toggleTable);
-    const title = sectionToggledAt(element, target) ?? calloutToggledAt(element, target);
+    const title =
+      sectionToggledAt(element, target) ??
+      noteEmbeds.foldedAt(target) ??
+      calloutToggledAt(element, target);
     return title === undefined ? undefined : () => void pressFold(title);
   });
   const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
@@ -1715,7 +1736,7 @@ export const mountEditor = (
       void pressLine(table, toggleTable);
       return;
     }
-    const section = sectionToggledAt(element, event.target);
+    const section = sectionToggledAt(element, event.target) ?? noteEmbeds.foldedAt(event.target);
     if (section !== undefined) {
       // A finger's tap was taken already (`attachTapping`): this was a long press.
       const isLongPress = event instanceof PointerEvent && event.pointerType === "touch";
@@ -1746,6 +1767,12 @@ export const mountEditor = (
   };
   /** The browser found what was looked for in the page where it is folded away. */
   const onFound = (event: Event) => {
+    const embed = noteEmbeds.foundIn(event.target);
+    if (embed !== undefined) {
+      if (folds.folded.has(embed)) setFolds(toggleFold(folds, embed));
+      caret.update();
+      return;
+    }
     const line = lineFoundIn(element, event.target);
     if (line === undefined) return;
     setFolds(unfoldFor(folds, caretAt(line, 0)));

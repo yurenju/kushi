@@ -88,7 +88,7 @@ test("a link in it opens what it is from there, and its icon opens the note", as
   await expect.poll(() => addressOf(router)).toBe("/n/寫作/資料.md");
   router.history.back();
   await expect.poll(contents).toEqual([STORY]);
-  await userEvent.click(embed().querySelector("button") ?? panic("no button"));
+  await userEvent.click(embed().querySelector(".kushi-note-embed-open") ?? panic("no button"));
   await expect.poll(() => addressOf(router)).toBe("/n/寫作/故事.md");
 });
 

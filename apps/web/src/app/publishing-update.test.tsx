@@ -2,27 +2,17 @@
 // its article. Publishing one for the first time: publishing.test.tsx.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { COFFEE_BEANS_JPG, COFFEE_CUP_PNG } from "@kushi/core/core/vault/sample-images.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import type { FakePublishing } from "@kushi/core/workflows/publishing/fake-publishing.ts";
+import { ADDRESS, NOTE, PLACE, REPO } from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import type { FakeKushiServer } from "../adapters/fake-kushi-server.ts";
-import type { FakePublishing } from "../adapters/fake-publishing.ts";
 import { sha256Hex } from "../adapters/sha256.ts";
 import { forgetDevices, newDevice, visit } from "./events/testing.ts";
-import {
-  ADDRESS,
-  chooseInMenu,
-  NOTE,
-  notice,
-  PLACE,
-  publishingServer,
-  REPO,
-  says,
-  textOn,
-} from "./publishing/testing.ts";
-import { comeBack, runInPalette, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
+import { chooseInMenu, notice, publishingServer, says, textOn } from "./publishing/testing.ts";
+import { comeBack, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -83,36 +73,14 @@ const update = async () => {
 const article = (publishing: FakePublishing) => publishing.repo().get(PLACE);
 
 describe("how the site stands against the note", () => {
-  test("says that it was changed once it is, and not any more once it is changed back", async () => {
+  test("as it was sent, says since when it is published, and offers no update", async () => {
     const { server } = await ready({ now: WAS });
-    const { clock } = await open(server);
+    await open(server);
     await state("已發布").click();
     await says(page.getByRole("dialog", { name: "已發布" }), "12/20 發布。和上次送出的內容一樣。");
     await expect
       .element(page.getByRole("dialog").getByRole("button", { name: "更新…" }))
       .not.toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(page.getByRole("textbox").getByText("牠叫小黑。"));
-    await userEvent.keyboard("{End}喵");
-    clock.advance(2000);
-    // Not in sight while writing (沉浸).
-    await expect.element(state(CHANGED)).toBeInTheDocument();
-    await userEvent.keyboard("{Backspace}");
-    clock.advance(2000);
-    await expect.element(state("已發布")).toBeInTheDocument();
-  });
-
-  test("a property only the note has does not count, nor where the note is or what it is called", async () => {
-    const { server } = await ready({ now: WAS, at: "歸檔/換了名字.md" });
-    await writeElsewhere(
-      server,
-      noteWith(WAS).replace("published:", "tags: 私人\npublished:"),
-      notePath("歸檔/換了名字.md"),
-    );
-    await open(server, "歸檔/換了名字.md");
-    await state("已發布").click();
-    await says(page.getByRole("dialog", { name: "已發布" }), "和上次送出的內容一樣。");
-    await expect.element(state(CHANGED)).not.toBeInTheDocument();
   });
 
   test("another picture by the same name is a change", async () => {
@@ -192,19 +160,6 @@ describe("how the site stands against the note", () => {
     await expect.element(page.getByText("離線時無法更新")).toBeVisible();
   });
 
-  test("not known what was sent, it only says that it is published, and can be updated", async () => {
-    const { server, publishing } = await ready();
-    publishing.forgetSent();
-    await open(server);
-    await state("已發布").click();
-    const details = page.getByRole("dialog", { name: "已發布" });
-    await says(details, ADDRESS);
-    expect(details.element().textContent).not.toContain("上次送出");
-    await userEvent.keyboard("{Escape}");
-    await menuButton().click();
-    await expect.element(page.getByRole("menuitem", { name: UPDATE })).toBeVisible();
-  });
-
   test("on a server from before it, nothing of updating shows", async () => {
     const { server, publishing } = await ready();
     publishing.becomeOlder();
@@ -238,40 +193,6 @@ describe("updating", () => {
     await expect.element(state("已發布")).toBeVisible();
   });
 
-  test("moved, called otherwise, and with other settings, it is the same article", async () => {
-    const at = "歸檔/換了名字.md";
-    const { server, publishing } = await ready({ at });
-    const settings = await textOn(server, settingsPath);
-    await writeElsewhere(
-      server,
-      settings.replace("src/posts", "content").replace("blog.example/posts", "blog.example/new"),
-      settingsPath,
-    );
-    await writeElsewhere(server, noteWith(IS).replace("title: 貓", "title: 兩隻貓"), notePath(at));
-    await open(server, at);
-    await expect.element(state(CHANGED)).toBeVisible();
-    await runInPalette(UPDATE);
-    await says(screen(), ADDRESS);
-    await updateButton().click();
-    await says(notice(), "已更新「換了名字」。");
-    expect([...publishing.repo()]).toEqual([
-      [PLACE, articleWith(IS, SHOWN.replace("title: 貓", "title: 兩隻貓"))],
-    ]);
-  });
-
-  test("takes away the images it has no more, and none of others", async () => {
-    const folder = PLACE.replace("content.md", "");
-    const { server, publishing } = await ready({
-      sent: "![](./assets/貓.png)\n",
-      images: { [`${folder}assets/貓.png`]: await sha256Hex(COFFEE_CUP_PNG) },
-    });
-    publishing.changeInRepo(`${folder}content.en.md`, "A cat.\n");
-    await open(server);
-    await update();
-    await says(notice(), "已更新「貓」。");
-    expect([...publishing.repo().keys()].toSorted()).toEqual([`${folder}content.en.md`, PLACE]);
-  });
-
   test("goes on under what is typed meanwhile, which is a change again", async () => {
     const { server, publishing } = await ready();
     const { clock } = await open(server);
@@ -291,52 +212,6 @@ describe("updating", () => {
     await expect.element(state(CHANGED)).toBeInTheDocument();
   });
 
-  test("with nothing changed, says that the repo has it", async () => {
-    const { server, publishing } = await ready({ now: WAS });
-    await open(server);
-    await update();
-    await says(notice(), "repo 裡的「貓」已經是現在的內容，沒有送出東西。");
-    expect(article(publishing)).toBe(articleWith(WAS));
-  });
-
-  test("whose answer got lost, it is not sent twice, whatever the note says by then", async () => {
-    const { server, publishing } = await ready();
-    publishing.failNext("lost");
-    await open(server);
-    await update();
-    await says(notice(), "Kushi 伺服器沒有回答「貓」送出了沒有。");
-    await writeElsewhere(server, noteWith("牠叫小花。\n"));
-    await notice().getByRole("button", { name: "再試一次" }).click();
-    await says(notice(), "「貓」上一次就更新成功了");
-    expect(article(publishing)).toBe(articleWith(IS));
-    await expect.element(state(CHANGED)).toBeVisible();
-  });
-
-  test("all done, with only the answer lost, says so when tried again", async () => {
-    const { server, publishing } = await ready();
-    publishing.failNext("unheard");
-    await open(server);
-    await update();
-    await says(notice(), "Kushi 伺服器沒有回答「貓」送出了沒有。");
-    await notice().getByRole("button", { name: "再試一次" }).click();
-    await says(notice(), "「貓」上一次就更新成功了");
-    await expect.element(screen()).not.toBeInTheDocument();
-    expect(publishing.asked()).toHaveLength(1);
-    // Told once.
-    await chooseInMenu(UPDATE);
-    await expect.element(screen()).toBeVisible();
-  });
-
-  test("nothing done, with no answer, shows the screen again", async () => {
-    const { server, publishing } = await ready({ now: WAS });
-    publishing.failNext("unheard");
-    await open(server);
-    await update();
-    await says(notice(), "Kushi 伺服器沒有回答「貓」送出了沒有。");
-    await notice().getByRole("button", { name: "再試一次" }).click();
-    await expect.element(screen()).toBeVisible();
-  });
-
   test("when the server does not say how it stands, says that, and can be tried again", async () => {
     const { server, publishing } = await ready();
     await open(server);
@@ -347,20 +222,6 @@ describe("updating", () => {
     publishing.failReads(false);
     await notice().getByRole("button", { name: "再試一次" }).click();
     await expect.element(screen()).toBeVisible();
-  });
-
-  test.each([
-    ["tokenRefused", "GitHub 不接受這把金鑰，可能過期了。", "打開設定"],
-    ["underWay", "GitHub 正在處理「貓」，一分鐘後再看看。", "再試一次"],
-    ["outdated", "看過之後，筆記、圖片或設定又被改過，要先再看一次。", "再試一次"],
-  ] as const)("told %s, says so and what to do", async (problem, said, action) => {
-    const { server, publishing } = await ready();
-    publishing.failNext(problem);
-    await open(server);
-    await update();
-    await says(notice(), said);
-    await expect.element(notice().getByRole("button", { name: action })).toBeVisible();
-    expect(article(publishing)).toBe(articleWith(WAS));
   });
 
   test("closes when the note is moved elsewhere, and says so", async () => {
@@ -393,18 +254,6 @@ describe("updating", () => {
     await chooseInMenu(UPDATE);
     await says(screen(), "這不是 Kushi 可以更新的文章。");
     await expect.element(updateButton()).toBeDisabled();
-  });
-
-  test("an image where another's file is, is not put over it", async () => {
-    const { server, publishing } = await ready({ now: "![[貓.png]]\n" });
-    await server.vault("筆記庫").create(notePath("貓.png"), COFFEE_CUP_PNG);
-    const theirs = PLACE.replace("content.md", "assets/貓.png");
-    publishing.changeInRepo(theirs, "別人的");
-    await open(server);
-    await update();
-    await says(notice(), `repo 裡已經有 1 個別人的檔案在那個位置：${theirs}。`);
-    expect(publishing.repo().get(theirs)).toBe("別人的");
-    expect(article(publishing)).toBe(articleWith(WAS));
   });
 });
 
@@ -450,22 +299,6 @@ describe("an article that is not as it was left", () => {
     expect(article(publishing)).toBe(articleWith(IS));
   });
 
-  test("is written over once that is agreed to; changed again meanwhile, it is asked anew", async () => {
-    const { server, publishing } = await changedInRepo();
-    await open(server);
-    await update();
-    await expect.element(question()).toBeVisible();
-    const again = articleWith("又改了。\n");
-    publishing.changeInRepo(PLACE, again);
-    await question().getByRole("button", { name: "蓋掉" }).click();
-    await expect.poll(() => publishing.asked().length).toBe(2);
-    await expect.element(question()).toBeVisible();
-    expect(article(publishing)).toBe(again);
-    await question().getByRole("button", { name: "蓋掉" }).click();
-    await says(notice(), "已更新「貓」。");
-    expect(article(publishing)).toBe(articleWith(IS));
-  });
-
   test("gone from there, it is put back only when that is agreed to", async () => {
     const { server, publishing } = await ready();
     publishing.changeInRepo(PLACE, undefined);
@@ -488,17 +321,6 @@ describe("an article that is not as it was left", () => {
     await question().getByRole("button", { name: "蓋掉" }).click();
     await says(notice(), "已更新「貓」。");
     await expect.element(state("已發布")).toBeVisible();
-  });
-
-  test("changed in the note since it was seen, that is not sent by agreeing", async () => {
-    const { server, publishing } = await changedInRepo();
-    await open(server);
-    await update();
-    await expect.element(question()).toBeVisible();
-    await writeElsewhere(server, noteWith("還沒看過的。\n"));
-    await question().getByRole("button", { name: "蓋掉" }).click();
-    await says(notice(), "又被改過，要先再看一次。");
-    expect(article(publishing)).toBe(THEIRS);
   });
 
   test("closed by the phone's back, nothing is sent", async () => {

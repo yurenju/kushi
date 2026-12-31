@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
-import { fakePublishing } from "../adapters/fake-publishing.ts";
+import { gitBlobOf } from "../adapters/sha256.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import {
   type OpenServerVault,
@@ -35,11 +35,13 @@ import {
   type SizeLimits,
   TooLarge,
 } from "@kushi/core/sync/index.ts";
+import { fakePublishing } from "@kushi/core/workflows/publishing/fake-publishing.ts";
+import { REPO, SET_UP } from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import { isWebp, photo } from "../adapters/webp-testing.ts";
 import { mouse } from "../editor/view/testing.ts";
 import { solidPng } from "../editor/view/solid-png.ts";
 import { canvasSnapshot, inPane, settled } from "./canvas/snapshot.ts";
-import { publishScreen, REPO, says, SET_UP } from "./publishing/testing.ts";
+import { publishScreen, says } from "./publishing/testing.ts";
 import { clickBeside, panes, treeRow } from "./panes-testing.ts";
 import {
   chooseInVaultMenu,
@@ -525,7 +527,7 @@ describe("同步到電腦上的目錄", () => {
         },
       },
     });
-    const publishing = fakePublishing({ repo: REPO });
+    const publishing = fakePublishing(gitBlobOf, { repo: REPO });
     server.givePublishing(publishing);
     const device = await newDevice();
     await signIn(server, device);
@@ -554,7 +556,7 @@ describe("同步到電腦上的目錄", () => {
         },
       },
     });
-    const publishing = fakePublishing({ repo: REPO });
+    const publishing = fakePublishing(gitBlobOf, { repo: REPO });
     server.givePublishing(publishing);
     const device = await newDevice();
     await signIn(server, device);

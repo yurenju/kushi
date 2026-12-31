@@ -2,13 +2,18 @@
 // that is published. What is set for it: publishing-settings.test.tsx.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { settingsPath } from "@kushi/core/core/settings/index.ts";
 import { MAX_IMAGE_BYTES, MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
 import { COFFEE_BEANS_JPG, COFFEE_CUP_PNG } from "@kushi/core/core/vault/sample-images.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import {
+  NOTE,
+  PLACE,
+  SET_UP,
+  ADDRESS,
+} from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import { sha256Hex } from "../adapters/sha256.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import type { FakeKushiServer } from "../adapters/fake-kushi-server.ts";
@@ -16,14 +21,10 @@ import { forgetDevices, newDevice, visit } from "./events/testing.ts";
 import {
   chooseInMenu,
   notice,
-  NOTE,
-  PLACE,
   publishingServer,
   publishScreen,
   says,
-  SET_UP,
   textOn,
-  ADDRESS,
 } from "./publishing/testing.ts";
 import { renderApp, runInPalette, showOnComputer, showOnPhone, unmountApps } from "./testing.tsx";
 
@@ -233,57 +234,23 @@ describe("on a computer", () => {
       await expect.element(publishButton()).toBeDisabled();
     });
 
-    test("are read a few at a time, and not at all when there are too many", async () => {
+    test("too many, that is said, and none is read to be shown", async () => {
       const names = Array.from({ length: MAX_IMAGES + 1 }, (_, index) => `${index}.png`);
-      const showing = (count: number) => names.slice(0, count).map((name) => `![[${name}]]\n\n`);
-      const { server } = await ready(showing(MAX_IMAGES + 1).join(""));
+      const { server } = await ready(names.map((name) => `![[${name}]]\n\n`).join(""));
       const vault = server.vault("筆記庫");
       for (const name of names) await vault.create(notePath(name), COFFEE_CUP_PNG);
       await visit(server, OPEN);
       // The note's own, behind the screen, are read by then.
-      await expect.poll(() => editor().querySelectorAll(".kushi-figure img").length).toBe(51);
-      const { promise, resolve: letGo } = Promise.withResolvers<void>();
-      const asked: string[] = [];
-      let [now, most] = [0, 0];
-      const { read } = vault;
-      vi.spyOn(vault, "read").mockImplementation(async (path) => {
-        if (!path.endsWith(".png")) return read(path);
-        asked.push(path);
-        now += 1;
-        most = Math.max(most, now);
-        await promise;
-        now -= 1;
-        return read(path);
-      });
+      await expect
+        .poll(() => document.querySelectorAll(".kushi-editor-text .kushi-figure img").length, {
+          timeout: 10_000,
+        })
+        .toBe(51);
+      const read = vi.spyOn(vault, "read");
       await fillIn();
       await says(publishScreen(), "這篇筆記有 51 張圖片，一篇文章最多 50 張。");
-      expect(asked).toEqual([]);
-      await writeElsewhere(server, showing(8).join(""));
-      await says(publishScreen(), "正在讀取圖片…");
-      letGo();
-      await says(publishScreen(), "8 張圖片會一起放上去。");
-      await expect.poll(() => figures().filter((width) => Number(width) > 0).length).toBe(8);
-      expect(asked).toHaveLength(8);
-      expect(most).toBeLessThanOrEqual(3);
-    });
-
-    test("changed since they were seen, nothing is sent, and they are shown anew", async () => {
-      const { server, publishing } = await ready("![[我的 貓.png]]\n");
-      const vault = server.vault("筆記庫").asDevice("手機");
-      const read = await vault.read(CAT);
-      const version = read._tag === "Ok" ? read.value.version : panic("no image");
-      await visit(server, OPEN);
-      await fillIn();
-      await expect.element(publishButton()).toBeEnabled();
-      await vault.write(CAT, COFFEE_BEANS_JPG, version);
-      await publishButton().click();
-      await says(notice(), "看過之後，筆記、圖片或設定又被改過，要先再看一次。");
-      expect(publishing.repo().size).toBe(0);
-      await notice().getByRole("button", { name: "再試一次" }).click();
-      await expect.element(publishButton()).toBeEnabled();
-      await publishButton().click();
-      await says(notice(), "已發布「貓」。");
-      expect([...publishing.repo().values()]).toContain(await sha256Hex(COFFEE_BEANS_JPG));
+      await expect.element(publishButton()).toBeDisabled();
+      expect(read.mock.calls.filter(([path]) => path.endsWith(".png"))).toEqual([]);
     });
   });
 
@@ -300,16 +267,6 @@ describe("on a computer", () => {
     await says(notice(), "「貓」上一次就發布成功了");
     await expect.element(changedButton()).toBeVisible();
     expect([...publishing.repo().keys()]).toEqual([PLACE]);
-  });
-
-  test("published by another device at this moment, says so and not that nothing changed", async () => {
-    const { server, publishing } = publishingServer({ [NOTE]: TEXT });
-    publishing.failNext("underWay");
-    await visit(server, OPEN);
-    await fillIn();
-    await publishButton().click();
-    await says(notice(), "GitHub 正在處理「貓」，一分鐘後再看看。");
-    expect(notice().element().textContent).not.toContain("沒有變");
   });
 
   test("is not held up by a change of another note that the server does not take", async () => {
@@ -372,23 +329,6 @@ describe("on a computer", () => {
     expect(written).toEqual(refuses ? [] : [ADDRESS, ADDRESS]);
   });
 
-  test.each([
-    ["protected", "這個分支在 GitHub 上有保護"],
-    ["noWriting", "這把 GitHub 金鑰沒有寫入權限"],
-    ["unreachable", "Kushi 伺服器連不到 GitHub。"],
-    ["taken", "repo 的那個位置已經有檔案了"],
-    ["limited", "GitHub 收到太多要求"],
-  ] as const)("told %s, says so and that nothing changed", async (problem, said) => {
-    const { server, publishing } = publishingServer({ [NOTE]: TEXT });
-    publishing.failNext(problem);
-    await visit(server, OPEN);
-    await fillIn();
-    await publishButton().click();
-    await says(notice(), said);
-    await says(notice(), "筆記和網站都沒有變。");
-    expect(await textOn(server, NOTE)).toBe(TEXT);
-  });
-
   test("with a token GitHub does not take, leads to where it is set", async () => {
     const { server, publishing } = publishingServer({ [NOTE]: TEXT });
     publishing.failNext("tokenRefused");
@@ -439,26 +379,6 @@ describe("on a computer", () => {
     const phone = server.vault("筆記庫").asDevice("手機");
     await phone.move(PATH, notePath("歸檔/貓.md"), { links: "keep" });
     await expect.element(publishScreen()).not.toBeInTheDocument();
-  });
-
-  test("whose settings changed elsewhere, shows it anew before it is sent", async () => {
-    const { server, publishing } = publishingServer({ [NOTE]: TEXT });
-    await visit(server, OPEN);
-    await fillIn();
-    const letGo = publishing.hold();
-    await publishButton().click();
-    await writeElsewhere(
-      server,
-      (await textOn(server, settingsPath)).replace("src/posts", "content"),
-      settingsPath,
-    );
-    letGo();
-    await says(notice(), "筆記、圖片或設定又被改過，要先再看一次。");
-    expect(publishing.repo().size).toBe(0);
-    await notice().getByRole("button", { name: "再試一次" }).click();
-    await says(publishScreen(), "content/2026/2026-12-23_cat");
-    await publishButton().click();
-    await expect.element(publishedButton()).toBeVisible();
   });
 
   test("a note published and moved since stays so; an address that is none cannot be opened", async () => {

@@ -21,7 +21,7 @@ import {
   type SizeLimits,
   Unauthenticated,
 } from "@kushi/core/sync/index.ts";
-import type { FakePublishing } from "./fake-publishing.ts";
+import type { FakePublishing } from "@kushi/core/workflows/publishing/fake-publishing.ts";
 import type { AbortableFetch } from "./publishing-source.ts";
 import type { OpenServerVault } from "./kushi-server-source.ts";
 

@@ -1,0 +1,31 @@
+name: audit
+
+# Known vulnerabilities in the packages a PR brings in. Only when the lockfile
+# changes, and not a check main asks for: a newly published vulnerability must
+# not hold back a PR that has nothing to do with it. Those published later are
+# Dependabot's to report (docs/security.md).
+on:
+  pull_request:
+    paths:
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
+      - name: Packages production uses
+        run: pnpm audit --prod --audit-level high
+      # Listed, never failing: they run on the developer's machine and in CI.
+      - name: Development tools
+        if: always()
+        run: pnpm audit --dev || echo "::warning::Development tools with known vulnerabilities, listed in this step's log."

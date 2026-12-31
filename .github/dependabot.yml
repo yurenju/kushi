@@ -1,0 +1,16 @@
+# Keeps the actions the workflows use up to date: they are pinned to a commit,
+# so nothing else moves them. Updates of npm packages are left out on purpose;
+# Dependabot opens a PR for those only when a version has a known vulnerability
+# (a setting of the repo, docs/security.md).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    # One PR for all of them.
+    groups:
+      actions:
+        patterns: ["*"]

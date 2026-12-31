@@ -67,6 +67,10 @@
     "from": "Version",
     "text": "版本"
   },
+  "showInFileTree": {
+    "from": "Show in file tree",
+    "text": "在目錄樹中顯示"
+  },
   "renameNote": {
     "from": "Rename",
     "text": "改名"

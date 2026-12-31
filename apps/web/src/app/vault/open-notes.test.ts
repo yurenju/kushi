@@ -14,6 +14,7 @@ const editorCounting = (inUse = () => true) => {
     chooseTask: () => undefined,
     folding: () => undefined,
     counted: () => ({ words: 0, characters: 0, selected: false }),
+    focus: () => undefined,
     focusAtStart: () => {
       focused += 1;
     },

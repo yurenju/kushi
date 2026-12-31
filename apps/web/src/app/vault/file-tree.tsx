@@ -37,7 +37,7 @@ import { aboutFile, aboutFolder, type DeleteQuestion } from "./delete-question.t
 import { type DeleteTarget, type Trash, useDeleteEntry, useTrash } from "./deleting.ts";
 import { DropLabel, type DropPlace, useDropTarget } from "./drop-import.tsx";
 import { FileName } from "./file-name.tsx";
-import type { ExpandedFolders } from "./expanded-folders.ts";
+import { type ExpandedFolders, isListed } from "./expanded-folders.ts";
 import { MoveEntryDialog } from "./move-dialog.tsx";
 import { ConvertDialog } from "./convert-dialog.tsx";
 import { useToWebp } from "./to-webp.ts";
@@ -131,6 +131,10 @@ const FileRowName = (props: {
 const indent = (depth: number) => ({
   paddingInlineStart: `calc(var(--space-2) + var(--file-tree-chevron) + ${depth * 1.25}em)`,
 });
+
+/** With one, Enter on a link is the browser's: another tab or window. */
+const hasModifier = (event: KeyboardEvent): boolean =>
+  event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
 
 type LevelProps = {
   readonly entries: readonly VaultEntry[];
@@ -298,6 +302,26 @@ const EntryRows = (props: LevelProps) =>
 export type FileTreeHandle = {
   /** Focuses the row of `path`, scrolled into view; its folders above are open by now. */
   readonly focusRow: (path: NotePath) => void;
+  /** The same for the file open: a row out of sight comes to the middle, with those around it. */
+  readonly focusCurrent: (path: NotePath) => void;
+};
+
+/**
+ * Brings `row` into sight in what it scrolls in: nowhere when it is there
+ * whole, just enough when it is there in part, and to the middle when it is
+ * not, for what is around it to be seen too.
+ */
+const bringIntoSight = (row: HTMLElement): void => {
+  const scroller = row.closest(".sidebar-body");
+  if (scroller === null) return;
+  const sight = scroller.getBoundingClientRect();
+  const { top, bottom, height } = row.getBoundingClientRect();
+  const above = top - sight.top;
+  const below = bottom - sight.bottom;
+  if (above >= 0 && below <= 0) return;
+  const outside = above <= -height || below >= height;
+  // Not `scrollIntoView`: in Chromium the next Tab would start from the row, though it has no focus.
+  scroller.scrollTop += outside ? above - (sight.height - height) / 2 : above < 0 ? above : below;
 };
 
 /** What the tree shows until the vault is first listed. */
@@ -315,11 +339,16 @@ const NOTHING_LISTED: readonly VaultEntry[] = [];
  * (新增目錄), named in place first. It shows the vault as last listed
  * (`VaultListing`), with a box after each folder a task is linked to
  * (`LinkedTaskButton`), and with the `folders` open that the shell keeps while the
- * note list shows instead (`useExpandedFolders`).
+ * note list shows instead (`useExpandedFolders`). It scrolls to the row of
+ * the file open, once for each, as that is opened or the tree comes to show.
  */
 export const FileTree = (props: {
   readonly ref?: Ref<FileTreeHandle>;
   readonly folders: ExpandedFolders;
+  /** Whether it is on screen: the sidebar is open. */
+  readonly shown: boolean;
+  /** Goes to the page of the file open, from Enter on its row. */
+  readonly onGoToPage: () => void;
   /** The folder the address names, open by now: its row gets the focus once it is on screen. */
   readonly reveal?: NotePath | undefined;
   /** `from`, a file or a folder, moved to `to` from the tree, even if it no longer shows by then. */
@@ -383,7 +412,28 @@ export const FileTree = (props: {
     target?.focus();
     target?.scrollIntoView({ block: "nearest" });
   };
-  useImperativeHandle(props.ref, () => ({ focusRow }));
+  useImperativeHandle(props.ref, () => ({
+    focusRow,
+    focusCurrent: (path) => {
+      const row = rowElement(path);
+      if (row === undefined) return;
+      row.focus({ preventScroll: true });
+      bringIntoSight(row);
+    },
+  }));
+
+  /** The file whose row was last scrolled to, or is not to be: from then on the person scrolls. */
+  const scrolledTo = useRef<NotePath | undefined>(undefined);
+  const inSightNext = props.shown ? current : undefined;
+  useEffect(() => {
+    if (scrolledTo.current === inSightNext) return;
+    // A note just made is there once the vault is listed again.
+    if (inSightNext !== undefined && !isListed(entries, inSightNext)) return;
+    scrolledTo.current = inSightNext;
+    // None in a folder closed by hand, which stays closed.
+    const row = rowElement(inSightNext);
+    if (row !== undefined) bringIntoSight(row);
+  });
 
   const { reveal } = props;
   useEffect(() => {
@@ -625,7 +675,13 @@ export const FileTree = (props: {
                 )
             : () => toggle(entry.path),
       ArrowLeft: isOpenFolder ? () => toggle(entry.path) : () => focusRow(here.parent),
-      Enter: entry.kind === "folder" ? () => toggle(entry.path) : undefined,
+      Enter:
+        entry.kind === "folder"
+          ? () => toggle(entry.path)
+          : // Its link leads to where the app is already, and would leave the focus here.
+            entry.path === current && !hasModifier(event)
+            ? props.onGoToPage
+            : undefined,
     };
     const shortcut = isShortcut("renameEntry", event.nativeEvent)
       ? () => startRenaming(entry.path)

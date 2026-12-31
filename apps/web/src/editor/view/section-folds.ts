@@ -43,6 +43,9 @@ export const hasAfterText = (line: Element | undefined): boolean =>
 /** The chevron drawn in each line element that has one: every edit asks all of them. */
 const toggles = new WeakMap<Element, HTMLElement>();
 
+/** The line elements with a chevron in each editor. */
+const folding = new WeakMap<HTMLElement, Set<HTMLElement>>();
+
 /** The chevron of `line`, a line element, if it folds. */
 export const foldToggleOf = (line: Element | undefined): HTMLElement | undefined =>
   line === undefined ? undefined : toggles.get(line);
@@ -107,8 +110,8 @@ const makeFindable = (root: HTMLElement): void => {
 const hiding = new WeakSet<HTMLElement>();
 
 /** Hides exactly what the folded headings and items hide: each of `root`'s children is one or more whole lines, or the images below one. */
-const showHidden = (root: HTMLElement, folds: NoteFolds): void => {
-  if (folds.folded.size > 0) hiding.add(root);
+const showHidden = (root: HTMLElement, folds: NoteFolds, hides: boolean): void => {
+  if (hides) hiding.add(root);
   else if (!hiding.delete(root)) return;
   let line = 0;
   let isHidden = false;
@@ -144,35 +147,39 @@ const showHidden = (root: HTMLElement, folds: NoteFolds): void => {
 export const showSectionFolds = (root: HTMLElement, folds: NoteFolds): void => {
   if (!folds.sections) return;
   const { note, folded } = folds;
-  const foldable = new Set(
-    foldablesIn(folds)
-      .filter(({ kind }) => kind !== "callout")
-      .map(({ from }) => from),
-  );
-  for (const [index, line] of lineElementsOf(root).entries()) {
+  const lines = lineElementsOf(root);
+  const before = folding.get(root) ?? new Set();
+  const now = new Set<HTMLElement>();
+  let hides = false;
+  for (const { kind, from: index } of foldablesIn(folds)) {
+    if (kind === "callout") continue;
+    const line = lines[index] ?? panic(`line ${index} is not drawn`);
+    now.add(line);
+    before.delete(line);
     const drawn = foldToggleOf(line);
-    if (!foldable.has(index)) {
-      if (drawn === undefined) continue;
-      drawn.remove();
-      toggles.delete(line);
-      childOf(line, FOLD_MORE_CLASS)?.remove();
-      line.removeAttribute(SECTION_FOLDED_ATTRIBUTE);
-      continue;
-    }
     const toggle = drawn ?? createToggle(note, index);
     if (drawn === undefined) {
       line.prepend(toggle);
       toggles.set(line, toggle);
     }
     const isFolded = folded.has(index);
+    hides ||= isFolded;
     if (drawn === undefined || line.hasAttribute(SECTION_FOLDED_ATTRIBUTE) !== isFolded) {
       toggle.ariaExpanded = String(!isFolded);
       line.toggleAttribute(SECTION_FOLDED_ATTRIBUTE, isFolded);
+      if (!isFolded) childOf(line, FOLD_MORE_CLASS)?.remove();
     }
+    // Its task's day may be new.
     if (isFolded) placeMore(line);
-    else childOf(line, FOLD_MORE_CLASS)?.remove();
   }
-  showHidden(root, folds);
+  for (const line of before) {
+    foldToggleOf(line)?.remove();
+    toggles.delete(line);
+    childOf(line, FOLD_MORE_CLASS)?.remove();
+    line.removeAttribute(SECTION_FOLDED_ATTRIBUTE);
+  }
+  folding.set(root, now);
+  showHidden(root, folds, hides);
 };
 
 /** The line of the heading or list item whose chevron or 「⋯」 `target` is; undefined when it is none. */

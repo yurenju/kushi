@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { askingBelow, type StatusQuestion } from "@kushi/core/workflows/tasks/asking-below.ts";
+import type { TasksShown } from "@kushi/core/workflows/tasks/task-store.ts";
 import { focusAndShow, hasFocusOnScreen } from "../shell/page-focus.ts";
 import { besideRow, focusOnTasks, rowIdOf, taskCheckId, type TaskPlace } from "./task-focus.ts";
 import type { SetStatus } from "./task-row.tsx";
-import { askingBelow, type StatusQuestion } from "./status-question.tsx";
-import type { TasksShown, TaskStore } from "./task-store.ts";
+import type { TaskStore } from "./task-store.ts";
 
 /**
  * The IDs of the tasks finished on this device between `before` and `now`.

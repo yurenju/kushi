@@ -10,6 +10,7 @@ import {
   type TasksFile,
 } from "@kushi/core/core/tasks/index.ts";
 import type { MovePlan } from "@kushi/core/editor/core/index.ts";
+import type { TasksShown } from "@kushi/core/workflows/tasks/task-store.ts";
 import { usePaneInUse } from "../panes/panes.tsx";
 import { focusOnPage } from "../shell/page-focus.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
@@ -22,7 +23,7 @@ import {
 } from "./half-edited.ts";
 import { besideRow, focusOnTasks, rowIdOf, type TaskPlace } from "./task-focus.ts";
 import { taskTitleId } from "./task-title.tsx";
-import type { TasksShown, TaskStore } from "./task-store.ts";
+import type { TaskStore } from "./task-store.ts";
 
 /** Editing the tasks where they are listed: their titles and their descriptions (說明). */
 export type TaskEditing = {

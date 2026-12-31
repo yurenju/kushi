@@ -1,5 +1,5 @@
-import { fromTemplate } from "@kushi/core/core/daily-notes/index.ts";
-import { type AutosaveGroup, type Clock, openForEditing } from "@kushi/core/core/saving/index.ts";
+import { fromTemplate } from "../../core/daily-notes/index.ts";
+import { type AutosaveGroup, type Clock, openForEditing } from "../../core/saving/index.ts";
 import {
   descriptionChangeOf,
   descriptionWithin,
@@ -9,8 +9,7 @@ import {
   type Task,
   withDescription,
   withoutDescription,
-  taskName,
-} from "@kushi/core/core/tasks/index.ts";
+} from "../../core/tasks/index.ts";
 import {
   childPath,
   entriesIn,
@@ -23,35 +22,35 @@ import {
   retryingChangedOutside,
   type Vault,
   type WriteNoteError,
-  withoutNoteExtension,
-} from "@kushi/core/core/vault/index.ts";
-import { descriptionAt } from "@kushi/core/editor/core/index.ts";
+} from "../../core/vault/index.ts";
+import { descriptionAt } from "../../editor/core/index.ts";
 import {
   type AsyncResult,
   err,
   gen,
   match,
   ok,
+  type Result,
   unreachable,
-} from "@kushi/core/lib/result/index.ts";
-import type { ComingBack } from "../vault/coming-back.ts";
-import type { OpenNotes } from "../vault/open-notes.ts";
-import type { VaultListing } from "../vault/vault-listing.ts";
-import type { TaskStore } from "./task-store.ts";
-import { tasksOffReason } from "./tasks-off-notice.tsx";
-import { t } from "../../lib/i18n/index.ts";
-import { taskFoldersMessages } from "./task-folders.messages.ts";
-import { fileNameMessages } from "../vault/file-names.messages.ts";
+} from "../../lib/result/index.ts";
+import type { ListedVault } from "../listed-files.ts";
+import type { OpenFile, UnwrittenNotes } from "../open-files.ts";
+import type { ReadsAfresh } from "../read-again.ts";
+import type { TasksOff, TaskStore } from "./task-store.ts";
 
 /** What linking a task to a folder goes through. */
 export type LinkServices = {
   readonly vault: Vault;
   readonly store: TaskStore;
-  readonly listing: VaultListing;
+  readonly listing: ListedVault;
   readonly autosaves: AutosaveGroup;
-  readonly openNotes: OpenNotes;
-  readonly comingBack: ComingBack;
+  readonly openNotes: UnwrittenNotes & {
+    readonly get: (path: NotePath) => Pick<OpenFile, "pending"> | undefined;
+  };
+  readonly comingBack: ReadsAfresh;
   readonly clock: Clock;
+  /** What a folder is called whose name has nothing else left, in the interface's language. */
+  readonly untitled: () => string;
 };
 
 /** The main note a task is to have: `make` it, or take the one there. */
@@ -69,11 +68,40 @@ export type LinkTarget = {
   readonly tried?: readonly string[];
 };
 
-/** Why a task's description is not in its main note, or the task not linked, in words. */
+/** What was chosen: the main note (主筆記), and the note to be renamed to be it first, if one was picked. */
+export type LinkChoice = LinkTarget & { readonly rename?: NotePath };
+
+/** Why a task's description is not in its main note, or the task not linked; `path` is the main note's. */
+export type WhyNotLinked =
+  | {
+      readonly _tag:
+        | "NoteNotFound"
+        | "NoteNotText"
+        | "NoteNotRead"
+        | "NoteKeepsChanging"
+        | "NoteTooLarge"
+        | "NoteNotWritten"
+        /** It is open, or was, with changes not written yet. */
+        | "NoteUnsaved"
+        /** It cannot be made: a file has the name of one of its folders. */
+        | "NameInTheWay";
+      readonly path: NotePath;
+    }
+  | { readonly _tag: "TemplateNotRead"; readonly template: NotePath }
+  /** The tasks cannot be changed now. */
+  | { readonly _tag: "TasksOff"; readonly off: TasksOff }
+  | { readonly _tag: "TasksReadOnly" }
+  | { readonly _tag: "TaskDeleted" }
+  /** The folder is linked to `other`. */
+  | { readonly _tag: "LinkedTo"; readonly other: Task }
+  /** The main note is at the top of the vault. */
+  | { readonly _tag: "NeedsFolder" };
+
+/** A task's description is not in its main note, or the task not linked. */
 export class NotLinked {
   readonly _tag = "NotLinked";
   constructor(
-    readonly why: string,
+    readonly why: WhyNotLinked,
     /** What to go on with when it is tried again, when that is another than before. */
     readonly again?: LinkTarget,
   ) {}
@@ -83,7 +111,7 @@ export class NotLinked {
 const WRITE_TRIES = 3;
 
 /** `description` as it is to be in the note at `path` (`descriptionAt`), as far as the vault is listed. */
-const describedAt = (listing: VaultListing, path: NotePath, description: string): string => {
+const describedAt = (listing: ListedVault, path: NotePath, description: string): string => {
   const files = listing.files();
   return files === undefined ? description : descriptionAt(files, path, description);
 };
@@ -91,20 +119,20 @@ const describedAt = (listing: VaultListing, path: NotePath, description: string)
 const whyNotRead = (path: NotePath, error: ReadNoteError): NotLinked =>
   new NotLinked(
     match(error, {
-      FileNotFound: () => t(taskFoldersMessages.noteNotFound, { path }),
-      NotUtf8: () => t(taskFoldersMessages.noteNotText, { path }),
-      VaultAccessFailed: () => t(taskFoldersMessages.noteNotRead, { path }),
+      FileNotFound: (): WhyNotLinked => ({ _tag: "NoteNotFound", path }),
+      NotUtf8: (): WhyNotLinked => ({ _tag: "NoteNotText", path }),
+      VaultAccessFailed: (): WhyNotLinked => ({ _tag: "NoteNotRead", path }),
     }),
   );
 
 const whyNotWritten = (path: NotePath, error: ReadNoteError | WriteNoteError): NotLinked => {
   switch (error._tag) {
     case "ChangedOutside":
-      return new NotLinked(t(taskFoldersMessages.noteKeepsChanging, { path }));
+      return new NotLinked({ _tag: "NoteKeepsChanging", path });
     case "NoteTooLarge":
-      return new NotLinked(t(taskFoldersMessages.noteTooLarge, { path }));
+      return new NotLinked({ _tag: "NoteTooLarge", path });
     case "VaultAccessFailed":
-      return new NotLinked(t(taskFoldersMessages.noteNotWritten, { path }));
+      return new NotLinked({ _tag: "NoteNotWritten", path });
     case "FileNotFound":
     case "NotUtf8":
       return whyNotRead(path, error);
@@ -129,7 +157,7 @@ const addToNote = async (
 ): AsyncResult<void, NotLinked> => {
   const { vault, listing, openNotes, clock } = services;
   if (openNotes.get(path)?.pending() === true || openNotes.hasUnwritten(path)) {
-    return err(new NotLinked(t(taskFoldersMessages.noteUnsaved, { path })));
+    return err(new NotLinked({ _tag: "NoteUnsaved", path }));
   }
   const added = await retryingChangedOutside(WRITE_TRIES, () =>
     gen(async function* () {
@@ -163,11 +191,7 @@ const startOf = async (
     Err: ({ error }) =>
       error._tag === "FileNotFound"
         ? ok("")
-        : err(
-            new NotLinked(
-              t(taskFoldersMessages.templateNotRead, { template: withoutNoteExtension(path) }),
-            ),
-          ),
+        : err(new NotLinked({ _tag: "TemplateNotRead", template: path })),
   });
 };
 
@@ -193,7 +217,7 @@ const makeMainNote = async (
         case "AlreadyExists":
           return addToNote(services, path, description, tried);
         case "FileNotFound":
-          return err(new NotLinked(t(taskFoldersMessages.nameInTheWay, { path })));
+          return err(new NotLinked({ _tag: "NameInTheWay", path }));
         case "NoteTooLarge":
           return err(whyNotWritten(path, error));
         case "VaultAccessFailed":
@@ -214,7 +238,7 @@ const makeMainNote = async (
  * then it is the one this link made on a try before, or on another device.
  */
 const placeOfNew = async (
-  { vault, listing }: LinkServices,
+  { vault, listing, untitled }: LinkServices,
   path: NotePath,
   description: string,
 ): Promise<NotePath> => {
@@ -231,7 +255,7 @@ const placeOfNew = async (
     descriptionWithin(there.value.text, description);
   if (isIt) return path;
   return childPath(
-    childPath(above, folderNameFor(nameOf(folder), taken, t(fileNameMessages.untitled))),
+    childPath(above, folderNameFor(nameOf(folder), taken, untitled())),
     nameOf(path),
   );
 };
@@ -243,25 +267,24 @@ const linkable = (
   folder: NotePath,
 ): { readonly task: Task } | NotLinked => {
   const { file, off } = store.getSnapshot();
-  if (off !== undefined)
-    return new NotLinked(tasksOffReason(off) ?? t(taskFoldersMessages.tasksNotReadYet));
+  if (off !== undefined) return new NotLinked({ _tag: "TasksOff", off });
   const task = file.tasks.find((one) => one.id === id && !one.deleted);
-  if (task === undefined) return new NotLinked(t(taskFoldersMessages.taskDeleted));
+  if (task === undefined) return new NotLinked({ _tag: "TaskDeleted" });
   // The first one's, when two devices linked it to two (ADR 0023): that one may mend it.
   const [first] = linkedTasksIn(file).linkedTo(folder);
   return first === undefined || first.id === id
     ? { task }
-    : new NotLinked(t(taskFoldersMessages.linkedTo, { title: taskName(first) }));
+    : new NotLinked({ _tag: "LinkedTo", other: first });
 };
 
 /** Why the task `id` cannot be linked to the folder of the note at `mainNote`, as the tasks file is now; undefined when it can. */
-export const whyNotLinkable = async (
+const whyNotLinkable = async (
   services: LinkServices,
   id: string,
   mainNote: NotePath,
 ): Promise<NotLinked | undefined> => {
   const folder = folderOf(mainNote);
-  if (folder === undefined) return new NotLinked(t(taskFoldersMessages.needsFolder));
+  if (folder === undefined) return new NotLinked({ _tag: "NeedsFolder" });
   await services.store.read();
   const now = linkable(services, id, folder);
   return "task" in now ? undefined : now;
@@ -284,7 +307,7 @@ export const linkFolder = async (
   const { make } = target;
   if (listing.provisional()) await listing.firstEnded;
   const wanted = folderOf(target.mainNote);
-  if (wanted === undefined) return err(new NotLinked(t(taskFoldersMessages.needsFolder)));
+  if (wanted === undefined) return err(new NotLinked({ _tag: "NeedsFolder" }));
   await store.read();
   const before = linkable(services, id, wanted);
   if (!("task" in before)) return err(before);
@@ -319,6 +342,105 @@ export const linkFolder = async (
   return ok(mainNote);
 };
 
+/** What becomes of a link that is made as it was chosen, for who chose it. */
+export type Linking = {
+  /** Renames the note at `from` to `to`; false when it could not, which it says itself. */
+  readonly rename: (from: NotePath, to: NotePath) => Promise<boolean>;
+  /** The task is linked, to the folder of `mainNote`; it is still not to be edited. */
+  readonly linked: (mainNote: NotePath) => void;
+  /** It is over, whatever came of it: the task can be edited again. */
+  readonly over: () => void;
+};
+
+/**
+ * Links the task `id` as it was chosen, unless it is being linked already.
+ * Until that is over the task is not to be edited (`TasksShown.beingLinked`).
+ * Gives why it was not linked, and what is left to do when that is tried
+ * again; undefined when it is linked, or was said why not.
+ */
+export const linkAsChosen = async (
+  services: LinkServices,
+  id: string,
+  { rename: renamed, ...target }: LinkChoice,
+  { rename, linked, over }: Linking,
+): Promise<{ readonly why: WhyNotLinked; readonly again: LinkChoice } | undefined> => {
+  const { store } = services;
+  if (store.getSnapshot().beingLinked.has(id)) return undefined;
+  store.setBeingLinked(id, true);
+  const link = async () => {
+    if (renamed !== undefined) {
+      const error = await whyNotLinkable(services, id, target.mainNote);
+      if (error !== undefined) return { why: error.why, again: { ...target, rename: renamed } };
+      if (!(await rename(renamed, target.mainNote))) return undefined;
+    }
+    const done = await linkFolder(services, id, target);
+    if (done._tag === "Ok") {
+      linked(done.value);
+      return undefined;
+    }
+    return { why: done.error.why, again: done.error.again ?? target };
+  };
+  return link().finally(() => {
+    store.setBeingLinked(id, false);
+    over();
+  });
+};
+
+/** Why a task unlinked from a folder is not linked to it again. */
+export type WhyNotAgain =
+  /** The folder is linked to `other` by now. */
+  | { readonly _tag: "FolderLinked"; readonly other: Task }
+  /** The task is linked to `folder` by now. */
+  | { readonly _tag: "TaskLinked"; readonly folder: NotePath }
+  | { readonly _tag: "FolderGone" }
+  | { readonly _tag: "TasksReadOnly" };
+
+/** Why the task `id`, unlinked from `folder`, is not linked to it again, as things are now; undefined when it can be. */
+const whyNotAgain = (
+  store: TaskStore,
+  listing: ListedVault,
+  id: string,
+  folder: NotePath,
+): WhyNotAgain | undefined => {
+  const { file } = store.getSnapshot();
+  const [other] = linkedTasksIn(file).linkedTo(folder);
+  if (other !== undefined && other.id !== id) return { _tag: "FolderLinked", other };
+  const now = file.tasks.find((one) => one.id === id)?.folder;
+  if (now !== undefined && now !== null) return { _tag: "TaskLinked", folder: now };
+  const isThere = listing.folders()?.some((one) => nfc(one) === nfc(folder)) ?? false;
+  // Not all listed, it is not said to be missing.
+  const isGone = !isThere && !listing.provisional() && !listing.failed();
+  return isGone ? { _tag: "FolderGone" } : undefined;
+};
+
+/** A task unlinked from its folder (取消連結目錄). */
+export type Unlinked = {
+  readonly task: Task;
+  readonly folder: NotePath;
+  /** Links it to that folder again, if it still can be. */
+  readonly linkAgain: () => Result<void, WhyNotAgain>;
+};
+
+/** 取消連結目錄: the task has a description of its own again; no file is touched. Undefined when it is linked to none, or the tasks cannot be changed. */
+export const unlinkFolder = (
+  store: TaskStore,
+  listing: ListedVault,
+  task: Task,
+): Unlinked | undefined => {
+  const { id, folder } = task;
+  if (folder === null || !store.change(id, { folder: null })) return undefined;
+  void store.flush();
+  return {
+    task,
+    folder,
+    linkAgain: () => {
+      const why = whyNotAgain(store, listing, id, folder);
+      if (why !== undefined) return err(why);
+      return store.change(id, { folder }) ? ok(undefined) : err({ _tag: "TasksReadOnly" });
+    },
+  };
+};
+
 /** 搬進主筆記: the description a linked task was given since goes to the end of its main note too. */
 export const moveDescription = async (
   services: LinkServices,
@@ -334,7 +456,7 @@ export const moveDescription = async (
   const added = await addToNote(services, mainNote, moved);
   if (added._tag === "Err") return added;
   if (!store.change(id, {}, descriptionChangeOf(task)?.id)) {
-    return err(new NotLinked(t(taskFoldersMessages.tasksReadOnly)));
+    return err(new NotLinked({ _tag: "TasksReadOnly" }));
   }
   void store.flush();
   return ok(undefined);

@@ -10,6 +10,15 @@ export type NoteChecks = {
   readonly checkNote: (check: ComingBackCheck) => () => void;
 };
 
+/** Has what is open read again, by who wrote its file. */
+export type ReadsAfresh = {
+  /**
+   * Runs every check once, of all that is there now: after a run in progress, which may have read a file before
+   * what was just written there.
+   */
+  readonly runAfresh: () => Promise<void>;
+};
+
 /**
  * Calls `read` when what was read of the vault may have changed: the person
  * came back, the vault told of a change made elsewhere, or its server can be

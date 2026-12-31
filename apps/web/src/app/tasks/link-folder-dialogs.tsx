@@ -19,6 +19,7 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
+import type { LinkChoice } from "@kushi/core/workflows/tasks/link-folder.ts";
 import { FolderIcon } from "../icons.tsx";
 import { offReason } from "../settings/off-reason.ts";
 import {
@@ -35,16 +36,12 @@ import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
 import { problemText } from "../vault/rename-box.tsx";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import type { LinkTarget } from "./link-folder.ts";
 import { useTasks } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
 import { fileNameMessages } from "../vault/file-names.messages.ts";
-
-/** What was chosen: the main note (主筆記), and the note to be renamed to be it first, if one was picked. */
-export type LinkChoice = LinkTarget & { readonly rename?: NotePath };
 
 type Step =
   | { readonly _tag: "NewFolder" }

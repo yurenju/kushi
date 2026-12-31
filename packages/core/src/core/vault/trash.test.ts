@@ -89,6 +89,13 @@ describe("putting a file back from .trash/", () => {
     expect(vault.textOf(IDEA)).toBeUndefined();
   });
 
+  test("back already, by a try that failed only after: it is said to be back", async () => {
+    const vault = createMemoryVault({ name: "v", files: { [IDEA]: "想法" } });
+    const put = await trashed(vault);
+    const first = await restoreFromTrash(vault, put, IDEA);
+    expect(await restoreFromTrash(vault, put, IDEA)).toEqual(first);
+  });
+
   test("something else at its path, or a file where its folder was: it stays in the trash", async () => {
     const vault = createMemoryVault({ name: "v", files: { [IDEA]: "想法" } });
     const put = await trashed(vault);

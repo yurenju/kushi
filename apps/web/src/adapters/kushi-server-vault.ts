@@ -2170,7 +2170,15 @@ export const kushiServerAdapter = (
     if (inTrash._tag === "Err") return err(accessFailed(inTrash.error));
     const file = inTrash.value.find((each) => each.path === path && each.hash === hash);
     // Without a hash none matches: which of those deleted there it was is not known.
-    if (file === undefined) return err(new GoneFromTrash(path));
+    if (file === undefined) {
+      // Put back already, by a request whose answer was lost.
+      await refresh(asked);
+      const entry = localEntries().get(path);
+      const isBack = hash !== undefined && entry?.kind === "file" && entry.hash === hash;
+      return isBack
+        ? ok(versionOf(shownVersion(path, entry.version)))
+        : err(new GoneFromTrash(path));
+    }
     const restored = reached(await own(asked.restoreTrashed)(file.id));
     if (restored._tag === "Err") return err(restoreError(restored.error, path));
     listedNow({ kind: "file", path, ...restored.value });

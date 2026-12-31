@@ -5,10 +5,11 @@
  * bring back is from before what others changed.
  */
 import type { NotePath } from "../../core/vault/index.ts";
-import { emptyHistory, type History } from "./history.ts";
+import { emptyHistory, type History, type OutsideStep, recordOutside } from "./history.ts";
 import { withReplacements } from "./link-rewrite.ts";
 import { parseNoteText, serializeNoteText } from "./note-text.ts";
 import { replaceInHistory, type ReplacementsFor } from "./replacing.ts";
+import { caret } from "./selection.ts";
 
 /** The most notes a history is kept of. */
 export const KEPT_HISTORIES = 30;
@@ -55,6 +56,11 @@ export type KeptHistories = {
   readonly keep: (path: NotePath, text: string, history: History) => void;
   /** The history kept of the note at `path`, which is no longer kept; an empty one unless it was left with `text`. */
   readonly take: (path: NotePath, text: string) => History;
+  /**
+   * `step` was done outside the note at `path` just now, left meanwhile with
+   * `text` (`NoteContent.addOutsideStep`).
+   */
+  readonly addOutsideStep: (path: NotePath, text: string, step: OutsideStep) => void;
   /** Kushi moved or renamed files, each from a path to another. */
   readonly moved: (moves: ReadonlyMap<NotePath, NotePath>) => void;
   /**
@@ -90,6 +96,12 @@ export const createKeptHistories = (room = KEPT_HISTORY_SIZE): KeptHistories => 
       const there = kept.get(path);
       kept.delete(path);
       return there?.text === text ? there.history : emptyHistory;
+    },
+    addOutsideStep: (path, text, step) => {
+      const known = kept.get(path);
+      const there = known?.text === text ? known : { text, history: emptyHistory, size: 0 };
+      const state = { note: parseNoteText(text), selection: caret(0, 0) };
+      kept.set(path, { ...there, history: recordOutside(there.history, state, step) });
     },
     moved: (moves) => {
       // One that was at a path another moved to is of a file no longer there.

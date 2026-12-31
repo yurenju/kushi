@@ -156,6 +156,11 @@ export const convertingMessages = defineMessages("converting", {
   whyNotInTrash: { about: "The reason: the original is gone", en: "It is no longer in the trash." },
   whyTaken: { about: "The reason", en: "Something else is where it was." },
   whyWebpGone: { about: "The reason", en: "The WebP is no longer where it was." },
+  whyEdited: {
+    about: "The reason: the original is another one by now",
+    en: "It was changed since.",
+  },
+  whyWebpEdited: { about: "The reason", en: "The WebP was changed since." },
   whyWebpNotInTrash: {
     about: "The reason why an undone conversion was not made again",
     en: "The WebP is no longer in the trash.",

@@ -40,7 +40,7 @@ export const replaceRanges = (state: EditorState, replacements: readonly Replace
   };
 };
 
-/** What replaces what in a note of the text given. */
+/** What replaces what in a note of the text given: within single lines, and in none that has nothing to replace by itself. */
 export type ReplacementsFor = (text: string) => readonly Replacement[];
 
 /**
@@ -70,11 +70,26 @@ const widened = (
  * goes back or forward to made there: undoing an edit does not undo them.
  */
 export const replaceInHistory = (history: History, replacementsFor: ReplacementsFor): History => {
+  // Most notes have no link to what moved: known from each line once, not from every text.
+  const mayChange = new Map<string, boolean>();
+  const lineMayChange = ({ text }: Line) => {
+    const known = mayChange.get(text);
+    if (known !== undefined) return known;
+    // By itself, neither the text above nor how far it is indented makes it code; in a table, `\\|` is `|`.
+    const alone = text.trimStart();
+    const may = [alone, alone.replaceAll("\\|", "|")].some(
+      (each) => replacementsFor(each).length > 0,
+    );
+    mayChange.set(text, may);
+    return may;
+  };
   const notes = new Map<NoteText, readonly Replacement[]>();
   const inNote = (note: NoteText) => {
     const known = notes.get(note);
     if (known !== undefined) return known;
-    const replacements = replacementsFor(serializeNoteText(note));
+    const replacements = note.lines.some(lineMayChange)
+      ? replacementsFor(serializeNoteText(note))
+      : [];
     notes.set(note, replacements);
     return replacements;
   };

@@ -211,6 +211,14 @@
     "from": "The WebP is no longer where it was.",
     "text": "WebP が元の場所にありません。"
   },
+  "whyEdited": {
+    "from": "It was changed since.",
+    "text": "その後に変更されました。"
+  },
+  "whyWebpEdited": {
+    "from": "The WebP was changed since.",
+    "text": "WebP がその後に変更されました。"
+  },
   "whyWebpNotInTrash": {
     "from": "The WebP is no longer in the trash.",
     "text": "WebP がゴミ箱にありません。"

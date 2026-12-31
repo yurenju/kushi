@@ -117,7 +117,13 @@ export const restoreFromTrash = (
   };
   return gen(async function* () {
     const { version } = trashed;
-    const now = yield* mapError(await vault.readVersion(trashed.path), asRestoring);
+    const there = await vault.readVersion(trashed.path);
+    if (there._tag === "Err" && there.error._tag === "FileNotFound" && version !== undefined) {
+      // Moved back already, by a try that failed only after that.
+      const back = await vault.readVersion(path);
+      if (back._tag === "Ok" && sameVersion(back.value, version)) return back.value;
+    }
+    const now = yield* mapError(there, asRestoring);
     // Emptied, and filled again since: another file has the name.
     if (version === undefined || !sameVersion(now, version)) {
       return yield* fail(new GoneFromTrash(path));

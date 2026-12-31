@@ -111,30 +111,40 @@ const inTurn = (vault: Vault, work: () => Promise<void>): Promise<void> => {
 /** The two images of a conversion: the one in use now is one of them. */
 type Which = "original" | "webp";
 
-/** One of them: where it is, or in the trash, was. */
-type Image = {
-  readonly path: NotePath;
-  readonly at: { readonly version: FileVersion } | { readonly inTrash: InTrash };
-};
+/** One of them: where it is, by the moves made in Kushi since, or in the trash. */
+type Image =
+  | {
+      readonly path: () => NotePath;
+      /** The version it has there; undefined once it was changed while the other took its place. */
+      readonly version: FileVersion | undefined;
+    }
+  | { readonly inTrash: InTrash; readonly from: NotePath };
 
-/** Where the image is now that may have moved in Kushi since. */
-type Whereabouts = (path: NotePath) => NotePath;
+/** Where `image` is, if the file there is still that one: another may have its path by now. */
+const stillThere = (
+  vault: Vault,
+  { path, version }: Extract<Image, { version: unknown }>,
+): AsyncResult<Placed, ChangedOutside | ReadVersionError> =>
+  gen(async function* () {
+    const there = path();
+    const now = yield* await vault.readVersion(there);
+    if (version !== undefined && !sameVersion(now, version)) {
+      return yield* fail(new ChangedOutside(there));
+    }
+    return { path: there, version: now };
+  });
 
-/** Puts `image` back where it was, unless it is there, the other one still at `from`. */
+/** Puts `image` back where it was, unless it is there, for it to take the place of `other`, which still is what it was. */
 const putBack = (
   vault: Vault,
   image: Image,
-  from: NotePath,
+  other: Extract<Image, { version: unknown }>,
   operation: DiagnosticId | undefined,
-): AsyncResult<Placed, RestoreFileError | ReadVersionError> =>
+): AsyncResult<Placed, ChangedOutside | RestoreFileError | ReadVersionError> =>
   gen(async function* () {
-    yield* await vault.readVersion(from);
-    const { path, at } = image;
-    const version =
-      "inTrash" in at
-        ? yield* await at.inTrash.restore(operation)
-        : yield* await vault.readVersion(path);
-    return { path, version };
+    yield* await stillThere(vault, other);
+    if (!("inTrash" in image)) return yield* await stillThere(vault, image);
+    return { path: image.from, version: yield* await image.inTrash.restore(operation) };
   });
 
 const OFF = {
@@ -175,6 +185,8 @@ const SAID = {
     whyNotInTrash: convertingMessages.whyWebpNotInTrash,
     whyTaken: convertingMessages.whyWebpTaken,
     whyGone: convertingMessages.whyWebpGone,
+    whyEdited: convertingMessages.whyWebpEdited,
+    whyOtherEdited: convertingMessages.whyEdited,
     whyOtherGone: convertingMessages.whyGone,
   },
   original: {
@@ -195,17 +207,23 @@ const SAID = {
     whyNotInTrash: convertingMessages.whyNotInTrash,
     whyTaken: convertingMessages.whyTaken,
     whyGone: convertingMessages.whyGone,
+    whyEdited: convertingMessages.whyEdited,
+    whyOtherEdited: convertingMessages.whyWebpEdited,
     whyOtherGone: convertingMessages.whyWebpGone,
   },
 } as const satisfies Record<Which, unknown>;
 
 /** Why one was not put back in place of the other, and whether trying again may help. */
 const whyNotBack = (
-  error: GoneFromTrash | AlreadyExists | ReadVersionError,
+  error: ChangedOutside | GoneFromTrash | AlreadyExists | ReadVersionError,
   which: Which,
   other: NotePath,
 ): { readonly why: Message; readonly again: boolean } =>
   match(error, {
+    ChangedOutside: ({ path }) => ({
+      why: path === other ? SAID[which].whyOtherEdited : SAID[which].whyEdited,
+      again: false,
+    }),
     GoneFromTrash: () => ({ why: SAID[which].whyNotInTrash, again: false }),
     AlreadyExists: () => ({ why: SAID[which].whyTaken, again: true }),
     FileNotFound: ({ path }) => ({
@@ -267,12 +285,6 @@ export const useConvertImage = (): ((
     comingBack,
   };
 
-  /** Where the image last known at `path` is: Kushi may have moved it since. */
-  const nowAt: Whereabouts = (path) => {
-    const there = new Set(listing.files()?.targets.map((target) => target.path) ?? []);
-    return there.has(path) ? path : (moves.placesOf(path).find((to) => there.has(to)) ?? path);
-  };
-
   /** Says that `which` is in use now, and what became of the other; `actions` go with it. */
   const sayReplaced = (
     which: Which,
@@ -318,7 +330,7 @@ export const useConvertImage = (): ((
     { onReplaced }: Pick<Converting, "onReplaced">,
   ) => {
     const both: Record<Which, Image | undefined> = {
-      original: { path, at: { version } },
+      original: { path: moves.follow(path), version },
       webp: undefined,
     };
     let inUse: Which = "original";
@@ -337,9 +349,12 @@ export const useConvertImage = (): ((
       const other = which === "webp" ? "original" : "webp";
       const { left } = done;
       const before = both[other];
-      both[which] = { path: done.to, at: { version: done.version } };
-      if (left._tag === "InTrash") both[other] = { path: from, at: { inTrash: left.inTrash } };
-      else if (before !== undefined) both[other] = { ...before, path: from };
+      both[which] = { path: moves.follow(done.to), version: done.version };
+      const wasChanged = left._tag === "NotTrashed" && left.error._tag === "ChangedOutside";
+      if (left._tag === "InTrash") both[other] = { from, inTrash: left.inTrash };
+      else if (wasChanged && before !== undefined && "path" in before) {
+        both[other] = { path: before.path, version: undefined };
+      }
       inUse = which;
       gaveUp = false;
       const isGone = left._tag === "NotTrashed" && left.error._tag === "FileNotFound";
@@ -352,7 +367,9 @@ export const useConvertImage = (): ((
     const putInUse = async (which: Which) => {
       const [image, other] = [both[which], both[which === "webp" ? "original" : "webp"]];
       if (inUse === which || image === undefined || other === undefined) return;
-      const from = nowAt(other.path);
+      // The one in use is never in the trash, and its version is known.
+      if (!("path" in other) || other.version === undefined) return;
+      const from = other.path();
       const said = SAID[which];
       const failed = (why: Message, again: boolean) => {
         gaveUp = true;
@@ -368,15 +385,12 @@ export const useConvertImage = (): ((
         failed(said.off[off], true);
         return;
       }
-      // The one in use is never in the trash.
-      if (!("version" in other.at)) return;
-      const back = "version" in image.at ? { ...image, path: nowAt(image.path) } : image;
       await replaceImage(
         parts,
         {
           from,
-          version: other.at.version,
-          place: (asking, operation) => putBack(asking, back, from, operation),
+          version: other.version,
+          place: (asking, operation) => putBack(asking, image, other, operation),
           about: { way: which === "webp" ? "redo" : "undo", bytes: webp.size },
         },
         (done) => {
@@ -438,8 +452,17 @@ export const useConvertImage = (): ((
         from,
         version: image.version,
         place: (asking) => store(asking, image, () => pathsTaken(listing, images)),
-        onRewriting: () => {
-          if (note !== undefined) openNotes.get(note)?.addOutsideStep({ undo, redo });
+        onRewriting: async () => {
+          if (note === undefined) return;
+          const step = { undo, redo };
+          const open = openNotes.get(note);
+          if (open !== undefined) {
+            open.addOutsideStep(step);
+            return;
+          }
+          // Left meanwhile, it has the step once it is come back to.
+          const file = await vault.readNote(note);
+          if (file._tag === "Ok") leftNotes.histories.addOutsideStep(note, file.value.text, step);
         },
         about: { bytes: image.webp.size },
       },

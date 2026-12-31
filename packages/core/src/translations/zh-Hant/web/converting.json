@@ -211,6 +211,14 @@
     "from": "The WebP is no longer where it was.",
     "text": "WebP 已經不在原來的位置。"
   },
+  "whyEdited": {
+    "from": "It was changed since.",
+    "text": "它後來又被改過。"
+  },
+  "whyWebpEdited": {
+    "from": "The WebP was changed since.",
+    "text": "WebP 後來又被改過。"
+  },
   "whyWebpNotInTrash": {
     "from": "The WebP is no longer in the trash.",
     "text": "WebP 已經不在垃圾桶。"

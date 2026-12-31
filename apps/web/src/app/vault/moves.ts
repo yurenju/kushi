@@ -17,6 +17,11 @@ export type Moves = {
    * Only for a path with nothing at it now.
    */
   readonly placesOf: (path: NotePath) => readonly NotePath[];
+  /**
+   * Starts following the file at `path`: gives where the moves made from
+   * now on took it, that very file and not another that had its path.
+   */
+  readonly follow: (path: NotePath) => () => NotePath;
 };
 
 export const createMoves = (): Moves => {
@@ -31,6 +36,10 @@ export const createMoves = (): Moves => {
             : [],
         )
         .toReversed(),
+    follow: (path) => {
+      const since = made.length;
+      return () => made.slice(since).reduce((at, [was, is]) => movedAlong(at, was, is), path);
+    },
   };
 };
 

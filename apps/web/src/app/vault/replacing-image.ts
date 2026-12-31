@@ -75,7 +75,7 @@ export type Replacement<E extends PlaceError> = {
     operation: DiagnosticId | undefined,
   ) => AsyncResult<{ readonly path: NotePath; readonly version: FileVersion }, E>;
   /** Called just before the links are rewritten in the notes open. */
-  readonly onRewriting?: () => void;
+  readonly onRewriting?: () => Promise<void>;
   /** What the Diagnostic Log (診斷紀錄) says of it. */
   readonly about: { readonly way?: "undo" | "redo"; readonly bytes: number };
 };
@@ -168,7 +168,7 @@ export const replaceImage = async <E extends PlaceError>(
     moves: new Map([[from, to]]),
     // The new file stands where it would have moved to.
     move: async () => {
-      onRewriting?.();
+      await onRewriting?.();
       return ok(undefined);
     },
     mayLink: await mayLinkTo(adapter, listing, [from, to], openNotes),

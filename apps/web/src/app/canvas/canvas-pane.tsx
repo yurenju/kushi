@@ -290,7 +290,11 @@ export const CanvasPane = (props: {
     () => ({
       writing,
       services: {
-        linkFiles: { current: mainNoteTitles.files, onChange: mainNoteTitles.subscribe },
+        linkFiles: {
+          current: mainNoteTitles.files,
+          written: listing.writtenSince,
+          onChange: mainNoteTitles.subscribe,
+        },
         images: {
           read: (image: NotePath) =>
             asImageRead(
@@ -303,7 +307,7 @@ export const CanvasPane = (props: {
         openLink: links.open,
       },
     }),
-    [vault, writing, reads, mainNoteTitles, session, links],
+    [vault, writing, reads, listing, mainNoteTitles, session, links],
   );
   const { view, gesture } = state;
   const pane = useRef<HTMLDivElement>(null);

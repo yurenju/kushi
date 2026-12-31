@@ -70,6 +70,7 @@ import {
   withTaskLinesSet,
   wrappedRange,
 } from "@kushi/core/editor/core/index.ts";
+import { attachBlankSpace, besideText, type BlankSpace, pointInText } from "./blank-space.ts";
 import { createDropLine, positionNear, type WindowPoint } from "./drop-line.ts";
 import { createCaret, type Plane, type TypingArea } from "./caret.ts";
 import { createFoldMotion } from "./fold-motion.ts";
@@ -320,6 +321,8 @@ export type EditorOptions = {
   readonly plane?: Plane;
   /** The tasks lines can be linked to; without them every task line is a checkbox, with nothing after it. */
   readonly tasks?: NoteTasks;
+  /** The page whose blank space around the text writes in it when pressed; without it, only the text does. */
+  readonly blankSpace?: BlankSpace;
 };
 
 /** Resolves after the next frame and the tasks queued before it, such as a selectionchange. */
@@ -1493,6 +1496,23 @@ export const mountEditor = (
     });
   };
 
+  const pressEnded = () => {
+    if (!pressing) return;
+    pressing = false;
+    foldedOnto = undefined;
+    // A press that was taken over (Cmd+click on a link) may leave the
+    // selection outside the editor: then there is nothing to show.
+    if (composition !== undefined || readDomSelection(element) === undefined) {
+      tellLineLeft();
+      return;
+    }
+    state = syncedState();
+    settleSelection();
+    followIfTyped(false);
+    checkAfterInput([]);
+    tellLineLeft();
+  };
+
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
     onPasteImages: (files) => {
@@ -1515,22 +1535,7 @@ export const mountEditor = (
     onPressStart: () => {
       pressing = true;
     },
-    onPressEnd: () => {
-      if (!pressing) return;
-      pressing = false;
-      foldedOnto = undefined;
-      // A press that was taken over (Cmd+click on a link) may leave the
-      // selection outside the editor: then there is nothing to show.
-      if (composition !== undefined || readDomSelection(element) === undefined) {
-        tellLineLeft();
-        return;
-      }
-      state = syncedState();
-      settleSelection();
-      followIfTyped(false);
-      checkAfterInput([]);
-      tellLineLeft();
-    },
+    onPressEnd: pressEnded,
     onMarkerPress: (position, extend, byFinger) => {
       // A task's box only checks or unchecks it: the caret stays where it is.
       if (taskBoxOf(state.note, position.line) !== undefined) {
@@ -1647,6 +1652,12 @@ export const mountEditor = (
    * focus this brings comes before the browser is done with the mousedown.
    */
   let mouseGoingDown = false;
+  const mouseGoesDown = () => {
+    mouseGoingDown = true;
+    setTimeout(() => {
+      mouseGoingDown = false;
+    }, 0);
+  };
   // Focus that comes back without a press of the mouse (Tab, a dialog giving it
   // back) finds the selection where it was; a press places it where pressed.
   // `:active` alone does not tell them apart: Firefox sets it after the focus.
@@ -1695,10 +1706,7 @@ export const mountEditor = (
   // Pressing the copy button must not move the caret or take the focus.
   // Pressing an image area puts the caret at the end of the line above it.
   const onMouseDown = (event: MouseEvent) => {
-    mouseGoingDown = true;
-    setTimeout(() => {
-      mouseGoingDown = false;
-    }, 0);
+    mouseGoesDown();
     if (copyButtonOf(event.target) !== null) event.preventDefault();
     const embed = event.target instanceof Element ? embedPressed(element, event.target) : undefined;
     if (embed !== undefined) {
@@ -1737,6 +1745,95 @@ export const mountEditor = (
       followIfTyped(false);
     });
   };
+
+  /** The end of the text as it shows: what is folded at the end stays so. */
+  const shownEnd = (): Position => {
+    const last = lineCount(state.note) - 1;
+    const line = foldAround(folds, last)?.from ?? last;
+    return { line, column: lineText(state.note, line).length };
+  };
+  /**
+   * Puts the selection's focus where blank space at `point` is for, and its
+   * anchor at `anchor`, or there too: below the text at its end, beside it at
+   * that end of the row at that height, and in a drag over it, where a click
+   * would.
+   */
+  const goBeside = (point: WindowPoint, anchor: Position | undefined) => {
+    const where = besideText(element, point);
+    const to = where === "below" ? undefined : pointInText(element, point, where);
+    if (to === undefined) {
+      const end = shownEnd();
+      moveSelection({ anchor: anchor ?? end, focus: end });
+      return;
+    }
+    const { position, wraps, found } = to;
+    // On a row's text, not in what hangs before it: as a click there.
+    const textStart = hangingTextEnd(state.note, position.line);
+    const hangs = where !== "on" && wraps && position.column < textStart;
+    const focus = hangs ? { ...position, column: textStart } : position;
+    moveSelection({ anchor: anchor ?? focus, focus });
+    if (where !== "right" || !wraps) return;
+    // Only the browser can put the caret at the end of a wrapped row, which is also the start of the next.
+    const selection = document.getSelection();
+    // Firefox makes no move from the hidden source of a link or bold text the row starts with.
+    if (!hangs && found !== undefined) {
+      if (anchor === undefined) selection?.collapse(found.offsetNode, found.offset);
+      else selection?.extend(found.offsetNode, found.offset);
+    }
+    selection?.modify(anchor === undefined ? "move" : "extend", "forward", "lineboundary");
+    state = syncedState();
+    selectionMoved();
+  };
+  const pressBlank = (point: WindowPoint, extend: boolean): boolean => {
+    if (readOnly) return false;
+    const place = () => {
+      const anchor = extend ? syncedState().selection.anchor : undefined;
+      mouseGoesDown();
+      element.focus({ preventScroll: true });
+      pressing = true;
+      goBeside(point, anchor);
+    };
+    foldMotion.finish();
+    selectHeld();
+    pressedLast = true;
+    if (composition === undefined) {
+      place();
+      return true;
+    }
+    // The press ends it, as one on the text does.
+    element.blur();
+    void settled().then(() => {
+      if (destroyed || readOnly) return;
+      place();
+      pressEnded();
+    });
+    return false;
+  };
+  /** The page scrolls to where the pointer of a drag is past its edge, faster the further. */
+  const scrollTowards = ({ y }: WindowPoint) => {
+    const area = options.typingArea?.now();
+    if (area === undefined) return;
+    const past = Math.min(y - area.top, 0) + Math.max(y - area.bottom, 0);
+    const by = Math.sign(past) * Math.min(Math.ceil(Math.abs(past) / 4), 40);
+    if (by !== 0) {
+      (options.typingArea?.scroller?.() ?? window).scrollBy({ top: by, behavior: "instant" });
+    }
+  };
+  const detachBlankSpace =
+    options.blankSpace === undefined
+      ? () => {}
+      : attachBlankSpace(element, options.blankSpace, {
+          onPress: pressBlank,
+          onDrag: (point) => {
+            // An edit or a selection set meanwhile ended it.
+            if (!pressing || composition !== undefined) return;
+            scrollTowards(point);
+            const { top = -Infinity, bottom = Infinity } = options.typingArea?.now() ?? {};
+            const y = Math.min(Math.max(point.y, top + 1), bottom - 1);
+            goBeside({ x: point.x, y }, syncedState().selection.anchor);
+          },
+          onRelease: pressEnded,
+        });
   const lineOfTaskTag = (tag: HTMLElement): number | undefined => {
     const line = lineElementsOf(element).findIndex((candidate) => candidate.contains(tag));
     return line === -1 ? undefined : line;
@@ -1856,6 +1953,7 @@ export const mountEditor = (
       dropHeld();
       shared.leave();
       handled();
+      detachBlankSpace();
       detachInput();
       suggestions.destroy();
       images.destroy();

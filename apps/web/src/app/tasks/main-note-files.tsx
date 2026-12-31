@@ -41,8 +41,8 @@ export const MainNoteFiles = (props: {
   const listed = showsAll ? others : others.slice(0, LISTED_FIRST);
   const now = props.clock.now();
   return (
-    <section className="main-note-files" aria-labelledby={name}>
-      <header className="task-group-head">
+    <section className="main-note-files" aria-labelledby={name} data-blank-space="">
+      <header className="task-group-head" data-blank-space="">
         <h2 id={name} className="task-group-name">
           {t(taskFoldersMessages.otherFiles)}
         </h2>

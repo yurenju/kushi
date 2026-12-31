@@ -31,6 +31,7 @@ import {
 } from "../../editor/view/index.ts";
 import { match, panic, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Notices } from "../notice/notices.ts";
+import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
 import type { Recorder } from "@kushi/core/sync/diagnostics/index.ts";
 import {
@@ -938,6 +939,10 @@ export const openForPanes = (
       onUpFromTop: pane.focusNoteName,
       onOpenLink: links.open,
       typingArea: typingAreaAt(host),
+      blankSpace: {
+        page: host.closest<HTMLElement>("main") ?? host,
+        hasSides: () => !inPhoneLayout(),
+      },
       tasks: taskLines.forEditor,
       foldsSections: true,
       folds: begins?.folds ?? foldsHere(pane),

@@ -2,7 +2,14 @@ import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import { becomesWebp } from "@kushi/core/core/images/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { platform } from "../../editor/view/index.ts";
-import { DeleteIcon, MoveIcon, NewFolderIcon, NewNoteIcon, RenameIcon } from "../menu-icons.tsx";
+import {
+  DeleteIcon,
+  FileIcon,
+  MoveIcon,
+  NewFolderIcon,
+  NewNoteIcon,
+  RenameIcon,
+} from "../menu-icons.tsx";
 import type { MenuGroup, MenuItem } from "../shell/point-menu.tsx";
 import { convertingMessages } from "./converting.messages.ts";
 import type { MenuTarget } from "./entry-menu.tsx";
@@ -12,6 +19,8 @@ import { t } from "../../lib/i18n/index.ts";
 /** What the items of a file's or a folder's menu do, and what holds them back. */
 export type EntryActions = {
   readonly rename: (path: NotePath) => void;
+  /** Edits the title a note is listed by (筆記標題), with 改檔名… for its name; undefined for what is listed by that. */
+  readonly editTitle?: ((path: NotePath) => void) | undefined;
   readonly move: (path: NotePath) => void;
   /** Asks before deleting the file or folder at `path`. */
   readonly deleteEntry: (path: NotePath) => void;
@@ -31,19 +40,32 @@ export type MenuActions = EntryActions & {
   readonly newFolder: (folder: NotePath | undefined) => void;
 };
 
+const namingItems = (path: NotePath, actions: EntryActions): MenuItem[] => {
+  const { rename, editTitle, renamingOff: off } = actions;
+  const shortcut = shortcutLabel("renameEntry", platform());
+  const choose = () => rename(path);
+  if (editTitle === undefined) {
+    return [{ label: t(entryMenuMessages.rename), icon: RenameIcon, shortcut, off, choose }];
+  }
+  return [
+    {
+      label: t(entryMenuMessages.editTitle),
+      icon: RenameIcon,
+      shortcut,
+      choose: () => editTitle(path),
+    },
+    { label: t(entryMenuMessages.renameFile), icon: FileIcon, off, choose },
+  ];
+};
+
 /**
  * The groups that are the same for every file and folder, wherever its row
- * is, the file tree's or the note list's: 改名、搬移到… / 刪除.
+ * is, the file tree's or the note list's: 改名、搬移到… / 刪除. A note
+ * listed by a title of its own has 修改標題、改檔名… in place of 改名.
  */
 export const entryGroups = (path: NotePath, actions: EntryActions): MenuGroup[] => [
   [
-    {
-      label: t(entryMenuMessages.rename),
-      icon: RenameIcon,
-      shortcut: shortcutLabel("renameEntry", platform()),
-      off: actions.renamingOff,
-      choose: () => actions.rename(path),
-    },
+    ...namingItems(path, actions),
     {
       label: t(entryMenuMessages.move),
       icon: MoveIcon,

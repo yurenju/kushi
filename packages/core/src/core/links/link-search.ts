@@ -8,7 +8,7 @@ import { type LinkName, type LinkTarget, type VaultFiles } from "./vault-files.t
 /**
  * One file the link suggestions list, the name it is shown by, and which of
  * their characters hold what was typed. That is the name it matched by, but
- * a main note (主筆記) is always shown by its task's title.
+ * a note with a title (筆記標題) is always shown by that.
  */
 export type LinkSuggestion = {
   readonly target: LinkTarget;
@@ -20,6 +20,18 @@ export type LinkSuggestion = {
    * nothing at the vault's root) that hold a term typed, each term where it is first.
    */
   readonly folderMatches: readonly MatchRange[];
+  /**
+   * The note's file name without `.md`, to be told after its folder, and
+   * where that holds a term: only for one shown by a title of its own that
+   * is another. A main note (主筆記) has its folder to be told by.
+   */
+  readonly fileName?: { readonly text: string; readonly matches: readonly MatchRange[] };
+};
+
+/** The file name of a note shown by its own title, when that is another; undefined for any other file. */
+export const otherFileNameOf = ({ names }: LinkTarget): string | undefined => {
+  const [title, file] = names;
+  return title?.source === "noteTitle" && file?.key !== title.key ? file?.text : undefined;
 };
 
 /** The most suggestions listed at once. */
@@ -297,15 +309,19 @@ export const createLinkSearch = (
     best.flatMap(({ target, name }) => {
       const found = targets[target];
       const first = found?.names[0];
-      const linkName = first?.source === "taskTitle" ? first : found?.names[name];
+      const linkName = first?.source === "fileName" ? found?.names[name] : first;
       if (found === undefined || linkName === undefined) return [];
       const folder = folderOf(found.path);
+      const fileName = otherFileNameOf(found);
       return [
         {
           target: found,
           name: linkName,
           nameMatches: matchRangesOf(linkName.text, terms),
           folderMatches: folder === undefined ? NO_RANGES : matchRangesOf(folder, terms),
+          ...(fileName === undefined
+            ? {}
+            : { fileName: { text: fileName, matches: matchRangesOf(fileName, terms) } }),
         },
       ];
     });

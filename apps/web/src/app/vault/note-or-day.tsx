@@ -39,6 +39,7 @@ import { NoNote, NotThere } from "./no-note.tsx";
 import { NoteEditor } from "./note-editor.tsx";
 import { NoteHead } from "./note-head.tsx";
 import type { NoteNameHandle } from "./note-name.tsx";
+import { useNoteTitles } from "./note-titles.ts";
 import { openFile } from "./open-file.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useSaving } from "./saving-context.ts";
@@ -135,6 +136,7 @@ const NotePage = (props: {
   const moves = useMoves();
   const opening = useOpening();
   const recorder = useRecorder();
+  const noteTitles = useNoteTitles();
   const startup = useStartupHere();
   const { onRead, name } = props;
   /** The address as the visit began. */
@@ -152,6 +154,7 @@ const NotePage = (props: {
     /** Where the note is, for what is recorded; nothing when the address names none. */
     const at = named._tag === "Ok" ? { path: fileAt(named.value) } : {};
     const show = (path: NotePath, file: NoteFile | undefined) => {
+      if (file !== undefined) noteTitles.noteRead(path, file.text);
       operation.step("render");
       const onShown = () => {
         painted ??= afterPaint(() =>
@@ -207,7 +210,7 @@ const NotePage = (props: {
       // Only when it was not there yet: an operation ends once.
       operation.end({ outcome: "left", ...at });
     };
-  }, [vault, autosaves, openNotes, moves, opening, raw, recorder, startup, onRead]);
+  }, [vault, autosaves, openNotes, moves, opening, raw, recorder, noteTitles, startup, onRead]);
 
   /** Where the note open here is now. */
   const path = state._tag === "Opened" ? (pathNamed(props.raw) ?? state.path) : undefined;

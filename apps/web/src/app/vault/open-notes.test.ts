@@ -29,6 +29,8 @@ const editorCounting = (inUse = () => true) => {
     deleted: () => undefined,
     isMade: () => true,
     isGone: () => false,
+    title: () => undefined,
+    editTitle: () => panic("not edited in this test"),
     toBeMadeFor: () => undefined,
     composed: () => Promise.resolve(),
     wasRead: () => undefined,
@@ -90,7 +92,10 @@ describe("editing a note's name", () => {
   /** A note name that counts how often it was put in editing. */
   const counted = (inUse = () => true) => {
     let edited = 0;
-    return { name: { inUse, edit: () => (edited += 1) }, edited: () => edited };
+    return {
+      name: { of: "name", inUse, edit: () => (edited += 1) } as const,
+      edited: () => edited,
+    };
   };
 
   test("asked for before the note opens, is done once it opens, for that note only, once", () => {

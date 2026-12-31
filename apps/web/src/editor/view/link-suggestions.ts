@@ -54,6 +54,9 @@ const SUGGESTION_EXTENSION_CLASS = `${LINK_SUGGESTIONS_CLASS}-ext`;
 /** A candidate's folder, shown when files of the same name are in other folders, and for a main note. */
 export const SUGGESTION_FOLDER_CLASS = `${LINK_SUGGESTIONS_CLASS}-folder`;
 
+/** The file name of a candidate shown by a title of its own (筆記標題), after its folder. */
+export const SUGGESTION_FILE_CLASS = `${LINK_SUGGESTIONS_CLASS}-file`;
+
 /** What the editor gives the link suggestions. */
 export type LinkSuggestionsHost = {
   /** Where what can be seen ends, as `getBoundingClientRect` counts; undefined for the window. */
@@ -67,8 +70,8 @@ export type LinkSuggestionsHost = {
   readonly scale: () => number;
   /** Whether an IME composition is in progress: the list then stays as it was. */
   readonly composing: () => boolean;
-  /** Writes `linkText` in place of the link name being typed (the `CompleteLink` intent). */
-  readonly complete: (linkText: string) => void;
+  /** Writes `linkText` in place of the link name being typed, with the `title` the file goes by when that is its own (the `CompleteLink` intent). */
+  readonly complete: (linkText: string, title: string | undefined) => void;
 };
 
 /** What the list shows while open. */
@@ -252,17 +255,25 @@ export const attachLinkSuggestions = (
       name.append(ext);
     }
     row.append(name);
-    // Files sharing a name are told apart by the folder each is in. A main note
+    // One with a title of its own has its file name after its folder. Files sharing a name are told apart by the folder each is in. A main note
     // has it too: its task's title says nothing of where it is.
     const files = host.files.current();
-    if (
-      suggestion.name.source === "taskTitle" ||
-      (files !== undefined && sharesName(files, path))
-    ) {
-      const folder = document.createElement("span");
-      folder.className = SUGGESTION_FOLDER_CLASS;
-      appendMarked(folder, folderOf(path) ?? "/", suggestion.folderMatches);
-      row.append(folder);
+    const { fileName } = suggestion;
+    const folder = folderOf(path);
+    const isToldByFolder =
+      suggestion.name.source === "taskTitle" || (files !== undefined && sharesName(files, path));
+    if (isToldByFolder || (fileName !== undefined && folder !== undefined)) {
+      const place = document.createElement("span");
+      place.className = SUGGESTION_FOLDER_CLASS;
+      appendMarked(place, folder ?? "/", suggestion.folderMatches);
+      row.append(place);
+    }
+    if (fileName !== undefined) {
+      const file = document.createElement("span");
+      file.className = SUGGESTION_FILE_CLASS;
+      if (folder !== undefined) file.append("/");
+      appendMarked(file, fileName.text, fileName.matches);
+      row.append(file);
     }
     // Pressing an option keeps the editor focused; releasing it picks the option.
     row.addEventListener("mousedown", (event) => event.preventDefault());
@@ -402,7 +413,8 @@ export const attachLinkSuggestions = (
       open?.shown._tag === "Suggestions" ? open.shown.suggestions[index] : undefined;
     if (files === undefined || suggestion === undefined) return;
     close();
-    host.complete(linkTextOf(files, suggestion.target.path));
+    const title = suggestion.fileName === undefined ? undefined : suggestion.name.text;
+    host.complete(linkTextOf(files, suggestion.target.path), title);
   };
 
   const choose = (step: 1 | -1) => {

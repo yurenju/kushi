@@ -44,6 +44,7 @@ import { useComingBack } from "./coming-back.ts";
 import { isBeingMoved, useMoves } from "./moves.ts";
 import { showRenamingOff } from "./remote-status.ts";
 import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
+import { useNoteTitles } from "./note-titles.ts";
 import { useRecentNotes } from "./recent-notes.ts";
 import { useRecorder } from "./recording.ts";
 import { useSaving } from "./saving-context.ts";
@@ -311,6 +312,7 @@ export const useMoveEntry = (): ((
   const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const recentNotes = useRecentNotes();
+  const titles = useNoteTitles();
   const moves = useMoves();
   const comingBack = useComingBack();
   const matchedRecords = useMatchedRecords();
@@ -402,6 +404,7 @@ export const useMoveEntry = (): ((
         if (stopped !== undefined) showPartlyMoved(notices, from, stopped);
         else {
           onMoved?.();
+          titles.moved(made);
           // Told of the move by now, what shows it does not take it for gone.
           listing.moved(from, to);
         }

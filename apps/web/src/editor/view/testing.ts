@@ -156,6 +156,8 @@ export const fakeNotes = (
   const wanted = new Map<string, number>();
   const listeners = new Map<string, Set<() => void>>();
   const listListeners = new Set<() => void>();
+  const titles = new Map<string, string>();
+  const titleListeners = new Set<() => void>();
   const opened: { path: string; beside: boolean }[] = [];
   const followed: { from: string; target: string; beside: boolean }[] = [];
   const arrive = (path: string) => {
@@ -180,6 +182,11 @@ export const fakeNotes = (
       const all = listeners.get(path) ?? new Set();
       listeners.set(path, all.add(listener));
       return () => all.delete(listener);
+    },
+    titleOf: (path) => titles.get(path),
+    onTitles: (listener) => {
+      titleListeners.add(listener);
+      return () => titleListeners.delete(listener);
     },
     want: (path) => {
       wanted.set(path, (wanted.get(path) ?? 0) + 1);
@@ -209,6 +216,12 @@ export const fakeNotes = (
         current = listing();
         for (const listener of listListeners) listener();
       } else arrive(path);
+    },
+    /** Gives the note at `path` a title, as its `title` property would; undefined takes it away. */
+    call: (path: string, title: string | undefined) => {
+      if (title === undefined) titles.delete(path);
+      else titles.set(path, title);
+      for (const listener of titleListeners) listener();
     },
     /** Whether the vault is only as last known; it is listed again, the same. */
     lastKnown: (isSo: boolean) => {

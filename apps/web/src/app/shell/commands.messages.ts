@@ -47,6 +47,15 @@ export const commandMessages = defineMessages("commands", {
     en: "Show in file tree",
   },
   renameNote: { about: "Command: renames the open note", en: "Rename" },
+  editNoteTitle: {
+    about: "Command: edits the title of the open note, its property “title”, where it shows",
+    en: "Edit title",
+  },
+  renameNoteFile: {
+    about:
+      "Command: renames the file of the open note, which goes by its title: edits the file name under that",
+    en: "Rename file…",
+  },
   moveNote: { about: "Command: asks for the folder to move the open note to", en: "Move to…" },
   deleteNote: { about: "Command, red in a menu: asks, then deletes the open note", en: "Delete" },
   publishNote: {

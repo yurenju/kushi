@@ -23,6 +23,14 @@
     "from": "Rename",
     "text": "改名"
   },
+  "editTitle": {
+    "from": "Edit title",
+    "text": "修改標題"
+  },
+  "renameFile": {
+    "from": "Rename file…",
+    "text": "改檔名…"
+  },
   "move": {
     "from": "Move to…",
     "text": "搬移到…"

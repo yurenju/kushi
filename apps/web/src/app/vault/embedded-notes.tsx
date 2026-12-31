@@ -6,12 +6,13 @@ import type { ImageSource, LinkFiles, NoteSource } from "../../editor/view/index
 import type { Notices } from "../notice/notices.ts";
 import { createLinkOpener } from "./link-opener.ts";
 import { createNoteTexts } from "./note-texts.ts";
+import { useNoteTitles } from "./note-titles.ts";
 import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
 /** The texts of the notes embedded anywhere: one embedded in two places is read once. */
-export type EmbeddedNotes = Pick<NoteSource, "of" | "subscribe" | "want">;
+export type EmbeddedNotes = Pick<NoteSource, "of" | "subscribe" | "want" | "titleOf" | "onTitles">;
 
 const EmbeddedNotesContext = createContext<EmbeddedNotes | undefined>(undefined);
 
@@ -23,6 +24,7 @@ export const EmbeddedNotesProvider = (props: { readonly children: ReactNode }) =
   const capabilities = useCapabilities();
   const listing = useVaultListing();
   const { openNotes } = useSaving();
+  const noteTitles = useNoteTitles();
   const [embedded] = useState(() => {
     /** How many embeds near what is seen want each note. */
     const wanted = new Map<NotePath, number>();
@@ -33,10 +35,13 @@ export const EmbeddedNotesProvider = (props: { readonly children: ReactNode }) =
       openNotes,
       wanted: () => wanted.keys(),
       followsTyping: true,
+      noteRead: noteTitles.noteRead,
     });
     const notes: EmbeddedNotes = {
       of: texts.of,
       subscribe: texts.subscribe,
+      titleOf: (path) => noteTitles.now().of(path),
+      onTitles: noteTitles.subscribe,
       want: (path) => {
         wanted.set(path, (wanted.get(path) ?? 0) + 1);
         texts.readWanted();

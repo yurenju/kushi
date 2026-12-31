@@ -194,6 +194,7 @@ test("a card is named by its first line, its file or its address", () => {
   const file = { ...card, kind: "file" } as const;
   expect(cardName({ ...file, file: "筆記/甲.md", subpath: undefined })).toBe("甲");
   expect(cardName({ ...file, file: "筆記/甲.md", subpath: "#一#二" })).toBe("甲 › 一 › 二");
+  expect(cardName({ ...file, file: "筆記/甲.md", subpath: "#一" }, "投稿")).toBe("投稿 › 一");
   expect(cardName({ ...file, file: "圖/貓.png", subpath: undefined })).toBe("貓.png");
   expect(cardName({ ...card, kind: "link", url: "https://example.com" })).toBe(
     "https://example.com",

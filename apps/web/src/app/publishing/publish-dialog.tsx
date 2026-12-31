@@ -26,7 +26,7 @@ import { namesInRow } from "../joining.ts";
 import { useSettingsShown } from "../settings/vault-settings.ts";
 import { CheckIcon } from "../menu-icons.tsx";
 import { sizeLabel } from "../size-text.ts";
-import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
 import { DialogWarning } from "../shell/dialog.tsx";
 import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
 import { LabelledField, SegmentedChoice } from "../shell/form-parts.tsx";
@@ -149,7 +149,7 @@ export const PublishDialog = (props: {
   const [day] = useState(props.day);
   const [draft, setDraft] = useState(props.draft ?? NO_DRAFT);
   const ids = useId();
-  const { files: listed, subscribe } = useMainNoteTitles();
+  const { files: listed, subscribe } = useVaultListing();
   const files = useSyncExternalStore(subscribe, listed);
   const images = useArticleImages();
   const nameBox = useRef<HTMLInputElement>(null);

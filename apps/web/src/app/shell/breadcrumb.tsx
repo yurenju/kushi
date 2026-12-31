@@ -23,6 +23,7 @@ import { dayOf, fileOf, usePaneItem } from "../panes/panes.tsx";
 import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
+import { useTitleOf } from "../vault/note-titles.ts";
 import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -113,7 +114,7 @@ const inPlaceOf = (folder: NotePath, from: NotePath, to: NotePath): NotePath | u
   return after.at(before.indexOf(folder) - before.length) ?? after[0];
 };
 
-/** The folders above the note at `path`, each a button unless in a dot folder, then its name. */
+/** The folders above the note at `path`, each a button unless in a dot folder, then its title or its name. */
 const PathToNote = (props: {
   readonly path: NotePath;
   readonly nameGone: boolean;
@@ -122,6 +123,7 @@ const PathToNote = (props: {
   readonly onBrowse: (folder: NotePath) => void;
 }) => {
   const { path, foldersOnly } = props;
+  const title = useTitleOf(path);
   const shownPath = useShownPath();
   const list = useRef<HTMLOListElement>(null);
   /** The folder with the focus on it or in its menu, or that had it when it was taken away. */
@@ -183,7 +185,7 @@ const PathToNote = (props: {
       {!foldersOnly && (
         <li aria-current="page">
           <span className="breadcrumb-name" {...dragsFile(path)}>
-            {withoutNoteExtension(nameOf(shownPath(path)))}
+            {title ?? withoutNoteExtension(nameOf(shownPath(path)))}
           </span>
         </li>
       )}
@@ -264,7 +266,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
 /**
  * Where the note open in the pane is (AppShell in docs/design-system.md): its folders,
  * each a button for a menu of what is in it (only text in a dot folder, which
- * is never listed), then its name, which is only text, drawn only once the
+ * is never listed), then its title or its name, which is only text, drawn only once the
  * page no longer shows it, but always said to a screen reader; for a main
  * note (主筆記) only the folders. Before a note is
  * picked, or at a folder's address, the vault's name; for a day with no

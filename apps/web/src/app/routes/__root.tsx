@@ -47,11 +47,7 @@ import {
   type MatchedRecords,
   MatchedRecordsContext,
 } from "../tasks/matched-records.ts";
-import {
-  createMainNoteTitles,
-  type MainNoteTitles,
-  MainNoteTitlesContext,
-} from "../tasks/main-note-titles.ts";
+import { createNoteTitles, type NoteTitles, NoteTitlesContext } from "../vault/note-titles.ts";
 import { createTaskStore, type TaskStore, TaskStoreContext } from "../tasks/task-store.ts";
 import { followOtherTabs } from "../theme/theme.ts";
 import { ThemeToggle } from "../theme/theme-toggle.tsx";
@@ -106,7 +102,7 @@ type OpenVault = {
   readonly layouts: WindowLayouts;
   readonly moves: Moves;
   readonly tasks: TaskStore;
-  readonly mainNoteTitles: MainNoteTitles;
+  readonly noteTitles: NoteTitles;
   readonly matchedRecords: MatchedRecords;
   readonly settings: VaultSettings;
   /** 離線存取 chosen in the vault list, applied once the vault is open. */
@@ -140,6 +136,9 @@ const openVault = (
   const autosaves = createAutosaveGroup();
   const notices = createNotices(clock);
   const tasks = createTaskStore({ vault, clock, autosaves, notices });
+  const openNotes = createOpenNotes();
+  const settings = createVaultSettings({ vault, clock, notices });
+  const noteTitles = createNoteTitles({ store: tasks, listing, openNotes, settings });
   return {
     _tag: "Ready",
     ...(applying === undefined ? {} : { applying }),
@@ -148,17 +147,21 @@ const openVault = (
     autosaves,
     notices,
     listing,
-    previews: createNotePreviews(vault, listing, capabilities, { clock, thumbnailCache }),
+    previews: createNotePreviews(vault, listing, capabilities, {
+      clock,
+      thumbnailCache,
+      noteRead: noteTitles.noteRead,
+    }),
     comingBack: createComingBack(),
-    openNotes: createOpenNotes(),
+    openNotes,
     leftNotes: createLeftNotes(vault.name),
     recentNotes: createRecentNotes(vault.name),
     layouts: createWindowLayouts(vault.name, () => localDay(clock.now())),
     moves: createMoves(),
     tasks,
-    mainNoteTitles: createMainNoteTitles({ store: tasks, listing }),
+    noteTitles,
     matchedRecords: createMatchedRecords({ vaultName: vault.name, store: tasks, listing }),
-    settings: createVaultSettings({ vault, clock, notices }),
+    settings,
   };
 };
 
@@ -532,7 +535,7 @@ const Workspace = () => {
                   <RecentNotesContext value={state.recentNotes}>
                     <MovesContext value={state.moves}>
                       <TaskStoreContext value={state.tasks}>
-                        <MainNoteTitlesContext value={state.mainNoteTitles}>
+                        <NoteTitlesContext value={state.noteTitles}>
                           <MatchedRecordsContext value={state.matchedRecords}>
                             <VaultSettingsContext value={state.settings}>
                               <CapabilitiesContext value={state.capabilities}>
@@ -555,7 +558,7 @@ const Workspace = () => {
                               </CapabilitiesContext>
                             </VaultSettingsContext>
                           </MatchedRecordsContext>
-                        </MainNoteTitlesContext>
+                        </NoteTitlesContext>
                       </TaskStoreContext>
                     </MovesContext>
                   </RecentNotesContext>

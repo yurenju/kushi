@@ -15,7 +15,7 @@ import { useStatusQuestion } from "../tasks/status-question.tsx";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { DailyTasks } from "../tasks/daily-tasks.tsx";
 import { MainNoteFiles } from "../tasks/main-note-files.tsx";
-import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
+import { useNoteTitles } from "./note-titles.ts";
 import { MainNoteTop } from "../tasks/main-note-top.tsx";
 import { afterPaint } from "./after-paint.ts";
 import { useComingBack } from "./coming-back.ts";
@@ -100,7 +100,7 @@ export const NoteEditor = (
   const { autosaves, clock, openNotes, leftNotes } = useSaving();
   const notices = useNotices();
   const listing = useVaultListing();
-  const mainNoteTitles = useMainNoteTitles();
+  const noteTitles = useNoteTitles();
   const comingBack = useComingBack();
   const opening = useOpening();
   const recorder = useRecorder();
@@ -130,9 +130,9 @@ export const NoteEditor = (
       noteWritten: (at: NotePath, version: FileVersion, modifiedAt = clock.now().getTime()) =>
         listing.written(at, modifiedAt, version),
       linkFiles: {
-        current: mainNoteTitles.files,
+        current: noteTitles.files,
         written: listing.writtenSince,
-        onChange: mainNoteTitles.subscribe,
+        onChange: noteTitles.subscribeFiles,
       },
       filesProvisional: listing.provisional,
       checkOnComingBack: comingBack.checkNote,
@@ -189,7 +189,7 @@ export const NoteEditor = (
     leftNotes,
     notices,
     listing,
-    mainNoteTitles,
+    noteTitles,
     comingBack,
     opening,
     recorder,

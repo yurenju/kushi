@@ -58,25 +58,33 @@ export const linkQueryAt = (state: EditorState): LinkQuery | undefined => {
  */
 const CLOSED_AFTER = /^[^[\]|#]*([|#][^[\]]*)?\]\]/;
 
+/** What a link's text cannot have in it: it would end the link, or not be all of it. */
+const NOT_IN_LINK_TEXT = /[[\]|]/;
+
 /**
  * Where picking a link suggestion writes `text`, and what it writes there:
  * from the start of the name to the caret, closed with `]]`. In a link
  * already closed only the name is replaced, its heading or alias and `]]`
- * kept. Undefined when no link name is at the caret (see `linkQueryAt`).
+ * kept. The `title` the suggestion was called by follows as the link's text
+ * (`[[text|title]]`), unless the link is an embed, says something there
+ * already, or cannot hold it. Undefined when no link name is at the caret (see `linkQueryAt`).
  */
 export const linkCompletion = (
   state: EditorState,
   text: string,
+  title?: string,
 ): { readonly from: Position; readonly to: Position; readonly text: string } | undefined => {
   const typed = linkQueryAt(state);
   if (typed === undefined) return undefined;
   const { focus } = state.selection;
   const closed = CLOSED_AFTER.exec(lineText(state.note, focus.line).slice(focus.column));
+  const isShown = title !== undefined && !typed.embed && !NOT_IN_LINK_TEXT.test(title);
+  const alias = isShown ? `|${title}` : "";
   return closed === null
-    ? { from: typed.start, to: focus, text: `${text}]]` }
+    ? { from: typed.start, to: focus, text: `${text}${alias}]]` }
     : {
         from: typed.start,
         to: { line: focus.line, column: focus.column + closed[0].length },
-        text: `${text}${closed[1] ?? ""}]]`,
+        text: `${text}${closed[1] ?? alias}]]`,
       };
 };

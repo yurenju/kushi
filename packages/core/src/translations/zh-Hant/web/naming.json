@@ -7,6 +7,14 @@
     "from": "Note name",
     "text": "筆記名稱"
   },
+  "noteTitle": {
+    "from": "Note title",
+    "text": "筆記標題"
+  },
+  "fileName": {
+    "from": "File name",
+    "text": "檔名"
+  },
   "blank": {
     "from": "A name can’t be blank.",
     "text": "名稱不能是空白。"

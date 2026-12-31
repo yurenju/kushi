@@ -1,7 +1,12 @@
 import type { NodeId } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
-import type { OutsideStep, Replacement, TextCount } from "@kushi/core/editor/core/index.ts";
+import type {
+  OutsideStep,
+  Replacement,
+  TextCount,
+  TitleEdit,
+} from "@kushi/core/editor/core/index.ts";
 import type {
   OpenCanvas,
   OpenCanvasFiles,
@@ -45,6 +50,10 @@ export type OpenNote = OpenFile &
     readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
     /** `step` was done outside the note just now: undoing in it takes that back in its turn (`NoteContent.addOutsideStep`). */
     readonly addOutsideStep: (step: OutsideStep) => void;
+    /** What the note says for its title (筆記標題) as it is now; undefined for nothing. */
+    readonly title: () => string | undefined;
+    /** Begins typing that above the text (`NoteContent.editTitle`). */
+    readonly editTitle: () => TitleEdit;
     /** The day it is to be made for, until it is. */
     readonly toBeMadeFor: () => Day | undefined;
     /** Resolves once an input method composes no word in it (`NoteContent.composed`). */
@@ -61,8 +70,12 @@ export type OpenNote = OpenFile &
     readonly nextBeginsAs: (pane: NodeId) => () => void;
   };
 
-/** The note name in a pane, for `OpenNotes.editName`. */
-export type NameEditor = { readonly inUse: () => boolean; readonly edit: () => void };
+/** The note name in a pane, for `OpenNotes.editName`, or the title over it, for `OpenNotes.editTitle`. */
+export type NameEditor = {
+  readonly of: "name" | "title";
+  readonly inUse: () => boolean;
+  readonly edit: () => void;
+};
 
 /**
  * The notes and the canvases (白板) open in the panes (窗格), by path, each
@@ -98,14 +111,18 @@ export type OpenNotes = OpenCanvasFiles &
      * asked for waits.
      */
     readonly editName: (path: NotePath) => void;
+    /** Edits the title (筆記標題) of the note at `path` over its text, all of it selected, where the pane in use shows it (修改標題). */
+    readonly editTitle: (path: NotePath) => void;
     /**
-     * Adds the note name a pane shows for the note at `path`: `edit` puts it in
+     * Adds the note name, or the title, a pane shows for the note at `path`: `edit` puts it in
      * editing, for `editName`; called now if that was asked for before, and
      * the pane is `inUse`. Returns a function that removes it.
      */
     readonly addNameEditor: (path: NotePath, name: NameEditor) => () => void;
     /** The text of the changes kept for the note at `path`, if any, which stay kept. */
     readonly unwrittenText: (path: NotePath) => string | undefined;
+    /** The notes open. */
+    readonly openPaths: () => readonly NotePath[];
     /** The notes changes are kept for. */
     readonly unwrittenPaths: () => readonly NotePath[];
     /** The text of an open note changed, its file was made, or one more pane shows it. */
@@ -129,6 +146,8 @@ export const createOpenNotes = (): OpenNotes => {
   };
   let toFocus: NotePath | undefined;
   const names = new Map<NotePath, readonly NameEditor[]>();
+  const nameInUse = (path: NotePath, what: NameEditor["of"]) =>
+    names.get(path)?.find((name) => name.of === what && name.inUse());
   let nameToEdit: NotePath | undefined;
   /** Whether the editor on `toFocus` was focused yet. */
   let focused = false;
@@ -170,13 +189,14 @@ export const createOpenNotes = (): OpenNotes => {
       focused = false;
     },
     editName: (path) => {
-      const name = names.get(path)?.find(({ inUse }) => inUse());
+      const name = nameInUse(path, "name");
       nameToEdit = name === undefined ? path : undefined;
       name?.edit();
     },
+    editTitle: (path) => nameInUse(path, "title")?.edit(),
     addNameEditor: (path, name) => {
       names.set(path, [...(names.get(path) ?? []), name]);
-      if (nameToEdit === path && name.inUse()) {
+      if (nameToEdit === path && name.of === "name" && name.inUse()) {
         nameToEdit = undefined;
         name.edit();
       }
@@ -194,6 +214,7 @@ export const createOpenNotes = (): OpenNotes => {
     },
     unwrittenText: (path) => unwritten.get(path)?.text,
     hasUnwritten: (path) => unwritten.has(path),
+    openPaths: () => [...notes.keys()],
     unwrittenPaths: () => [...unwritten.keys()],
     takeUnwritten: (path) => {
       const changes = unwritten.get(path);

@@ -42,6 +42,7 @@ import {
   keptFoldsOf,
   mergeByProperties,
   type NoteFolds,
+  noteTitleIn,
   openWithFolds,
   type Selection,
 } from "@kushi/core/editor/core/index.ts";
@@ -721,6 +722,8 @@ export const openForPanes = (
       if (onlyRelinks) relinked = content.text();
     },
     addOutsideStep: content.addOutsideStep,
+    title: () => noteTitleIn(content.note()),
+    editTitle: content.editTitle,
     hold: async () => {
       holding = true;
       await tracked.flush();

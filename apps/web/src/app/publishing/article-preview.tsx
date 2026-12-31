@@ -4,7 +4,7 @@ import { MAX_IMAGES } from "@kushi/core/core/publishing/index.ts";
 import { childPath, nameOf } from "@kushi/core/core/vault/index.ts";
 import type { Publication } from "@kushi/core/editor/core/index.ts";
 import { type ReadOnlyNote, readOnlyNote } from "../../editor/view/index.ts";
-import { useMainNoteTitles } from "../tasks/main-note-titles.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
 import { asImageRead } from "../vault/image-source.ts";
 import { useVault } from "../vault/vault-context.ts";
 import type { ArticleImages } from "./article-images.ts";
@@ -34,7 +34,7 @@ export const ArticlePreview = (props: {
   const { read, need } = props.images;
   const { properties, title, body, images } = props.of;
   const vault = useVault();
-  const { files, subscribe } = useMainNoteTitles();
+  const { files, subscribe } = useVaultListing();
   const root = useRef<HTMLDivElement>(null);
   const shown = useRef<LinkedFiles>(undefined);
   const [note, setNote] = useState<ReadOnlyNote>();

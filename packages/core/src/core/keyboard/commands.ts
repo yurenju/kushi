@@ -106,6 +106,9 @@ export const commands = {
   },
   // The note open's, in the top bar's ⋯ (這篇筆記的選單).
   renameNote: {},
+  // In its place for a note with a title of its own (筆記標題), which is not the name of its file.
+  editNoteTitle: {},
+  renameNoteFile: {},
   moveNote: {},
   deleteNote: {},
   // Where the vault's server publishes notes (發布), until the note is.

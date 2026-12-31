@@ -75,6 +75,14 @@
     "from": "Rename",
     "text": "改名"
   },
+  "editNoteTitle": {
+    "from": "Edit title",
+    "text": "修改標題"
+  },
+  "renameNoteFile": {
+    "from": "Rename file…",
+    "text": "改檔名…"
+  },
   "moveNote": {
     "from": "Move to…",
     "text": "搬移到…"

@@ -7,6 +7,14 @@
     "from": "Note name",
     "text": "ノート名"
   },
+  "noteTitle": {
+    "from": "Note title",
+    "text": "ノートのタイトル"
+  },
+  "fileName": {
+    "from": "File name",
+    "text": "ファイル名"
+  },
   "blank": {
     "from": "A name can’t be blank.",
     "text": "名前を空にはできません。"

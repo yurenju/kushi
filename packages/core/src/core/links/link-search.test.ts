@@ -1,12 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { childPath, type VaultEntry } from "../vault/index.ts";
-import {
-  createLinkSearch,
-  linkTextOf,
-  markedPieces,
-  vaultFilesOf,
-  withTaskTitles,
-} from "./index.ts";
+import { createLinkSearch, linkTextOf, markedPieces, vaultFilesOf, withTitles } from "./index.ts";
 
 /** A tree holding a file at each of `paths`, with the folders above them. */
 const treeOf = (paths: readonly string[], parent?: string): VaultEntry[] => {
@@ -423,10 +417,9 @@ describe("last modified first", () => {
 
   test("a main note keeps its time once it goes by its task's title", () => {
     const files = modifiedFiles({ "a/README.md": 5, "整理.md": 1 });
-    const titled = withTaskTitles(
-      files,
-      new Map([[childPath(undefined, "a/README.md"), "整理書房"]]),
-    );
+    const titled = withTitles(files, {
+      tasks: new Map([[childPath(undefined, "a/README.md"), "整理書房"]]),
+    });
     expect(
       createLinkSearch(titled)
         .recent()

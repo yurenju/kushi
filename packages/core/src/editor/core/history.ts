@@ -6,9 +6,10 @@ import { comparePositions } from "./selection.ts";
 /**
  * How an edit joins undo steps. A run of typing, of Backspace or of Delete
  * makes one step; an edit that stands alone (Enter, paste, cut, indent,
- * toggling a task) is always a step of its own.
+ * toggling a task) is always a step of its own. So is a title typed above the
+ * text, from its first character to its last, however long that takes.
  */
-export type EditKind = "typing" | "deleteBackward" | "deleteForward" | "alone";
+export type EditKind = "typing" | "deleteBackward" | "deleteForward" | "title" | "alone";
 
 /**
  * One undo step: the state before its first edit and after its last, and
@@ -81,8 +82,9 @@ export const editKindOf = (intent: EditIntent): EditKind => {
  * The history once `edit`, made from `before` at time `at`, is recorded. An
  * edit that changes no text is not recorded. It joins the newest undo step
  * when both are the same kind of typing or deleting, it starts where that
- * step left the selection, and it comes within `STEP_PAUSE_MS` of it.
- * Recording empties the redo stack.
+ * step left the selection, and it comes within `STEP_PAUSE_MS` of it; of a
+ * title, always. A title back as it was is no step any more. Recording
+ * empties the redo stack.
  */
 export const recordEdit = (
   history: History,
@@ -98,8 +100,7 @@ export const recordEdit = (
     last !== undefined &&
     history.newestStepGrows &&
     last.kind === kind &&
-    at - last.at <= STEP_PAUSE_MS &&
-    sameSelection(last.after, before)
+    (kind === "title" || (at - last.at <= STEP_PAUSE_MS && sameSelection(last.after, before)))
   ) {
     const merged: UndoStep = {
       before: last.before,
@@ -108,6 +109,12 @@ export const recordEdit = (
       kind,
       at,
     };
+    if (
+      kind === "title" &&
+      !changesText(last.before, { state: merged.after, change: merged.change })
+    ) {
+      return { undo: history.undo.slice(0, -1), redo: [], newestStepGrows: false };
+    }
     return { undo: history.undo.with(-1, merged), redo: [], newestStepGrows: true };
   }
   const added: UndoStep = {

@@ -94,10 +94,7 @@ export const usePublish = (
             note={nameShown(asking.path)}
             repo={settings.getSnapshot().publishing.repo}
             changed={asking.changed}
-            onOverwrite={() => {
-              const update = { overwrite: asking.changed.state };
-              void flow.send({ ...asking, body: { ...asking.body, update } });
-            }}
+            onOverwrite={() => void flow.overwrite(asking)}
             onEnd={flow.askingClosed}
           />
         )}

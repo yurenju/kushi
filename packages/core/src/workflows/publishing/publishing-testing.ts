@@ -288,7 +288,8 @@ export const openPublishing = async (
     tell: (news) => told.push(news),
     openNote: (file) => {
       opened.push(file);
-      void open(file);
+      // One that is not there any more does not open.
+      if (listed.has(file)) void open(file);
     },
     openSettings: () => opened.push("settings"),
   });
@@ -382,13 +383,12 @@ export const openPublishing = async (
     overwrite: async () => {
       const asking = flow.getSnapshot().asking ?? panic("it is not asked");
       flow.askingClosed();
-      const update = { overwrite: asking.changed.state };
-      void flow.send({ ...asking, body: { ...asking.body, update } });
+      void flow.overwrite(asking);
       await done();
     },
     /** The note says `text` from now on, as typed here. */
     type: (text: string) => (notes.get(path) ?? panic("the note is not open")).type(text),
-    /** The person leaves the note. */
+    /** The person leaves the note, which is not open any more. */
     close: () => {
       notes.delete(path);
       hear(noteListeners);

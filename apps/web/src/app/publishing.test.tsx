@@ -234,7 +234,7 @@ describe("on a computer", () => {
       await expect.element(publishButton()).toBeDisabled();
     });
 
-    test("too many, that is said, and none is read to be shown", async () => {
+    test("too many, that is said, and none is read to be shown; with few again, they are", async () => {
       const names = Array.from({ length: MAX_IMAGES + 1 }, (_, index) => `${index}.png`);
       const { server } = await ready(names.map((name) => `![[${name}]]\n\n`).join(""));
       const vault = server.vault("筆記庫");
@@ -246,11 +246,47 @@ describe("on a computer", () => {
           timeout: 10_000,
         })
         .toBe(51);
-      const read = vi.spyOn(vault, "read");
+      const { promise, resolve: letGo } = Promise.withResolvers<void>();
+      const { read } = vault;
+      const asked: string[] = [];
+      vi.spyOn(vault, "read").mockImplementation(async (path) => {
+        if (!path.endsWith(".png")) return read(path);
+        asked.push(path);
+        await promise;
+        return read(path);
+      });
       await fillIn();
       await says(publishScreen(), "這篇筆記有 51 張圖片，一篇文章最多 50 張。");
       await expect.element(publishButton()).toBeDisabled();
-      expect(read.mock.calls.filter(([path]) => path.endsWith(".png"))).toEqual([]);
+      expect(asked).toEqual([]);
+      const few = names.slice(0, 3);
+      await writeElsewhere(server, few.map((name) => `![[${name}]]\n\n`).join(""));
+      // `expect.element` waits long enough for a slow browser to draw the note anew.
+      await expect.element(publishScreen().getByText("正在讀取圖片…")).toBeVisible();
+      await expect.element(publishButton()).toBeDisabled();
+      letGo();
+      await expect.element(publishScreen().getByText("3 張圖片會一起放上去。")).toBeVisible();
+      await expect.element(publishButton()).toBeEnabled();
+      expect(asked.toSorted()).toEqual(few);
+    });
+
+    test("changed since they were seen, nothing is sent, and they are shown anew", async () => {
+      const { server, publishing } = await ready("![[我的 貓.png]]\n");
+      const vault = server.vault("筆記庫").asDevice("手機");
+      const read = await vault.read(CAT);
+      const version = read._tag === "Ok" ? read.value.version : panic("no image");
+      await visit(server, OPEN);
+      await fillIn();
+      await expect.element(publishButton()).toBeEnabled();
+      await vault.write(CAT, COFFEE_BEANS_JPG, version);
+      await publishButton().click();
+      await says(notice(), "看過之後，筆記、圖片或設定又被改過，要先再看一次。");
+      expect(publishing.repo().size).toBe(0);
+      await notice().getByRole("button", { name: "再試一次" }).click();
+      await expect.element(publishButton()).toBeEnabled();
+      await publishButton().click();
+      await says(notice(), "已發布「貓」。");
+      expect([...publishing.repo().values()]).toContain(await sha256Hex(COFFEE_BEANS_JPG));
     });
   });
 

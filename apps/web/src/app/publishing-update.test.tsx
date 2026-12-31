@@ -7,7 +7,16 @@ import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import type { FakePublishing } from "@kushi/core/workflows/publishing/fake-publishing.ts";
-import { ADDRESS, NOTE, PLACE, REPO } from "@kushi/core/workflows/publishing/publishing-testing.ts";
+import {
+  ADDRESS,
+  articleWith,
+  IS,
+  NOTE,
+  noteWith,
+  PLACE,
+  REPO,
+  WAS,
+} from "@kushi/core/workflows/publishing/publishing-testing.ts";
 import type { FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { sha256Hex } from "../adapters/sha256.ts";
 import { forgetDevices, newDevice, visit } from "./events/testing.ts";
@@ -24,33 +33,23 @@ afterEach(async () => {
 const UPDATE = "更新網站上的文章…";
 const PATH = notePath(NOTE);
 const CHANGED = "有修改還沒更新";
-/** What the site shows of it, and what only the note has. */
-const SHOWN = "title: 貓\ndate: 2026-12-20\ncategories:\n  - life\n";
-const OWN = `published: ${ADDRESS}\npublished_to: ${PLACE}\n`;
-const noteWith = (body: string, shown = SHOWN) => `---\n${shown}${OWN}---\n# 貓\n\n${body}`;
-const articleWith = (body: string, shown = SHOWN) => `---\n${shown}---\n\n${body}`;
-const WAS = "牠叫小黑。\n";
-const IS = "牠叫小白。\n";
 
 /** The vault with a note whose article was sent when it said `sent`, and that says `now`. */
 const ready = async ({
   now = IS,
   sent = WAS,
-  at = NOTE,
   images = {},
-  ...more
 }: {
   readonly now?: string;
   readonly sent?: string;
-  readonly at?: string;
   readonly images?: Readonly<Record<string, string>>;
-} & NonNullable<Parameters<typeof publishingServer>[1]> = {}) => {
-  const all = publishingServer({ [at]: noteWith(now) }, more);
+} = {}) => {
+  const all = publishingServer({ [NOTE]: noteWith(now) });
   const first = { day: "2026-12-20", name: "cat" };
   await all.publishing.sentBefore({ [PLACE]: articleWith(sent), ...images }, first);
   return all;
 };
-const open = (server: FakeKushiServer, at = NOTE) => visit(server, `/n/${at}`);
+const open = (server: FakeKushiServer) => visit(server, `/n/${NOTE}`);
 
 const writeElsewhere = async (server: FakeKushiServer, text: string, path = PATH) => {
   const read = await server.vault("筆記庫").read(path);

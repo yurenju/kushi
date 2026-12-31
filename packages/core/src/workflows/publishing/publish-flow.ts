@@ -90,6 +90,8 @@ export type PublishFlow = {
   readonly send: (sending: Sending) => Promise<void>;
   /** The question whether to write over a change closed, whatever was chosen. */
   readonly askingClosed: () => void;
+  /** Writes over the change that was asked about: the person agreed to lose what it tells. */
+  readonly overwrite: (asking: Overwriting) => Promise<void>;
   /** Asks whether to take the article of the note open at `path` down (取消發布), telling what goes with it. */
   readonly takeDown: (path: NotePath) => Promise<void>;
   /** The question whether to take an article down closed, whatever was chosen. */
@@ -369,6 +371,8 @@ export const createPublishFlow = (using: {
     screenClosed: () => become({ screen: undefined }),
     send,
     askingClosed: () => become({ asking: undefined }),
+    overwrite: (asking) =>
+      send({ ...asking, body: { ...asking.body, update: { overwrite: asking.changed.state } } }),
     takeDown,
     takingDownClosed: () => {
       looking = undefined;

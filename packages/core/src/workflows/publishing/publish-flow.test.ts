@@ -105,6 +105,36 @@ describe("publishing", () => {
     expect(flow.getSnapshot().drafts.size).toBe(0);
   });
 
+  test("left since, the note is opened again to try again, with what was filled in", async () => {
+    const { publish, close, tryAgain, opened, screen, flow, publishing } = await openPublishing({
+      [NOTE]: TEXT,
+    });
+    publishing.failNext("limited");
+    await publish("my-cat");
+    close();
+    await tryAgain();
+    expect(opened).toEqual([NOTE]);
+    expect(screen()?.path).toBe(NOTE);
+    expect(flow.getSnapshot().drafts.get(notePath(NOTE))?.name).toBe("my-cat");
+  });
+
+  test("left, and moved elsewhere since, the note is waited for ten seconds, and told to be gone", async () => {
+    const { publish, close, phone, tryAgain, opened, wait, told, lastNews, screen, publishing } =
+      await openPublishing({ [NOTE]: TEXT });
+    publishing.failNext("limited");
+    await publish();
+    close();
+    await phone.move(notePath(NOTE), notePath("歸檔/貓.md"), { links: "keep" });
+    await done();
+    await tryAgain();
+    expect(opened).toEqual([NOTE]);
+    await wait(9999);
+    expect(told.at(-1)?._tag).toBe("Over");
+    await wait(1);
+    lastNews("NoteGone");
+    expect(screen()).toBeUndefined();
+  });
+
   test("whose settings changed elsewhere, it is shown anew before it is sent", async () => {
     const { start, seen, textOf, writeElsewhere, lastNews, tryAgain, publishing } =
       await openPublishing({ [NOTE]: TEXT });
@@ -171,6 +201,15 @@ describe("publishing", () => {
 });
 
 describe("updating", () => {
+  test("on a server from before it, it tells that it cannot, and nothing opens", async () => {
+    const { start, lastNews, screen, opened, publishing } = await openPublished();
+    publishing.becomeOlder();
+    await start();
+    lastNews("CannotUpdate");
+    expect(screen()).toBeUndefined();
+    expect(opened).toEqual([]);
+  });
+
   test("moved, called otherwise, and with other settings, it is the same article", async () => {
     const at = "歸檔/換了名字.md";
     const { textOf, writeElsewhere, publish, lastNews, publishing } = await openPublished({ at });

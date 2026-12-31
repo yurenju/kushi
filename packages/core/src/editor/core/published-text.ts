@@ -230,10 +230,11 @@ export const publishedText = (
       if (link.kind === "external") embedsInLink(text, link).forEach(showImage);
       if (staysLink(link)) continue;
       // `![a](b.pdf)`: a file embedded that is no image, which reads as a link with a `!`.
-      const isEmbed = link.kind === "external" && text[link.from - 1] === "!";
+      const isMarkdownEmbed = link.kind === "external" && text[link.from - 1] === "!";
       // An image Kushi reads as none (`![a [b]](c.png)`, `![](c.png?raw=1)`) is left for `unconvertedIn`.
-      if (isEmbed && link.kind === "external" && isImage(link.url)) continue;
-      const from = link.from - (isEmbed ? 1 : 0);
+      if (isMarkdownEmbed && isImage(link.url)) continue;
+      const from = link.from - (isMarkdownEmbed ? 1 : 0);
+      const isEmbed = isMarkdownEmbed || (link.kind === "internal" && link.embed === true);
       found.push({ from, says: textOf(text, link), isEmbed });
       cuts.push({ from, to: link.from, text: "" }, ...cutsOf(link));
     }

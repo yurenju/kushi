@@ -40,3 +40,10 @@ test("callouts are not kept: they open as they are written", () => {
 test("with nothing kept, only callouts are folded", () => {
   expect(foldedLines(openWithFolds(note(NOTE), undefined))).toEqual([]);
 });
+
+test("a note embedded is kept by its line: where that is now, or unfolded where it says something else", () => {
+  const lines = ["前", "![[甲]]", "- 項", "\t- 下"];
+  const kept = keptFoldsOf(toggleFold(open(lines), 1));
+  expect(foldedLines(openWithFolds(note(["新", ...lines]), kept))).toEqual([2]);
+  expect(foldedLines(openWithFolds(note(lines.with(1, "![[乙]]")), kept))).toEqual([]);
+});

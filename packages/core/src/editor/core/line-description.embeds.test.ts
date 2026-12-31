@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { describeLine, embedsOf } from "./index.ts";
+import { describeLine, embedsOf, noteEmbedAt, parseNoteText } from "./index.ts";
 
 /**
  * The line as a compact string: embeds in angle brackets with a `!`, inline
@@ -45,20 +45,27 @@ describe("embeds in a line's description", () => {
     },
   );
 
-  test("![[ ]] of a note, a PDF or a file without an extension is plain text", () => {
-    for (const text of ["![[某筆記]]", "![[x.pdf]]", "![[某筆記.md]]", "![[png]]", "![[.png]]"]) {
+  test("![[ ]] of a PDF or another file that is no note is plain text", () => {
+    for (const text of [
+      "![[x.pdf]]",
+      "![[白板.canvas]]",
+      "![[a/錄音.M4A#t=3]]",
+      "![[.png]]",
+      "![[]]",
+      "![[#]]",
+    ]) {
       expect(shape(text)).toBe(text);
     }
   });
 
-  test("![[ ]] of any file but an image is still found, as a file embed a move rewrites", () => {
+  test("it is still found, as a file embed a move rewrites", () => {
     const fileTargets = (text: string) =>
       (describeLine(text).fileEmbeds ?? []).map((embed) => embed.target);
-    expect(fileTargets("看 ![[某筆記#標題|別名]] 和 ![[x.pdf]]")).toEqual(["某筆記", "x.pdf"]);
-    expect(fileTargets("- ![[某筆記]]")).toEqual(["某筆記"]);
-    expect(fileTargets("![[a.png]]")).toEqual([]);
-    expect(fileTargets("`![[某筆記]]`")).toEqual([]);
-    expect(describeLine("![[某筆記]]").embedOnly).toBeUndefined();
+    expect(fileTargets("看 ![[白板.canvas|別名]] 和 ![[x.pdf]]")).toEqual(["白板.canvas", "x.pdf"]);
+    expect(fileTargets("- ![[x.pdf]]")).toEqual(["x.pdf"]);
+    expect(fileTargets("![[a.png]] ![[某筆記]]")).toEqual([]);
+    expect(fileTargets("`![[x.pdf]]`")).toEqual([]);
+    expect(describeLine("![[x.pdf]]").embedOnly).toBeUndefined();
     expect(describeLine("純文字")).not.toHaveProperty("fileEmbeds");
   });
 
@@ -194,5 +201,96 @@ describe("![alt](destination) embeds", () => {
 
   test("a line of ![alt](destination) embeds only holds embeds only", () => {
     expect(describeLine("![](a.png) ![](https://x.tw/b)").embedOnly).toBe(true);
+  });
+});
+
+describe("![[ ]] of a note", () => {
+  const links = (text: string) => [
+    ...new Set(describeLine(text).spans.flatMap((span) => (span.link ? [span.link] : []))),
+  ];
+  const read = (text: string) =>
+    links(text).map((link) => [
+      text.slice(link.from, link.to),
+      text.slice(link.text.from, link.text.to),
+    ]);
+
+  test("is an internal link that starts at its !, and shows what [[ ]] would", () => {
+    expect(links("![[某筆記]]")).toEqual([
+      {
+        kind: "internal",
+        embed: true,
+        from: 0,
+        to: 8,
+        text: { from: 3, to: 6 },
+        destination: { from: 3, to: 6 },
+        file: { from: 3, to: 6 },
+        separators: [],
+      },
+    ]);
+    expect(read("看 ![[a/某筆記#標題|別名]] 和 ![[#段落]]")).toEqual([
+      ["![[a/某筆記#標題|別名]]", "別名"],
+      ["![[#段落]]", "段落"],
+    ]);
+  });
+
+  test("may have a dot in its name, or its extension written out", () => {
+    for (const name of ["某筆記.md", "Node.js", "v1.2", "png", "1. 緣起"]) {
+      expect(read(`![[${name}]]`)).toEqual([[`![[${name}]]`, name]]);
+    }
+  });
+
+  test("is one wherever it is: in a list, a quote, a heading or a cell, but not in code", () => {
+    for (const before of ["- ", "> ", "# ", "文字", "**", "| "]) {
+      expect(read(`${before}![[某筆記]]`)).toEqual([["![[某筆記]]", "某筆記"]]);
+    }
+    expect(read("`![[某筆記]]`")).toEqual([]);
+    expect(shape("\\![[某筆記]]")).toBe("\\![[某筆記]]");
+  });
+
+  test("is no embed of an image: nothing goes below its line for it", () => {
+    expect(describeLine("![[某筆記]]").embedOnly).toBeUndefined();
+    expect(targets("![[某筆記]]")).toEqual([]);
+  });
+});
+
+describe("the note embedded on a line of its own", () => {
+  const at = (text: string, line = 0) => noteEmbedAt(parseNoteText(text), line);
+
+  test.each([
+    ["![[某筆記]]", { target: "某筆記", subpath: "" }],
+    [" ![[a/某筆記.md]]  ", { target: "a/某筆記.md", subpath: "" }],
+    ["![[某筆記|別名]]", { target: "某筆記", subpath: "" }],
+    ["![[某筆記#一#二]]", { target: "某筆記", subpath: "#一#二" }],
+    ["![[某筆記#^a1|別名]]", { target: "某筆記", subpath: "#^a1" }],
+    ["![[#段落]]", { target: "", subpath: "#段落" }],
+  ])("%j is of %j", (text, embed) => {
+    expect(at(text)).toMatchObject(embed);
+  });
+
+  test.each([
+    "看 ![[某筆記]]",
+    "![[某筆記]]。",
+    "![[某筆記]] ![[另一篇]]",
+    "![[某筆記]] ![[a.png]]",
+    "- ![[某筆記]]",
+    "  ![[某筆記]]",
+    "> ![[某筆記]]",
+    "> [!note]\n> ![[某筆記]]",
+    "# ![[某筆記]]",
+    "| ![[某筆記]] |\n| --- |",
+    "[[某筆記]]",
+    "![[a.png]]",
+    "![[x.pdf]]",
+    "**![[某筆記]]**",
+    "",
+  ])("%j has none", (text) => {
+    expect(
+      at(text, text.split("\n").length === 2 && text.startsWith("> [") ? 1 : 0),
+    ).toBeUndefined();
+  });
+
+  test("a line of a code block or of the properties has none", () => {
+    expect(at("---\n![[某筆記]]\n---\n", 1)).toBeUndefined();
+    expect(at("```\n![[某筆記]]\n```", 1)).toBeUndefined();
   });
 });

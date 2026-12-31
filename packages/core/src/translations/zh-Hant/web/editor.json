@@ -11,6 +11,30 @@
     "from": "Can’t load {file}",
     "text": "無法載入 {file}"
   },
+  "openEmbedded": {
+    "from": "Open {note}",
+    "text": "開啟「{note}」"
+  },
+  "embedMissing": {
+    "from": "Can’t find “{note}”",
+    "text": "找不到「{note}」"
+  },
+  "embedOffline": {
+    "from": "Can’t show this offline",
+    "text": "離線時無法顯示"
+  },
+  "embedUnloadable": {
+    "from": "Can’t load this",
+    "text": "無法載入"
+  },
+  "embedEmpty": {
+    "from": "This note is empty",
+    "text": "這篇筆記沒有內容"
+  },
+  "embedNoSection": {
+    "from": "“{note}” has no “{section}”",
+    "text": "「{note}」裡找不到「{section}」"
+  },
   "suggestions": {
     "from": "Link suggestions",
     "text": "連結建議"

@@ -454,6 +454,11 @@
     padding-inline: var(--space-5);
   }
 
+  /* From edge to edge of the screen. */
+  & .kushi-editor:not(.task-description > *) .kushi-note-embed {
+    border-radius: 0;
+  }
+
   & .kushi-editor:not(.task-description > *) {
     --level-gap: var(--level-gap-tight);
     --level-chevron: var(--level-chevron-tight);

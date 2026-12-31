@@ -1,6 +1,9 @@
 import {
+  changeBetween,
   foldsOnOpening,
+  type LineRange,
   noteBody,
+  type NoteFolds,
   parseNote,
   sectionLines,
   topLines,
@@ -16,6 +19,7 @@ import { lineElementsOf } from "./dom-position.ts";
 import {
   CALLOUT_TOGGLE_CLASS,
   CODE_COPY_CLASS,
+  renderChange,
   renderNote,
   showFolds,
   TABLE_TOGGLE_CLASS,
@@ -51,6 +55,8 @@ export const boxLineAt = (target: EventTarget | null): number | undefined => {
 export type ReadOnlyNote = {
   /** Draws `text`, a note's, in place of what was drawn; an image drawn before and still there stays. */
   readonly show: (text: string, part?: ShownPart) => void;
+  /** Draws lines `range` of the note of `folds`: only those that are not drawn already. */
+  readonly draw: (folds: NoteFolds, range: LineRange) => void;
   /** Fills in the images it embeds, those it embeds later too, from `images`. */
   readonly showImages: (images: ImageSource) => void;
   /** Reads again the images that could not be shown, if there are any. */
@@ -74,7 +80,26 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
     source = from;
     images = attachEmbedImages(root, from);
   };
+  let drawn: { readonly note: NoteFolds["note"]; readonly range: LineRange } | undefined;
+  const draw = (folds: NoteFolds, range: LineRange) => {
+    const { note } = folds;
+    if (drawn === undefined) renderNote(root, note, range);
+    else {
+      const parts = { before: drawn.range, now: range };
+      renderChange(root, note, changeBetween(drawn.note, note), undefined, undefined, parts);
+    }
+    drawn = { note, range };
+    showFolds(root, folds, range);
+    const buttons = root.querySelectorAll(`.${CODE_COPY_CLASS}, .${TABLE_TOGGLE_CLASS}`);
+    for (const button of buttons) button.remove();
+    for (const toggle of root.querySelectorAll<HTMLButtonElement>(`.${CALLOUT_TOGGLE_CLASS}`)) {
+      toggle.disabled = true;
+    }
+    pins.follow(lineElementsOf(root));
+    images?.sync();
+  };
   return {
+    draw,
     show: (text, { section, bodyOnly = false, unfolded = false, lines } = {}) => {
       const note = parseNote(text.replace(/^\uFEFF/, ""));
       const folds = unfolded
@@ -82,16 +107,7 @@ export const readOnlyNote = (root: HTMLElement): ReadOnlyNote => {
         : foldsOnOpening(note);
       const named = section === undefined ? undefined : sectionLines(note, section);
       const all = named ?? (bodyOnly ? noteBody(note) : wholeNote(note));
-      const range = lines === undefined ? all : topLines(folds, all, lines);
-      renderNote(root, note, range);
-      showFolds(root, folds, range);
-      const buttons = root.querySelectorAll(`.${CODE_COPY_CLASS}, .${TABLE_TOGGLE_CLASS}`);
-      for (const button of buttons) button.remove();
-      for (const toggle of root.querySelectorAll<HTMLButtonElement>(`.${CALLOUT_TOGGLE_CLASS}`)) {
-        toggle.disabled = true;
-      }
-      pins.follow(lineElementsOf(root));
-      images?.sync();
+      draw(folds, lines === undefined ? all : topLines(folds, all, lines));
     },
     showImages,
     retryImages: () => {

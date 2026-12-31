@@ -67,6 +67,23 @@ const again = async (vault: MemoryVault, path = "/n/甲.md") => {
 };
 
 describe("back at a note", () => {
+  test("a note embedded that was folded is, also after a reload and in a note renamed", async () => {
+    const vault = notes({ "甲.md": "前\n![[乙]]\n後", "乙.md": "乙的內容", "丙.md": "別的" });
+    const chevron = () => document.querySelector<HTMLElement>(".kushi-note-embed-fold");
+    const isFolded = () => chevron()?.ariaExpanded === "false";
+    await openAppOn(vault, "/n/甲.md");
+    await expect.poll(chevron).not.toBeNull();
+    await userEvent.click(chevron() ?? panic("no chevron"));
+    expect(isFolded()).toBe(true);
+    await openRow("丙");
+    await openRow("甲");
+    await expect.poll(isFolded).toBe(true);
+    await renameRow("甲", "丁.md");
+    await expect.poll(() => vault.textOf("丁.md")).toBeDefined();
+    await again(vault, "/n/丁.md");
+    await expect.poll(isFolded).toBe(true);
+  });
+
   test("what was folded is, and nothing else, also once Kushi is loaded again", async () => {
     const vault = notes();
     await openAppOn(vault, "/n/甲.md");

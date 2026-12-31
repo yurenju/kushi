@@ -8,7 +8,7 @@ import {
 import { foldablesIn, foldsOnOpening, foldTitle, type NoteFolds, withSections } from "./folds.ts";
 import type { NoteText } from "./note-text.ts";
 
-/** The headings and list items among what folds: a callout is not kept, its `-` or `+` says how it opens. */
+/** The headings, list items and embedded notes among what folds: a callout is not kept, its `-` or `+` says how it opens. */
 const titlesOf = (folds: NoteFolds, isOne: (line: number) => boolean): FoldTitle[] =>
   foldablesIn(folds).flatMap(({ kind, from }) =>
     kind !== "callout" && isOne(from)
@@ -20,7 +20,7 @@ const titlesOf = (folds: NoteFolds, isOne: (line: number) => boolean): FoldTitle
 export const keptFoldsOf = (folds: NoteFolds): KeptFolds =>
   folds.folded.size === 0 ? [] : keptFolds(titlesOf(folds, (line) => folds.folded.has(line)));
 
-/** The folds `note` opens with where `kept` was kept of it: headings and list items as they were, callouts as they are written. */
+/** The folds `note` opens with where `kept` was kept of it: headings, list items and embedded notes as they were, callouts as they are written. */
 export const openWithFolds = (note: NoteText, kept: KeptFolds | undefined): NoteFolds => {
   const folds = withSections(foldsOnOpening(note));
   if (kept === undefined || kept.length === 0) return folds;

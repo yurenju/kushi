@@ -18,11 +18,10 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import type { Capabilities } from "@kushi/core/sync/capabilities.ts";
 import type { LinkFiles } from "../../editor/view/index.ts";
 import type { ComingBack } from "../vault/coming-back.ts";
-import { createListedVersions, createNoteReads, type NoteOutcome } from "../vault/note-reads.ts";
+import type { NoteOutcome } from "../vault/note-reads.ts";
+import { createNoteTexts } from "../vault/note-texts.ts";
 import type { OpenNotes } from "../vault/open-notes.ts";
-import type { ReadsByVersion } from "../vault/reads-by-version.ts";
 import type { VaultListing } from "../vault/vault-listing.ts";
-import { onReachedAgain } from "@kushi/core/sync/remote-sync.ts";
 import { onReadAgain } from "@kushi/core/workflows/read-again.ts";
 import type { CanvasStore } from "@kushi/core/workflows/canvas/canvas-store.ts";
 import { createDrawQueue, type DrawQueue } from "./draw-queue.ts";
@@ -60,8 +59,6 @@ export const createCanvasReads = (options: {
   readonly store: CanvasStore;
 }): CanvasReads => {
   const { vault, listing, openNotes, store } = options;
-  const listed = createListedVersions(listing);
-  const noteListeners = new Map<NotePath, Set<() => void>>();
   const restListeners = new Set<() => void>();
   const retries = new Set<() => void>();
   const drawing = createDrawQueue();
@@ -83,23 +80,15 @@ export const createCanvasReads = (options: {
     });
   };
 
-  const notes: ReadsByVersion<NoteOutcome> = createNoteReads<NoteOutcome>({
+  const { capabilities } = options;
+  const notes = createNoteTexts({
     vault,
-    capabilities: options.capabilities,
+    capabilities,
+    listing,
+    openNotes,
     wanted,
-    listed,
-    // A text that was read stays while it cannot be read again.
-    keep: (path, outcome) =>
-      outcome._tag === "Read" || notes.of(path)?._tag !== "Read" || outcome._tag === "NotText"
-        ? outcome
-        : notes.of(path),
-    changed: (paths) => {
-      for (const path of paths) for (const listener of noteListeners.get(path) ?? []) listener();
-    },
+    followsTyping: false,
   });
-
-  /** What is typed and not written yet, the same object for the same text. */
-  const unwritten = new Map<NotePath, NoteOutcome & { readonly _tag: "Read" }>();
 
   return {
     start: () => {
@@ -109,13 +98,7 @@ export const createCanvasReads = (options: {
           notes.readWanted();
           for (const listener of restListeners) listener();
         }),
-        listing.subscribe(notes.tryAgain),
-        // Told after `subscribe`'s of a listing, and of a write alone.
-        listing.subscribeNoteListFiles(notes.readWanted),
-        onReachedAgain(vault, () => {
-          notes.tryAgain();
-          notes.readWanted();
-        }),
+        notes.start(),
         onReadAgain(vault, options.comingBack, async () => {
           for (const retry of retries) retry();
         }),
@@ -126,27 +109,15 @@ export const createCanvasReads = (options: {
         for (const stop of stops) stop();
       };
     },
-    note: (path) => {
-      const text = openNotes.get(path)?.text() ?? openNotes.unwrittenText(path);
-      if (text === undefined) return notes.of(path);
-      const last = unwritten.get(path);
-      if (last?.text === text) return last;
-      const outcome = { _tag: "Read", text } as const;
-      unwritten.set(path, outcome);
-      return outcome;
-    },
-    subscribeNote: (path, listener) => {
-      const ofPath = noteListeners.get(path) ?? new Set();
-      noteListeners.set(path, ofPath.add(listener));
-      return () => ofPath.delete(listener);
-    },
+    note: notes.of,
+    subscribeNote: notes.subscribe,
     restsOn: (id) => rested.has(id),
     subscribeRest: (listener) => {
       restListeners.add(listener);
       return () => restListeners.delete(listener);
     },
     images: createImageReads(vault),
-    versionOf: (path) => listed().get(path),
+    versionOf: (path) => notes.listed().get(path),
     subscribeVersions: listing.subscribeNoteListFiles,
     onRetry: (retry) => {
       retries.add(retry);

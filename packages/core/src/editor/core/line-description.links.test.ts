@@ -182,16 +182,8 @@ describe("internal links", () => {
 });
 
 describe("internal links, plain text and parsing order", () => {
-  test("an embed ![[ ]] of a note, an unclosed [[, and [[ ]] that shows nothing are plain text", () => {
-    for (const text of [
-      "![[筆記]]",
-      "[[筆記]",
-      "[[筆記",
-      "[[]]",
-      "[[#]]",
-      "[[筆記|]]",
-      "[[a[b]]",
-    ]) {
+  test("an unclosed [[, and [[ ]] that shows nothing are plain text", () => {
+    for (const text of ["[[筆記]", "[[筆記", "[[]]", "[[#]]", "[[筆記|]]", "[[a[b]]"]) {
       expect(shape(text)).toBe(text);
     }
   });

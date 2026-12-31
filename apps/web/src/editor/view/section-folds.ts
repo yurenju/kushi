@@ -8,7 +8,7 @@ import {
   type NoteText,
   outlineAt,
 } from "@kushi/core/editor/core/index.ts";
-import { FIGURES_CLASS, LINE_CLASS, lineElementsOf } from "./dom-position.ts";
+import { FIGURES_CLASS, LINE_CLASS, lineElementsOf, NOTE_EMBED_CLASS } from "./dom-position.ts";
 import { readsAs } from "./render.ts";
 import { TASK_TAG_CLASS } from "./task-tags.ts";
 
@@ -18,6 +18,7 @@ import { TASK_TAG_CLASS } from "./task-tags.ts";
  * stays in the page, as `hidden="until-found"`: the browser's find in page
  * still finds it, and tells with `beforematch` before it shows it. Callouts
  * are drawn by render.ts instead: they have an element of their own to fold.
+ * So are notes embedded (嵌入), by note-embeds.ts.
  */
 
 /** Folds and unfolds the heading or list item it is in: a chevron beside the text, outside its flow. */
@@ -120,11 +121,14 @@ const showHidden = (root: HTMLElement, folds: NoteFolds, hides: boolean): void =
   let isHidden = false;
   let findable = 0;
   for (const child of root.children) {
-    const count = child.classList.contains(LINE_CLASS)
-      ? 1
-      : child.classList.contains(FIGURES_CLASS)
-        ? 0
-        : child.getElementsByClassName(LINE_CLASS).length;
+    // The lines of a note embedded are not this note's: only the one that embeds it.
+    const isEmbed = child.classList.contains(NOTE_EMBED_CLASS);
+    const count =
+      isEmbed || child.classList.contains(LINE_CLASS)
+        ? 1
+        : child.classList.contains(FIGURES_CLASS)
+          ? 0
+          : child.getElementsByClassName(LINE_CLASS).length;
     // Images go with the line above them, whose own they are.
     if (count > 0) {
       const around = foldAround(folds, line);
@@ -132,9 +136,8 @@ const showHidden = (root: HTMLElement, folds: NoteFolds, hides: boolean): void =
     }
     line += count;
     // Hidden on its own before it came to be in a table, say: what it is in now hides it.
-    for (const inner of child.querySelectorAll(`.${LINE_CLASS}[hidden]`)) {
-      inner.removeAttribute("hidden");
-    }
+    const inner = isEmbed ? `:scope > .${LINE_CLASS}[hidden]` : `.${LINE_CLASS}[hidden]`;
+    for (const shown of child.querySelectorAll(inner)) shown.removeAttribute("hidden");
     if (child.hasAttribute("hidden") === isHidden) continue;
     if (!isHidden) {
       child.removeAttribute("hidden");
@@ -159,7 +162,7 @@ export const showSectionFolds = (root: HTMLElement, folds: NoteFolds): void => {
   const now = new Set<HTMLElement>();
   let hides = false;
   for (const { kind, from: index } of foldablesIn(folds)) {
-    if (kind === "callout") continue;
+    if (kind === "callout" || kind === "embed") continue;
     const line = lines[index] ?? panic(`line ${index} is not drawn`);
     now.add(line);
     before.delete(line);

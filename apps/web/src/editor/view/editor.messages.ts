@@ -14,6 +14,33 @@ export const editorMessages = defineMessages("editor", {
     about: "In place of an image. {file} is its file’s name",
     en: "Can’t load {file}",
   },
+  openEmbedded: {
+    about:
+      "aria-label of the button on the title of a note embedded in another: opens that note. {note} is its name",
+    en: "Open {note}",
+  },
+  embedMissing: {
+    about:
+      "Under the title of a note embedded in another, in place of its text: the vault has no such note. {note} is the name written",
+    en: "Can’t find “{note}”",
+  },
+  embedOffline: {
+    about: "Under the title of a note embedded in another, in place of its text",
+    en: "Can’t show this offline",
+  },
+  embedUnloadable: {
+    about: "Under the title of a note embedded in another, in place of its text",
+    en: "Can’t load this",
+  },
+  embedEmpty: {
+    about: "Under the title of a note embedded in another: there is no text in it",
+    en: "This note is empty",
+  },
+  embedNoSection: {
+    about:
+      "Under the title of a part of a note embedded in another, in place of its text. {note} is the note’s name, {section} the heading or block of it that is not there",
+    en: "“{note}” has no “{section}”",
+  },
   suggestions: {
     about: "aria-label of the list of files to link to, which opens on typing [[",
     en: "Link suggestions",

@@ -21,6 +21,7 @@ import { afterPaint } from "./after-paint.ts";
 import { useComingBack } from "./coming-back.ts";
 import { DayNotePlace, type PlaceToSay } from "./day-note-place.tsx";
 import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
+import { useEmbeddedNotes } from "./embedded-notes.tsx";
 import { useImageStore } from "./image-store.ts";
 import { useToWebp } from "./to-webp.ts";
 import { useNoteImageMenu } from "./note-image-menu.tsx";
@@ -105,6 +106,7 @@ export const NoteEditor = (
   const recorder = useRecorder();
   const imageStore = useImageStore();
   const toWebp = useToWebp();
+  const embeddedNotes = useEmbeddedNotes();
   const taskStore = useTaskStore();
   const matchedRecords = useMatchedRecords();
   const [lineTask, setLineTask] = useState<LineTaskChoice>();
@@ -146,6 +148,7 @@ export const NoteEditor = (
       openInUse: panes.open,
       imageStore,
       toWebp,
+      embeddedNotes,
     };
     const openHere = () => {
       if (file !== undefined) return openForPanes({ vault, path: openAt, file }, services);
@@ -192,6 +195,7 @@ export const NoteEditor = (
     recorder,
     imageStore,
     toWebp,
+    embeddedNotes,
     taskStore,
     matchedRecords,
     ask,

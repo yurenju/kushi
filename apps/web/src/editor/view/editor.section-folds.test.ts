@@ -571,10 +571,10 @@ describe("folding list items", () => {
   test("全部收合 leaves lists as they are, 全部展開 opens them", async () => {
     const view = mount("# 一\n- 甲\n  - 乙\n# 二\n- 丙\n  - 丁");
     await press(view, 1);
-    view.folding()?.foldAll();
+    view.folding()?.foldAll?.();
     await view.settled();
     expect(foldedIn(view)).toEqual([0, 1, 3]);
-    view.folding()?.unfoldAll();
+    view.folding()?.unfoldAll?.();
     await view.settled();
     expect(foldedIn(view)).toEqual([]);
   });

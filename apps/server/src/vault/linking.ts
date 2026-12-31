@@ -1,6 +1,6 @@
 // Linking a task to a folder (連結目錄, ADR 0023) for an agent: what is to be
 // written in its main note (主筆記), by the same rules as in the app
-// (apps/web/src/app/tasks/link-folder.ts). Nothing is written here.
+// (packages/core/src/workflows/tasks/link-folder.ts). Nothing is written here.
 import { saysDay, fromTemplate } from "@kushi/core/core/daily-notes/index.ts";
 import { vaultFilesOfPaths } from "@kushi/core/core/links/index.ts";
 import type { SettingsFile } from "@kushi/core/core/settings/index.ts";

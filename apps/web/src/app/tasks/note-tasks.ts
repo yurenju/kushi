@@ -23,13 +23,16 @@ import {
 } from "@kushi/core/editor/core/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { mayHaveTaskLines } from "@kushi/core/sync/index.ts";
+import { askingBelow, type StatusQuestion } from "@kushi/core/workflows/tasks/asking-below.ts";
+import { type Removal, removeTask } from "@kushi/core/workflows/tasks/remove-task.ts";
+import type { EditOf } from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import type { EditorView, NoteTasks, TaskTag } from "../../editor/view/index.ts";
 import type { Notices } from "../notice/notices.ts";
-import { dismissDeleted, removeTask, type Removal, sayDeleted } from "./delete-task.ts";
+import { dismissDeleted, sayDeleted } from "./delete-task.ts";
 import type { MatchedRecords } from "./matched-records.ts";
 import type { MovingTask } from "./move-task.tsx";
-import { askingBelow, type StatusQuestion } from "./status-question.tsx";
-import type { EditOf, TaskStore } from "./task-store.ts";
+import { taskNoticesIn } from "./task-notices.ts";
+import type { TaskStore } from "./task-store.ts";
 import { watchToday } from "./use-today.ts";
 import { dayLabel } from "../days/day-text.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -147,7 +150,7 @@ export const createTasksOfNote = (options: {
 
   /** Deletes the task `id` and those below it, its line being linked to it no more. */
   const remove = (id: string): Removal | undefined => {
-    const removal = removeTask(store, notices, id);
+    const removal = removeTask(store, taskNoticesIn(notices), id);
     // Nothing deleted, nothing for undo to bring back.
     if (removal === undefined) removals.delete(id);
     else removals.set(id, removal);

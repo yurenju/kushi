@@ -1,7 +1,8 @@
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
+import type { TasksOff } from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import { unreadableText } from "../vault/unreadable-text.ts";
-import { type TasksOff, useTaskStore } from "./task-store.ts";
+import { useTaskStore } from "./task-store.ts";
 import "../styles/tasks.css";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";

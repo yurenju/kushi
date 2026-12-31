@@ -6,8 +6,9 @@ import {
   taskName,
 } from "@kushi/core/core/tasks/index.ts";
 import { folderOf, nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import type { TasksOff } from "@kushi/core/workflows/tasks/saved-tasks.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
-import { type TasksOff, useTasks, useTaskStore } from "./task-store.ts";
+import { useTasks, useTaskStore } from "./task-store.ts";
 
 /** Whose main note (主筆記) a note is. */
 export type MainNoteOf =

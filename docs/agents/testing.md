@@ -23,7 +23,7 @@ KUSHI_EXPECT_RED=1 pnpm exec vitest run --project browser <測試檔> -t "<測�
   - 任何檔案讀進來再存回去，每個 byte 都一樣，包括任意 Unicode、CRLF、行尾空白、沒有結尾換行。
   - 任何一次編輯，只有被碰到的那幾列會改變。
 - 手感規則盡量寫在這一層驗證。它跑得快，也測得徹底。
-- 流程（`workflows/`）從它的公開介面測看得到的行為：寫進檔案的內容、回報了什麼事（`tell`）。「顯示成哪一句話、按哪個按鈕」是 `app/` 的事，在瀏覽器測。寫法見 `packages/core/src/workflows/canvas/canvas-session.test.ts`，它用的筆記庫、時鐘和「使用者做的事」在同一個目錄的 `canvas-testing.ts`。
+- 流程（`workflows/`）從它的公開介面測看得到的行為：寫進檔案的內容、回報了什麼事（`tell`）。「顯示成哪一句話、按哪個按鈕」是 `app/` 的事，在瀏覽器測：把流程會回報的每一種情況列成一張表，比對整句文字、按鈕和通知的種類，不必打開整個 app（`apps/web/src/app/tasks/task-notices.test.ts`）。寫法見 `packages/core/src/workflows/canvas/canvas-session.test.ts`，它用的筆記庫、時鐘和「使用者做的事」在同一個目錄的 `canvas-testing.ts`。另一台裝置同時改了任務的情況見 `packages/core/src/workflows/tasks/saved-tasks.test.ts`。
 
 ## 伺服器（workerd）
 
@@ -45,7 +45,7 @@ KUSHI_EXPECT_RED=1 pnpm exec vitest run --project browser <測試檔> -t "<測�
 
 適用於 `apps/web`（`editor/view/`、`adapters/`、`app/`）和需要真實 DOM 的元件，用來驗證輸入事件和渲染。jsdom 模擬不出輸入法組字、選取範圍和版面，所以這一層不用 jsdom。
 
-新的瀏覽器測試，如果測的不是輸入、游標、版面、觸控、輸入法或真的檔案儲存，要寫明為什麼 Node 測不到。測得到就寫在 `packages/core`；程式還在 `app/` 時，先把流程搬到 `workflows/`。
+新的瀏覽器測試，如果測的不是輸入、游標、版面、觸控、輸入法或真的檔案儲存，要寫明為什麼 Node 測不到。測得到就寫在 `packages/core`；Canvas、發布和任務的流程已經在 `workflows/`，直接在那裡加測試；別的流程還在 `app/` 時，先搬過去。
 
 ### Chromium 與 Firefox
 

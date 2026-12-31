@@ -9,6 +9,7 @@ import type {
   OpenNoteText,
   OpenNoteTexts,
   Unwritten,
+  UnwrittenNotes,
 } from "@kushi/core/workflows/open-files.ts";
 import type { Folding } from "../../editor/view/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
@@ -68,6 +69,7 @@ export type NameEditor = { readonly inUse: () => boolean; readonly edit: () => v
  * would have the next save keep both versions.
  */
 export type OpenNotes = OpenCanvasFiles &
+  UnwrittenNotes &
   OpenNoteTexts<OpenNote> & {
     /** Adds the note open at `path`. Returns a function that removes it. */
     readonly add: (path: NotePath, note: OpenNote) => () => void;
@@ -102,8 +104,6 @@ export type OpenNotes = OpenCanvasFiles &
     readonly addNameEditor: (path: NotePath, name: NameEditor) => () => void;
     /** The text of the changes kept for the note at `path`, if any, which stay kept. */
     readonly unwrittenText: (path: NotePath) => string | undefined;
-    /** Whether changes are kept for the note at `path`. */
-    readonly hasUnwritten: (path: NotePath) => boolean;
     /** The notes changes are kept for. */
     readonly unwrittenPaths: () => readonly NotePath[];
     /** The text of an open note changed, its file was made, or one more pane shows it. */

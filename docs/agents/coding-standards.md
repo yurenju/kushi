@@ -37,7 +37,7 @@ repo 是 pnpm workspace（`pnpm-workspace.yaml`）：部署的東西放在 `apps
 2. `core/`：筆記庫、索引等領域邏輯，不碰 DOM（`@kushi/core`）
 3. `editor/core/`：編輯器的純核心，不碰 DOM（`@kushi/core`）
 4. `sync/`：同步協定與同步核心，不碰 DOM（`@kushi/core`）
-5. `workflows/`：app 的流程，例如 Canvas 什麼時候存檔、檔案被別的裝置改掉時怎麼辦，不碰 DOM（`@kushi/core`）
+5. `workflows/`：app 的流程，不碰 DOM（`@kushi/core`）。現在有存檔與衝突、Canvas（`canvas/`）、發布（`publishing/`）、任務（`tasks/`：任務庫的存檔與同步、連結目錄、完成或刪除時底下的子任務怎麼辦）
 6. `editor/view/`：編輯器的 DOM 層（`@kushi/web`）
 7. `adapters/`：檔案系統、wspc drive 等外部儲存（`@kushi/web`）
 8. `app/`：React 寫的 UI 外殼（`@kushi/web`）

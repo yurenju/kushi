@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect } from "react";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import type { ComingBackCheck, NoteChecks } from "@kushi/core/workflows/read-again.ts";
+import type { ComingBackCheck, NoteChecks, ReadsAfresh } from "@kushi/core/workflows/read-again.ts";
 
 /**
  * Brings what Kushi shows up to date with the vault when the person comes
@@ -8,20 +8,16 @@ import type { ComingBackCheck, NoteChecks } from "@kushi/core/workflows/read-aga
  * first, then the open notes, so a note found gone is off the tree by the
  * time a notice says so. Nothing watches the vault in between.
  */
-export type ComingBack = NoteChecks & {
-  /**
-   * Runs every check once, the tree's before the notes'. While a run is not
-   * done, another is skipped rather than queued.
-   */
-  readonly run: () => Promise<void>;
-  /**
-   * `run`, of all that is there now: after the one in progress, which may have read a file before
-   * what was just written there.
-   */
-  readonly runAfresh: () => Promise<void>;
-  /** Adds a check of the file tree. Returns a function that removes it. */
-  readonly checkTree: (check: ComingBackCheck) => () => void;
-};
+export type ComingBack = NoteChecks &
+  ReadsAfresh & {
+    /**
+     * Runs every check once, the tree's before the notes'. While a run is not
+     * done, another is skipped rather than queued.
+     */
+    readonly run: () => Promise<void>;
+    /** Adds a check of the file tree. Returns a function that removes it. */
+    readonly checkTree: (check: ComingBackCheck) => () => void;
+  };
 
 export const createComingBack = (): ComingBack => {
   const treeChecks = new Set<ComingBackCheck>();

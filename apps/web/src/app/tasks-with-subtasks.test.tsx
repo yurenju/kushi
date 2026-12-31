@@ -119,25 +119,6 @@ describe("done, with some below it still to do", () => {
     expect(writes).toHaveBeenCalledTimes(1);
   });
 
-  test("一起取消 cancels those below it, 只完成這一個 leaves them", async () => {
-    const app = await openTasks();
-    await userEvent.click(box("搬家"));
-    await userEvent.click(answer("一起取消"));
-    const cancelled = [{ status: "cancelled" }];
-    expect(await changed(app)).toEqual({
-      搬家: [{ status: "done" }],
-      打包: cancelled,
-      買紙箱: cancelled,
-      看三間: cancelled,
-    });
-    unmountApps();
-
-    const other = await openTasks();
-    await userEvent.click(box("搬家"));
-    await userEvent.click(answer("只完成這一個"));
-    expect(await changed(other)).toEqual({ 搬家: [{ status: "done" }] });
-  });
-
   test("Esc changes nothing, and the focus is where it was", async () => {
     const app = await openTasks();
     const writes = vi.spyOn(app.vault, "writeNote");
@@ -215,28 +196,6 @@ test("cancelled, it asks with two answers", async () => {
   });
 });
 
-test("with none below it to do nothing is asked; its last subtask done, it stays open", async () => {
-  const top = storedTask("搬家", { day: "2026-12-23" });
-  const app = await openTasks([
-    top,
-    storedTask("打包", { parent: top.id, day: "2026-12-23" }),
-    storedTask("退租", { parent: top.id, status: "cancelled" }),
-  ]);
-  await userEvent.click(box("打包"));
-  await expect.element(box("打包")).toBeChecked();
-  await expect.element(box("搬家")).not.toBeChecked();
-  await userEvent.click(box("搬家"));
-  await expect.element(box("搬家")).toBeChecked();
-  expect(document.querySelector("dialog[open]")).toBeNull();
-  // Opened again, those below it are left alone.
-  await userEvent.click(box("搬家"));
-  await expect.element(box("搬家")).not.toBeChecked();
-  expect(await changed(app)).toEqual({
-    打包: [{ status: "done" }],
-    搬家: [{ status: "done" }, { status: "open" }],
-  });
-});
-
 describe("deleted", () => {
   const notice = () => page.getByText("已刪除「搬家」和底下 5 個任務");
   const isDeleted = (vault: MemoryVault) =>
@@ -275,52 +234,6 @@ describe("deleted", () => {
     ]);
     await inMenu("搬家", "刪除");
     await expect.element(box("繳電話費")).toHaveFocus();
-  });
-
-  test("復原 leaves what was done to them elsewhere meanwhile", async () => {
-    const app = await openTasks();
-    await inMenu("搬家", "刪除");
-    app.clock.advance(1000);
-    await expect.poll(() => isDeleted(app.vault)).toHaveLength(7);
-    // Another device renamed 打包, and brought 買紙箱 back and deleted it again.
-    const at = (minute: number) => new Date(2026, 11, 23, 9, minute).toISOString();
-    const made = (id: string, minute: number, set: Record<string, unknown>) => ({
-      id,
-      at: at(minute),
-      set,
-    });
-    const reads = vi.spyOn(app.vault, "readNote");
-    app.vault.writeOutside(
-      TASKS,
-      tasksFileText(
-        storedFile(app.vault).tasks.map((task) => ({
-          ...task,
-          changes: [
-            ...task.changes,
-            ...(task.title === "打包" ? [made("x-1", 5, { title: "打包行李" })] : []),
-            ...(task.title === "買紙箱"
-              ? [made("x-2", 5, { deleted: false }), made("x-3", 6, { deleted: true })]
-              : []),
-          ],
-        })),
-      ),
-    );
-    comeBack();
-    await expect
-      .poll(() => reads.mock.settledResults.map(({ type }) => type))
-      .toContain("fulfilled");
-    await frame();
-    await userEvent.click(page.getByRole("button", { name: "復原" }));
-    app.clock.advance(1000);
-    await expect.poll(() => isDeleted(app.vault)).toEqual(["買紙箱", "問房東"]);
-    const pack = storedFile(app.vault).tasks.find(({ title }) => title === "打包行李");
-    expect(pack ?? panic("no 打包行李")).not.toHaveProperty("deleted", true);
-  });
-
-  test("one with none below it says only that", async () => {
-    await openTasks();
-    await inMenu("繳電話費", "刪除");
-    await expect.element(page.getByText("已刪除「繳電話費」", { exact: true })).toBeVisible();
   });
 });
 

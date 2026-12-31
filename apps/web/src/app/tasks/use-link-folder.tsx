@@ -1,9 +1,16 @@
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { inUse, type Pane, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
-import { linkedTasksIn, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
-import { folderOf, nfc, type NotePath } from "@kushi/core/core/vault/index.ts";
-import { type Notices, useNotices } from "../notice/notices.ts";
+import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
+import { folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import {
+  linkAsChosen,
+  type LinkChoice,
+  type LinkServices,
+  moveDescription,
+  unlinkFolder,
+} from "@kushi/core/workflows/tasks/link-folder.ts";
+import { useNotices } from "../notice/notices.ts";
 import { taskShownIn, useOpening, usePanes } from "../panes/panes.tsx";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
@@ -11,83 +18,27 @@ import { useComingBack } from "../vault/coming-back.ts";
 import { useMoveEntry } from "../vault/moving.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
-import { useVaultListing, type VaultListing } from "../vault/vault-listing.ts";
-import { sayWithUndo } from "./say-with-undo.ts";
+import { useVaultListing } from "../vault/vault-listing.ts";
 import {
-  linkFolder,
-  type LinkServices,
-  moveDescription,
-  type NotLinked,
-  whyNotLinkable,
-} from "./link-folder.ts";
-import { type LinkChoice, LinkFolderDialogs } from "./link-folder-dialogs.tsx";
+  dismissNotLinked,
+  dismissNotMovedIn,
+  sayNotLinked,
+  sayNotMovedIn,
+  sayUnlinked,
+} from "./folder-notices.ts";
+import { LinkFolderDialogs } from "./link-folder-dialogs.tsx";
 import { focusOnTasks } from "./task-focus.ts";
-import { type TaskStore, useTaskStore } from "./task-store.ts";
+import { useTaskStore } from "./task-store.ts";
 import { taskTitleId } from "./task-title.tsx";
 import { t } from "../../lib/i18n/index.ts";
-import { commonMessages } from "../common.messages.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
+import { fileNameMessages } from "../vault/file-names.messages.ts";
 
-const NOT_LINKED = "folder-not-linked";
 const LINKED = "folder-linked";
 const BEING_LINKED = "folder-being-linked";
-const NOT_MOVED_IN = "description-not-moved";
-/** Of all unlinkings: only the last one can be undone. */
-const UNLINKED = "folder-unlinked";
-const NOT_LINKED_AGAIN = "folder-not-linked-again";
-
-/** Why the task `id`, unlinked from `folder`, is not linked to it again, as things are now; undefined when it can be. */
-const whyNotAgain = (
-  store: TaskStore,
-  listing: VaultListing,
-  id: string,
-  folder: NotePath,
-): string | undefined => {
-  const { file } = store.getSnapshot();
-  const [other] = linkedTasksIn(file).linkedTo(folder);
-  if (other !== undefined && other.id !== id)
-    return t(taskFoldersMessages.folderLinkedTo, { title: taskName(other) });
-  const now = file.tasks.find((one) => one.id === id)?.folder;
-  if (now !== undefined && now !== null)
-    return t(taskFoldersMessages.taskLinkedTo, { folder: now });
-  const isThere = listing.folders()?.some((one) => nfc(one) === nfc(folder)) ?? false;
-  // Not all listed, it is not said to be missing.
-  const isGone = !isThere && !listing.provisional() && !listing.failed();
-  return isGone ? t(taskFoldersMessages.folderGone) : undefined;
-};
-
-/** 取消連結目錄: the task has a description of its own again; no file is touched. */
-const unlinkFolder = (
-  store: TaskStore,
-  listing: VaultListing,
-  notices: Notices,
-  task: Task,
-): void => {
-  const { id, folder } = task;
-  const title = taskName(task);
-  if (folder === null || !store.change(id, { folder: null })) return;
-  void store.flush();
-  sayWithUndo(notices, {
-    key: UNLINKED,
-    text: t(taskFoldersMessages.unlinked, { title, folder }),
-    title,
-    bringBack: () => {
-      const why = whyNotAgain(store, listing, id, folder);
-      if (why === undefined) return store.change(id, { folder });
-      notices.show({
-        key: NOT_LINKED_AGAIN,
-        tone: "warn",
-        text: t(taskFoldersMessages.notLinkedAgain, { title, folder, why }),
-        actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(NOT_LINKED_AGAIN) }],
-      });
-      return true;
-    },
-    onUndone: () => {},
-  });
-};
 
 /** A task to be linked to a folder. */
-type Linking = {
+type ToLink = {
   readonly task: Task;
   /** The row it is linked from (`rowIdOf`), for the focus to go back to. */
   readonly rowId: string;
@@ -117,7 +68,7 @@ export const useLinkFolder = (
   readonly sayBeingLinked: (task: Task) => boolean;
   readonly dialogs: ReactNode;
 } => {
-  const [linking, setLinking] = useState<Linking>();
+  const [linking, setLinking] = useState<ToLink>();
   const notices = useNotices();
   const opening = useOpening();
   const panes = usePanes();
@@ -132,21 +83,11 @@ export const useLinkFolder = (
     openNotes,
     comingBack: useComingBack(),
     clock,
+    untitled: () => t(fileNameMessages.untitled),
   };
 
   const openMainNote = (mainNote: NotePath, beside = false) =>
     (beside ? opening.openBeside : opening.open)({ kind: "file", path: mainNote });
-
-  const sayNotLinked = (task: Task, why: string, again: () => void) =>
-    notices.show({
-      key: NOT_LINKED,
-      tone: "danger",
-      text: t(taskFoldersMessages.notLinked, { title: taskName(task), why }),
-      actions: [
-        { label: t(commonMessages.tryAgain), run: again },
-        { label: t(commonMessages.close), run: () => notices.dismiss(NOT_LINKED) },
-      ],
-    });
 
   /** Whether the person is still at what the pane showed that was in use then. */
   const isAt = (then: Pane): boolean => {
@@ -193,37 +134,18 @@ export const useLinkFolder = (
     } else openMainNote(mainNote);
   };
 
-  /** Links the task as chosen. Gives why not, and what is left to do when it is tried again; undefined when that was said. */
-  const linkAs = async (
-    task: Task,
-    { rename, ...target }: LinkChoice,
-    startedAt: Pane,
-  ): Promise<{ readonly error: NotLinked; readonly again: LinkChoice } | undefined> => {
-    if (rename !== undefined) {
-      const error = await whyNotLinkable(services, task.id, target.mainNote);
-      if (error !== undefined) return { error, again: { ...target, rename } };
-      // It says itself why it could not be renamed.
-      if (!(await moveEntry(rename, target.mainNote))) return undefined;
-    }
-    const linked = await linkFolder(services, task.id, target);
-    if (linked._tag === "Ok") {
-      if (options.stays !== true) goOn(task, linked.value, startedAt);
-      return undefined;
-    }
-    return { error: linked.error, again: linked.error.again ?? target };
-  };
-
   const onChosen = async (task: Task, choice: LinkChoice): Promise<void> => {
-    notices.dismiss(NOT_LINKED);
-    if (store.getSnapshot().beingLinked.has(task.id)) return;
-    store.setBeingLinked(task.id, true);
+    dismissNotLinked(notices);
     const startedAt = inUse(panes.now());
-    const failed = await linkAs(task, choice, startedAt).finally(() => {
-      store.setBeingLinked(task.id, false);
-      notices.dismiss(BEING_LINKED);
+    const failed = await linkAsChosen(services, task.id, choice, {
+      rename: (from, to) => moveEntry(from, to),
+      linked: (mainNote) => {
+        if (options.stays !== true) goOn(task, mainNote, startedAt);
+      },
+      over: () => notices.dismiss(BEING_LINKED),
     });
     if (failed === undefined) return;
-    sayNotLinked(task, failed.error.why, () => void onChosen(task, failed.again));
+    sayNotLinked(notices, task, failed.why, () => void onChosen(task, failed.again));
   };
 
   const sayBeingLinked = (task: Task): boolean => {
@@ -237,20 +159,17 @@ export const useLinkFolder = (
   };
 
   const moveIn = async (task: Task, mainNote: NotePath): Promise<void> => {
-    notices.dismiss(NOT_MOVED_IN);
+    dismissNotMovedIn(notices);
     const moved = await moveDescription(services, task.id, mainNote);
-    if (moved._tag === "Ok") return;
-    notices.show({
-      key: NOT_MOVED_IN,
-      tone: "danger",
-      text: t(taskFoldersMessages.notMovedIn, { title: taskName(task), why: moved.error.why }),
-      actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(NOT_MOVED_IN) }],
-    });
+    if (moved._tag === "Err") sayNotMovedIn(notices, task, moved.error.why);
   };
 
   return {
     link: (task, rowId, folder) => setLinking({ task, rowId, folder }),
-    unlink: (task) => unlinkFolder(store, services.listing, notices, task),
+    unlink: (task) => {
+      const unlinked = unlinkFolder(store, services.listing, task);
+      if (unlinked !== undefined) sayUnlinked(notices, unlinked);
+    },
     moveIn,
     openMainNote,
     sayBeingLinked,

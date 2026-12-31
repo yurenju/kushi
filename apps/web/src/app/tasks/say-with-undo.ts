@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import type { Notices } from "../notice/notices.ts";
+import { closing, type Notices } from "../notice/notices.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -39,10 +39,7 @@ export const sayWithUndo = (
       key,
       tone: "warn",
       text: t(tasksMessages.notUndone, { title }),
-      actions: [
-        { label: t(commonMessages.tryAgain), run: undo },
-        { label: t(commonMessages.close), run: () => notices.dismiss(key) },
-      ],
+      actions: [{ label: t(commonMessages.tryAgain), run: undo }, closing(notices, key)],
     });
   };
   notices.show({ key, tone: "info", text, actions: [{ label: t(tasksMessages.undo), run: undo }] });

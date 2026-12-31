@@ -1,5 +1,6 @@
 // Linking a task to a folder (連結目錄) while something else goes on: other
-// devices, the person going elsewhere, files that cannot be had.
+// devices, the person going elsewhere, files that cannot be had. What the link
+// then comes to, but for what is on screen: core's link-folder.test.ts.
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
@@ -176,25 +177,6 @@ describe("a description written on another device", () => {
       .toMatchObject({ set: { description: "" }, movedDescription: wrote.changes[1]?.id });
   });
 
-  test("as it is linked, stays, the change that links it saying what was moved, if anything", async () => {
-    const task = garden();
-    const vault = vaultWith([task]);
-    await openAppOn(vault);
-    const { asked, letGo } = holding(vault, "createNote", README);
-    await chooseLink();
-    await make();
-    await asked;
-    const at = "2026-12-23T00:59:00.000Z";
-    vault.writeOutside(
-      taskStorePath,
-      tasksFileText([changed(task, { description: "先買土" }, at)]),
-    );
-    letGo();
-    await expect.poll(() => taskNow(vault).folder).toBe(FOLDER);
-    expect(taskNow(vault).description).toBe("先買土");
-    await expect.element(page.getByText("先買土")).toBeVisible();
-  });
-
   test("moved in while Kushi is reading what changed, it shows in the open note", async () => {
     const vault = vaultWith([garden({ folder: FOLDER })], { [README]: "為什麼\n" });
     await openAppOn(vault, `/n/${README}`);
@@ -264,73 +246,17 @@ describe("while a task is being linked", () => {
     expect(vault.textOf(README)).toBe("想吃自己種的菜\n");
     await expect.poll(() => taskNow(vault).description ?? "").toBe("");
   });
-
-  test("another device having linked the folder to another task meanwhile, it is not linked", async () => {
-    const { vault, letGo } = await linking();
-    const [task, other] = [taskNow(vault), taskNow(vault, "訂旅館")];
-    vault.writeOutside(
-      taskStorePath,
-      tasksFileText([task, changed(other, { folder: FOLDER }, "2026-12-23T00:59:00.000Z")]),
-    );
-    letGo();
-    await expect.poll(notices).toContain("「訂旅館」已經連結這個目錄。");
-    expect(taskNow(vault)).toMatchObject({ description: "想吃自己種的菜" });
-    expect(taskNow(vault)).not.toHaveProperty("folder");
-  });
-});
-
-describe("a new folder", () => {
-  test.each([
-    ["with a main note", README],
-    ["with other files", `${FOLDER}/別的.md`],
-  ])("that has appeared since, %s, is left alone: this one gets a number", async (_, path) => {
-    const vault = vaultWith([garden()]);
-    await openAppOn(vault);
-    await chooseLink();
-    vault.writeOutside(path, "別人的\n");
-    await make();
-    await expect.poll(() => taskNow(vault).folder).toBe(`${FOLDER} 2`);
-    expect(vault.textOf(path)).toBe("別人的\n");
-    expect(vault.textOf(`${FOLDER} 2/README.md`)).toBe("想吃自己種的菜\n");
-  });
-
-  test("this very link had made, the tasks not to be written then, is gone on with by 再試一次", async () => {
-    const vault = vaultWith([garden({ description: "" })]);
-    await openAppOn(vault);
-    const { asked, letGo } = holding(vault, "createNote", README);
-    await chooseLink();
-    await make();
-    await asked;
-    const text = vault.textOf(taskStorePath) ?? "";
-    vault.writeOutside(taskStorePath, "{ 壞了");
-    letGo();
-    await expect.poll(notices).toContain("沒有連結目錄");
-    vault.writeOutside(taskStorePath, text);
-    await userEvent.click(button("再試一次").last());
-    await expect.poll(() => taskNow(vault).folder).toBe(FOLDER);
-    expect(vault.textOf(`${FOLDER} 2/README.md`)).toBeUndefined();
-  });
 });
 
 describe("a folder two devices linked to two tasks", () => {
-  const twice = (files: Readonly<Record<string, string>> = {}) =>
+  const twice = () =>
     vaultWith(
       [
         storedTask("後連的", { folder: FOLDER }, "2026-12-21T01:00:00.000Z"),
         storedTask("先連的", { folder: FOLDER }, "2026-12-20T01:00:00.000Z"),
       ],
-      { [`${FOLDER}/計畫.md`]: "計畫\n", ...files },
+      { [`${FOLDER}/計畫.md`]: "計畫\n" },
     );
-
-  test("gets its main note back from the task it belongs to", async () => {
-    const vault = twice();
-    await openAppOn(vault);
-    await userEvent.click(title("先連的"));
-    await userEvent.click(button("建立或挑一篇…"));
-    await userEvent.click(dialog().getByRole("option", { name: /^計畫/ }));
-    await expect.poll(() => vault.textOf(README)).toBe("計畫\n");
-    expect(notices()).not.toContain("沒有連結目錄");
-  });
 
   test("can be chosen again by the task it belongs to, not by the other", async () => {
     await openAppOn(twice());
@@ -351,64 +277,6 @@ describe("a folder two devices linked to two tasks", () => {
       await expect.element(dialog()).not.toBeInTheDocument();
     }
   });
-});
-
-test("a note is not renamed to be the main note of a folder that another task has by now", async () => {
-  const task = garden();
-  const other = storedTask("訂旅館");
-  const vault = vaultWith([task, other], { [`${FOLDER}/計畫.md`]: "計畫\n" });
-  await openAppOn(vault);
-  await chooseLink();
-  await chooseExisting(FOLDER);
-  vault.writeOutside(
-    taskStorePath,
-    tasksFileText([task, changed(other, { folder: FOLDER }, "2026-12-23T00:59:00.000Z")]),
-  );
-  await userEvent.click(dialog().getByRole("option", { name: /^計畫/ }));
-  await expect.poll(notices).toContain("「訂旅館」已經連結這個目錄。");
-  expect(vault.textOf(`${FOLDER}/計畫.md`)).toBe("計畫\n");
-  expect(vault.textOf(README)).toBeUndefined();
-});
-
-test("a deletion undone, a folder linked to another task since is that one's; one linked to both before is not lost", async () => {
-  const linked = garden({ folder: FOLDER, description: "" });
-  const other = storedTask("訂旅館");
-  const shared = "專案/修理書桌";
-  const first = storedTask("先連的", { folder: shared }, "2026-12-19T01:00:00.000Z");
-  const second = storedTask("後連的", { folder: shared }, "2026-12-20T01:00:00.000Z");
-  const vault = vaultWith([linked, other, first, second], { [README]: "" });
-  const { clock } = await openAppOn(vault);
-  const deleteAndUndo = async (name: string, meanwhile: () => void) => {
-    await userEvent.click(
-      page
-        .getByRole("listitem")
-        .filter({ hasText: name })
-        .getByRole("button", { name: "這個任務的選單" }),
-    );
-    await userEvent.click(page.getByRole("menuitem", { name: "刪除" }));
-    await expect.poll(notices).toContain(`已刪除「${name}」`);
-    clock.advance(2_000);
-    await expect.poll(() => taskNow(vault, name)).toMatchObject({ deleted: true });
-    meanwhile();
-    comeBack();
-    await userEvent.click(button("復原"));
-    clock.advance(2_000);
-    await expect.poll(() => taskNow(vault, name)).not.toHaveProperty("deleted");
-  };
-  await deleteAndUndo("陽台種菜", () => {
-    const { tasks } = storedFile(vault);
-    const now = tasks.map((task) =>
-      task.id === other.id ? changed(task, { folder: FOLDER }, "2026-12-23T00:59:00.000Z") : task,
-    );
-    vault.writeOutside(taskStorePath, tasksFileText(now));
-  });
-  expect(taskNow(vault)).not.toHaveProperty("folder");
-  expect(taskNow(vault, "訂旅館").folder).toBe(FOLDER);
-  await expect
-    .poll(notices)
-    .toContain("「陽台種菜」復原了，但「專案/陽台種菜」已經連結「訂旅館」，所以沒有連結目錄。");
-  await deleteAndUndo("先連的", () => {});
-  expect(taskNow(vault, "先連的").folder).toBe(shared);
 });
 
 describe("a new main note in a folder already there, the settings", () => {

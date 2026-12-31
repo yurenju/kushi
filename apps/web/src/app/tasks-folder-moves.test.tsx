@@ -1,6 +1,7 @@
 // Folders tasks are linked to (連結目錄) renamed and moved in Kushi: the tasks
-// follow, changed once by whoever makes the move, this app or the server.
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+// follow, changed once by whoever makes the move, this app or the server. Which
+// tasks do, and what else is written with that: core's saved-tasks.test.ts.
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { type NotePath, VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
@@ -49,12 +50,6 @@ const rename = async (name: string, to: string) => {
   await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
   await userEvent.keyboard(`${to}{Enter}`);
 };
-const moveTo = async (name: string, folder: string) => {
-  await userEvent.click(row(name), { button: "right" });
-  await userEvent.click(page.getByRole("menuitem", { name: "搬移到…" }));
-  await expect.element(page.getByRole("dialog").getByRole("combobox")).toHaveFocus();
-  await userEvent.keyboard(`${folder}{Enter}`);
-};
 /** A move is over: the notice says how the links went. */
 const moved = () => expect.poll(notices).toMatch(/連結/);
 
@@ -73,34 +68,6 @@ describe("in local mode", () => {
     clock.advance(5_000);
     expect(changesOf(vault, "把陽台變成菜園")).toHaveLength(1);
     expect(vault.textOf("專案/種菜/README.md")).toBe("為什麼要種菜\n");
-  });
-
-  test("the folder above moved: subtasks and deleted tasks linked inside follow, one whose name begins the same does not", async () => {
-    const task = garden();
-    const { vault } = await open(
-      tasksFileText([
-        task,
-        storedTask("育苗", { parent: task.id, folder: `${GARDEN}/育苗` }),
-        storedTask("刪掉的", { folder: "專案/舊的", deleted: true }),
-        storedTask("別的", { folder: "專案2" }),
-      ]),
-      { "專案2/README.md": "" },
-    );
-    const writes = vi.spyOn(vault, "writeNote");
-    await moveTo("專案", "封存");
-    await expect
-      .poll(() => foldersIn(vault))
-      .toEqual([`封存/${GARDEN}`, `封存/${GARDEN}/育苗`, "封存/專案/舊的", "專案2"]);
-    expect(writes.mock.calls.filter(([path]) => path === taskStorePath)).toHaveLength(1);
-    await userEvent.click(main().getByText("把陽台變成菜園"));
-    await expect.element(heading()).toBeVisible();
-  });
-
-  test("changed in case alone", async () => {
-    const task = storedTask("練琴", { folder: "piano" });
-    const { vault } = await open(tasksFileText([task]), { "piano/README.md": "" });
-    await rename("piano", "Piano");
-    await expect.poll(() => foldersIn(vault)).toEqual(["Piano"]);
   });
 
   test("a file moved, the main note itself too, changes no task", async () => {
@@ -126,29 +93,6 @@ describe("in local mode", () => {
       ]);
     clock.advance(5_000);
     expect(notices()).not.toContain("任務");
-  });
-
-  test("a task another program linked since the file was read follows too", async () => {
-    const task = garden();
-    const { vault } = await open(tasksFileText([task]));
-    await expect.element(main().getByText("把陽台變成菜園")).toBeVisible();
-    const other = storedTask("搬家", { folder: "專案/搬家" });
-    vault.writeOutside(taskStorePath, tasksFileText([task, other]));
-    await rename("專案", "計畫");
-    await expect.poll(() => foldersIn(vault)).toEqual(["計畫/陽台種菜", "計畫/搬家"]);
-  });
-
-  test("renamed to where another task's was before it went in another program: it is not that one's, and all of its own follow", async () => {
-    const old = storedTask("以前的", { folder: "專案/花園" });
-    const task = garden();
-    const { vault } = await open(tasksFileText([old, task]));
-    await expect.element(main().getByText("把陽台變成菜園")).toBeVisible();
-    const other = storedTask("別處連的", { folder: GARDEN });
-    vault.writeOutside(taskStorePath, tasksFileText([old, task, other]));
-    await userEvent.click(row("專案"));
-    await rename("陽台種菜", "花園");
-    await expect.poll(() => foldersIn(vault)).toEqual([undefined, "專案/花園", "專案/花園"]);
-    expect(changesOf(vault, "以前的")).toEqual([{ folder: null }]);
   });
 
   test("a move that fails changes no task", async () => {
@@ -186,10 +130,8 @@ describe("in local mode", () => {
     await expect.poll(() => foldersIn(vault)).toEqual(["計畫/先", "專案/後", "專案"]);
   });
 
-  test.each([
-    ["cannot be read", '{ 壞了 "folder":"專案/陽台種菜"'],
-    ["is of a newer Kushi", tasksFileText([garden()], { version: 99 })],
-  ])("a tasks file that %s is left as it is, and the folder moves", async (_, text) => {
+  test("a tasks file that cannot be read is left as it is, and the folder moves", async () => {
+    const text = '{ 壞了 "folder":"專案/陽台種菜"';
     const { vault } = await open(text);
     await rename("專案", "計畫");
     await expect.poll(() => vault.textOf("計畫/陽台種菜/README.md")).toBeDefined();

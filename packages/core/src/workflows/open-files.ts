@@ -63,6 +63,12 @@ export type Unwritten = {
   readonly release: () => void;
 };
 
+/** The notes closed before all of their changes could be written. */
+export type UnwrittenNotes = {
+  /** Whether changes are kept for the note at `path`. */
+  readonly hasUnwritten: (path: NotePath) => boolean;
+};
+
 /** What a note open on screen says, changes not yet written included, and how its file stands. */
 export type OpenNoteText = Pick<OpenFile, "pending"> & {
   /** The note's text, changes not yet written included. */

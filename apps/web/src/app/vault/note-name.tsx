@@ -86,8 +86,9 @@ export const NoteName = (props: {
 }) => {
   const { path } = props;
   const shownPath = useShownPath();
-  /** Whether it was renamed here, and that is under way: what was typed is on screen, and stays until it ends. */
-  const [isOurs, setIsOurs] = useState(false);
+  /** The path it is being renamed from here: what was typed is on screen, and stays until that ends. */
+  const [renamedFrom, setRenamedFrom] = useState<NotePath | undefined>(undefined);
+  const isOurs = renamedFrom === path;
   const name = withoutNoteExtension(nameOf(isOurs ? path : shownPath(path)));
   const field = useRef<HTMLSpanElement>(null);
   const heading = useHeadingFocus<HTMLHeadingElement>();
@@ -186,7 +187,7 @@ export const NoteName = (props: {
       return;
     }
     renaming.current = true;
-    setIsOurs(true);
+    setRenamedFrom(path);
     const to = childPath(folderOf(path), `${now}.md`);
     const onMoved = () => {
       // Unless the person went elsewhere meanwhile: something may be being written there.
@@ -215,7 +216,10 @@ export const NoteName = (props: {
           return "showNotice";
         },
       });
-    }).then(() => setIsOurs(false));
+    }).then(() =>
+      // Another may be under way by now, from the name this one gave.
+      setRenamedFrom((last) => (last === path ? undefined : last)),
+    );
   };
 
   return (

@@ -5,6 +5,7 @@ import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
+import { dialogButton, pressDelete } from "./delete-testing.ts";
 import { addressOf, renderApp, showFileTreeIn, unmountApps } from "./testing.tsx";
 
 // These tests work in the file tree, which the sidebar shows once chosen.
@@ -391,6 +392,18 @@ describe("while a rename is under way", () => {
     await expect.element(row("靈感")).toBeVisible();
     expect(vault.textOf("靈感.md")).toBe("# 想法\n");
     expect(noticeText()).not.toContain("沒有改名");
+  });
+
+  test("it cannot be deleted either, which says so", async () => {
+    const { vault, release } = await renaming();
+    await userEvent.click(underWay());
+    await pressDelete();
+    await userEvent.click(dialogButton("刪除"));
+    await expect.poll(noticeText).toContain("還在改名或搬移，請稍等。");
+    release();
+    await expect.element(row("靈感")).toBeVisible();
+    expect(vault.textOf("靈感.md")).toBe("# 想法\n");
+    expect(vault.textOf(".trash/想法.md")).toBeUndefined();
   });
 
   test("a failure puts the old name back and says why", async () => {

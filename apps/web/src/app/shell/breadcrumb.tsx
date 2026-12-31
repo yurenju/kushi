@@ -215,6 +215,7 @@ const PathToDay = (props: { readonly day: Day; readonly nameGone: boolean }) => 
  */
 export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void }) => {
   const vault = useVault();
+  const shownPath = useShownPath();
   const item = usePaneItem();
   const path = fileOf(item);
   const day = dayOf(item);
@@ -239,12 +240,13 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
     );
   }
   if (path === undefined || folder === undefined) return <p className="note-place">{vault.name}</p>;
-  const above = folderOf(folder);
+  const shownFolder = shownPath(folder);
+  const above = folderOf(shownFolder);
   const shown = (
     <>
       {above !== undefined && <span className="note-place-above">{spacedPath(above)}</span>}
       {above !== undefined && <span className="note-place-separator">{" / "}</span>}
-      <span className="note-place-folder">{nameOf(folder)}</span>
+      <span className="note-place-folder">{nameOf(shownFolder)}</span>
     </>
   );
   // Never listed, so a menu would have nothing to show.

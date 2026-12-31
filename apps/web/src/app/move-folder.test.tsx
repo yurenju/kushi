@@ -103,6 +103,10 @@ describe("renaming a folder", () => {
     await userEvent.click(row("計畫"));
     await userEvent.keyboard("{F2}");
     await expect.poll(noticeText).toContain("還在改名或搬移，請稍等。");
+    // Nor does anything go into it: that would make the old folder anew.
+    await moveFromMenu("想法");
+    await userEvent.keyboard("專案{Enter}");
+    await expect.poll(() => vault.textOf("專案/想法.md")).toBeUndefined();
     gate.resolve();
     await expect.poll(() => paths(vault)).toEqual(movedProject("工作"));
     await expect.element(row("工作")).toBeVisible();

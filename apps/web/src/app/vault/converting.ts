@@ -39,9 +39,10 @@ import { type InTrash, useTrash } from "./deleting.ts";
 import { ImageExcluded, type ImageStore, useImageStore } from "./image-store.ts";
 import { excludedPathsOf } from "./importing.ts";
 import { LINKS_NOTICE, showRewritten } from "./moving.ts";
-import { useMoves } from "./moves.ts";
+import { entryMenuMessages } from "./entry-menu.messages.ts";
+import { isBeingMoved, useMoves } from "./moves.ts";
 import { useRecorder } from "./recording.ts";
-import { remoteViewOf, type RenamingOff, whyRenamingOff } from "./remote-status.ts";
+import { remoteViewOf, type RenamingOffNow, whyRenamingOff } from "./remote-status.ts";
 import { type Left, type Replaced, replaceImage } from "./replacing-image.ts";
 import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
@@ -152,7 +153,8 @@ const OFF = {
   firstSync: convertingMessages.whyFirstSync,
   unsynced: convertingMessages.whyUnsynced,
   unsyncedInside: convertingMessages.whyUnsynced,
-} as const satisfies Record<RenamingOff, unknown>;
+  underWay: entryMenuMessages.underWaySaid,
+} as const satisfies Record<RenamingOffNow, unknown>;
 
 /** Why an image was not converted, as the notice says it. */
 const whyNot = (
@@ -203,6 +205,7 @@ const SAID = {
       firstSync: convertingMessages.whyNotUndoneFirstSync,
       unsynced: convertingMessages.whyNotUndoneUnsynced,
       unsyncedInside: convertingMessages.whyNotUndoneUnsynced,
+      underWay: entryMenuMessages.underWaySaid,
     },
     whyNotInTrash: convertingMessages.whyNotInTrash,
     whyTaken: convertingMessages.whyTaken,
@@ -270,6 +273,9 @@ export const useConvertImage = (): ((
   const panes = usePanes();
   const trash = useTrash();
   const moves = useMoves();
+  /** Why the image at `path` cannot be converted, or put back, now: why it could not be renamed. */
+  const whyOff = (path: NotePath): RenamingOffNow | undefined =>
+    isBeingMoved(moves.underWay(), path) ? "underWay" : whyRenamingOff(remoteViewOf(vault), path);
   const parts = {
     vault,
     capabilities,
@@ -380,7 +386,7 @@ export const useConvertImage = (): ((
           again ? [{ label: t(commonMessages.tryAgain), run: () => void ask(which) }] : [],
         );
       };
-      const off = whyRenamingOff(remoteViewOf(vault), from);
+      const off = whyOff(from);
       if (off !== undefined) {
         failed(said.off[off], true);
         return;
@@ -440,7 +446,7 @@ export const useConvertImage = (): ((
         `not-converted:${from}`,
         sentences(t(convertingMessages.notConverted, { name: nameOf(from) }), why),
       );
-    const off = whyRenamingOff(remoteViewOf(vault), from);
+    const off = whyOff(from);
     if (off !== undefined) {
       notConverted(t(OFF[off]));
       return;

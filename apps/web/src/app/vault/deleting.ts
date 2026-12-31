@@ -49,6 +49,8 @@ import {
 import { forgetCanvasPlace } from "../canvas/canvas-places.ts";
 import { adapterIn, vaultIn } from "@kushi/core/sync/remote-sync.ts";
 import { useVaultSettings } from "../settings/vault-settings.ts";
+import { isBeingMoved, useMoves } from "./moves.ts";
+import { showRenamingOff } from "./remote-status.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
 import { fileOf, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
@@ -355,6 +357,7 @@ const showNotDeleted = (
  * What went is off the tree, the note list, the link suggestions and the
  * recent notes at once, and a notice says how it went. The vault is then
  * listed again either way: a deletion that stopped halfway shows there.
+ * What is being renamed or moved is not deleted: a notice says so.
  * `onGone` is called just before the target goes off the tree: deleted, or
  * found gone outside Kushi.
  */
@@ -367,6 +370,7 @@ export const useDeleteEntry = (): ((
   const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
   const notices = useNotices();
+  const moves = useMoves();
   const panes = usePanes();
   const recorder = useRecorder();
   const settings = useVaultSettings();
@@ -393,6 +397,10 @@ export const useDeleteEntry = (): ((
   };
   return async (trash, target, onGone) => {
     const { kind, path } = target;
+    if (isBeingMoved(moves.underWay(), path)) {
+      showRenamingOff(notices, "underWay");
+      return;
+    }
     const day = kind === "file" ? dayOf(path) : undefined;
     /** The day to show in place of its note, once that is gone with no text typed meanwhile left in an editor. */
     let dayToShow: Day | undefined;

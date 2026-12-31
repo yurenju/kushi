@@ -149,13 +149,15 @@ const Thumbnail = (props: { readonly path: NotePath }) => {
 /** The lines of a row below its name, and its thumbnail. */
 const RowRest = (props: {
   readonly path: NotePath;
+  /** What the note is shown as (`useShownPath`), for its folder. */
+  readonly shown: NotePath;
   readonly time: string | undefined;
   readonly filterFolder: NotePath | undefined;
 }) => (
   <>
     <PreviewLine path={props.path} />
     <Thumbnail path={props.path} />
-    <NoteWhere folder={folderFrom(props.path, props.filterFolder)} time={props.time} />
+    <NoteWhere folder={folderFrom(props.shown, props.filterFolder)} time={props.time} />
   </>
 );
 
@@ -173,7 +175,7 @@ const RenamedRow = (props: {
   return (
     <div ref={row} className="note-list-row note-list-renamed">
       {props.box}
-      <RowRest path={path} time={props.time} filterFolder={props.filterFolder} />
+      <RowRest path={path} shown={path} time={props.time} filterFolder={props.filterFolder} />
     </div>
   );
 };
@@ -215,7 +217,7 @@ const NoteRow = memo(function NoteRow(props: {
         <span>{props.taskTitle ?? withoutNoteExtension(nameOf(props.shown))}</span>
         <MovingMark path={path} />
       </span>
-      <RowRest path={path} time={time} filterFolder={props.filterFolder} />
+      <RowRest path={path} shown={props.shown} time={time} filterFolder={props.filterFolder} />
     </PaneLink>
   );
 });

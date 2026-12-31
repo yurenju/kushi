@@ -22,6 +22,7 @@ import { copyMark } from "@kushi/core/core/saving/copy-mark-testing.ts";
 const SCRATCH = "local-copy-rename-tests";
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await (
     await navigator.storage.getDirectory()
@@ -761,4 +762,22 @@ test("the connection lost right after the server renamed, the folder has it all 
   await until(vault, () => vault.remote.online());
   expect(await textsIn(folder)).toEqual(after);
   expect(await textsOn(memory)).toEqual(after);
+});
+
+test("what the server failed on is still tried again when due, a rename having come before", async () => {
+  const folder = await newFolder();
+  const memory = createMemoryServerVault({ files: { "a.md": "甲" } });
+  let isFailing = true;
+  const copy = await openSynced(folder, {
+    ...memory,
+    create: async (...args) => (isFailing ? err(new ServerFailed(503)) : memory.create(...args)),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await writeFile(folder, "b.md", "乙");
+  copy.vault.remote.retryNow?.();
+  await expect.poll(() => copy.vault.remote.retryAt?.()).toBeDefined();
+  isFailing = false;
+  expect((await copy.rename("a.md", "c.md"))._tag).toBe("Ok");
+  await vi.advanceTimersByTimeAsync(15_000);
+  await expect.poll(async () => (await memory.read(notePath("b.md")))._tag).toBe("Ok");
 });

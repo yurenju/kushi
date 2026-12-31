@@ -1017,6 +1017,7 @@ export const localCopyAdapter = (
       tell([...changedHere(report), ...changedOutside(report, sent), ...newlyUnsynced]);
       // Synced up to there, a move too, which pushed again would sync in full.
       followedTo = report.cursor;
+      followedMoves.clear();
       follow(report.cursor);
       unsynced = report.unsynced;
       skipped = report.skipped;
@@ -1585,7 +1586,7 @@ export const localCopyAdapter = (
     }
     const { promise: moved, resolve } = Promise.withResolvers<boolean>();
     renaming = { from, to, moved };
-    clearTimeout(timer);
+    // Not a full sync that is due, or a retry: what is synced here may leave it to do.
     clearChangedTimer();
     const going = (async () => {
       syncing = true;

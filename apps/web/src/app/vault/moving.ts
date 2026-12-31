@@ -295,7 +295,7 @@ export type NotMovedSaid = "said" | "showNotice";
  * the files that moved change. Either way the vault is listed again.
  * From the start what is renamed is shown by its new name (`useShownPath`),
  * and until it is over neither it, what is in it nor a folder it is in is
- * moved again: a notice says so, and it resolves to false.
+ * moved again, nor anything into it: a notice says so, and it resolves to false.
  * `onNotMoved`, when given, is told why a move failed first, and may say
  * it itself in place of the notice (`NotMovedSaid`). Resolves to whether
  * everything moved.
@@ -427,10 +427,10 @@ export const useMoveEntry = (): ((
         });
         notices.dismiss(LINKS_NOTICE);
         await tasksFollow?.failed();
-        // Some of it may have changed all the same (a folder created before a move failed).
-        await listing.list();
         over();
         if (onNotMoved?.(result.error) !== "said") showNotMoved(notices, from, to, result.error);
+        // Some of it may have changed all the same (a folder created before a move failed).
+        await listing.list();
         return false;
       default:
         return unreachable(result);
@@ -438,7 +438,9 @@ export const useMoveEntry = (): ((
   };
   return async (from, to, onMoved, onNotMoved) => {
     // Begun from a box or a dialog open since before the move under way.
-    if (isBeingMoved(moves.underWay(), from)) {
+    // Nor to a folder that will not be there.
+    const isGoing = moves.underWay().some((move) => isWithin(to, move.from));
+    if (isGoing || isBeingMoved(moves.underWay(), from)) {
       showRenamingOff(notices, "underWay");
       return false;
     }

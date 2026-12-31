@@ -454,6 +454,11 @@
     padding-inline: var(--space-5);
   }
 
+  & .kushi-editor {
+    --level-gap: var(--level-gap-tight);
+    --level-chevron: var(--level-chevron-tight);
+  }
+
   /* Under the name, its first icon at the name's left edge. */
   & .day-nav {
     flex-basis: 100%;

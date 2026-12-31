@@ -205,17 +205,42 @@ describe("folding a heading", () => {
 describe("where the toggle is, with a mouse", () => {
   test("left of the text, seen only while pointed at, focused or folded", async () => {
     const view = mount(NOTE);
-    await placeCaret(view, 1, 4);
+    await placeCaret(view, 0, 1);
     await mouse.move(5, 700);
     const toggle = toggleOf(view, 1);
     expect(opacityOf(toggle)).toBe("0");
     const line = lineAt(view, 1).getBoundingClientRect();
     await mouse.move(line.left + 5, line.bottom - 5);
     expect(opacityOf(toggle)).toBe("1");
-    expect(toggle.getBoundingClientRect().right).toBeLessThan(charBox(view, 1, 3).left);
+    expect(toggle.getBoundingClientRect().right).toBeLessThanOrEqual(charBox(view, 1, 3).left);
     await press(view, 1);
     await mouse.move(5, 700);
     expect(opacityOf(toggle)).toBe("1");
+  });
+
+  test("a heading's is beside its level, apart from it and the text, seen together while the caret is on it too", async () => {
+    const view = mount(NOTE);
+    await mouse.move(5, 700);
+    await placeCaret(view, 0, 1);
+    const toggle = toggleOf(view, 1);
+    const mark = lineAt(view, 1).querySelector(".kushi-heading-mark") ?? panic("no mark");
+    const level = () => getComputedStyle(mark, "::before");
+    expect([opacityOf(toggle), level().display]).toEqual(["0", "none"]);
+    await placeCaret(view, 1, 4);
+    expect([opacityOf(toggle), level().display]).toEqual(["1", "block"]);
+    // The chevron's 14px, at the start of what is pressed; the level ends 8px before the text.
+    const chevronEnd = toggle.getBoundingClientRect().left + 14;
+    const levelEnd = mark.getBoundingClientRect().right - Number.parseFloat(level().right);
+    expect(levelEnd - Number.parseFloat(level().width)).toBeGreaterThanOrEqual(chevronEnd - 3.5);
+    expect(charBox(view, 1, 3).left - levelEnd).toBeCloseTo(8, 0);
+    // A press on the level is one on the chevron.
+    const { top, height } = toggle.getBoundingClientRect();
+    await mouse.click(levelEnd - 4, top + height / 2);
+    await view.settled();
+    expect(foldedIn(view)).toEqual([1]);
+    await placeCaret(view, 0, 1);
+    await mouse.move(5, 700);
+    expect([opacityOf(toggle), level().display]).toEqual(["1", "block"]);
   });
 
   test("not beside the raw #, and never where it moves the text", async () => {

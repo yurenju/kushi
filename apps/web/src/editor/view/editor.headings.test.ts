@@ -91,6 +91,12 @@ const rowsOf = (view: EditorView, line: number): { top: number; bottom: number }
 const showsSource = (view: EditorView, line: number): boolean =>
   getComputedStyle(markOf(view, line)).visibility === "visible";
 
+/** The level drawn left of a heading (`H2`), or "" while it shows none. */
+const levelOf = (view: EditorView, line: number): string => {
+  const { display, content } = getComputedStyle(markOf(view, line), "::before");
+  return display === "none" ? "" : (/H\d/.exec(content)?.[0] ?? "");
+};
+
 describe("headings", () => {
   test("H1 is 1.6 times the body size, H2 1.3 times, and every level is weight 700", () => {
     const view = mount("# 一\n## 二\n### 三\n###### 六\n正文");
@@ -113,17 +119,43 @@ describe("headings", () => {
     expect(mark.right).toBeLessThanOrEqual(charLeft(view, 0, 3) + 0.5);
   });
 
-  test("the heading the caret is in draws nothing in place of its hidden #", async () => {
+  test("the heading the caret is in shows its level left of the text, but not beside its raw #", async () => {
     const view = mount("# 一\n## 二\n###### 六\n正文");
-    for (const [line, column] of [
-      [0, 3],
-      [1, 4],
-      [2, 8],
+    await mouse.move(5, 700);
+    await placeCaret(view, 3, 1);
+    const before = measureLayout(view.element);
+    expect([0, 1, 2].map((line) => levelOf(view, line))).toEqual(["", "", ""]);
+    for (const [line, column, level] of [
+      [0, 3, "H1"],
+      [1, 4, "H2"],
+      [2, 8, "H6"],
     ] as const) {
       await placeCaret(view, line, column);
       expect(showsSource(view, line)).toBe(false);
-      expect(getComputedStyle(markOf(view, line), "::before").content).toBe("none");
+      expect([0, 1, 2].map((at) => levelOf(view, at)).join("")).toBe(level);
+      await placeCaret(view, line, 0);
+      expect(showsSource(view, line)).toBe(true);
+      expect(levelOf(view, line)).toBe("");
     }
+    expect(measureLayout(view.element)).toEqual(before);
+    await placeCaret(view, 0, 3);
+    view.element.blur();
+    await view.settled();
+    expect(levelOf(view, 0)).toBe("");
+  });
+
+  test("pointing at a heading with nothing under it shows its level; a press on it puts the caret before the text", async () => {
+    const view = mount("正文\n## 標題文字");
+    view.element.parentElement?.style.setProperty("padding-inline-start", "80px");
+    await placeCaret(view, 0, 1);
+    const line = lineAt(view, 1).getBoundingClientRect();
+    await mouse.move(line.left + 5, line.bottom - 8);
+    expect(levelOf(view, 1)).toBe("H2");
+    const mark = markOf(view, 1).getBoundingClientRect();
+    await mouse.click(mark.right - 12, mark.top + mark.height / 2);
+    await view.settled();
+    expect(view.state().selection).toEqual(caret(1, 3));
+    expect(showsSource(view, 1)).toBe(true);
   });
 
   test("# with no space after it is plain text", () => {

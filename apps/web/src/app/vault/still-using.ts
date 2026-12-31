@@ -45,8 +45,17 @@ const mayName = async (vault: Vault, paths: readonly NotePath[], target: NotePat
   return looked.flat();
 };
 
+/** Which of `canvases`, not on the server as they are here, name `to`: just rewritten to it, they still name the old file there. */
+const rewrittenHere = async (vault: Vault, canvases: readonly NotePath[], to: NotePath) => {
+  const { notes, unread } = await readNotes(vault, canvases);
+  return [
+    ...unread,
+    ...notes.flatMap(({ path, text }) => (text.includes(nameOf(to)) ? [path] : [])),
+  ];
+};
+
 /**
- * What still uses the file at `target`, in the vault as listed now: in the
+ * What still uses the file at `from`, whose links now go to `to`, in the vault as listed now: in the
  * files, on screen, and among changes that could not be written. With
  * `settled`, how this device and the server were put in line just before,
  * only the notes the server's link index names are read, and those it names
@@ -54,7 +63,7 @@ const mayName = async (vault: Vault, paths: readonly NotePath[], target: NotePat
  */
 export const findStillUsing = async (
   vault: Vault,
-  target: NotePath,
+  { from: target, to }: { readonly from: NotePath; readonly to: NotePath },
   settled: Settled | undefined,
   {
     listing,
@@ -75,13 +84,15 @@ export const findStillUsing = async (
   const named = settled?.linking && new Set(settled.linking.map(nfc));
   const unlike = new Set([...(settled?.apart ?? [])].map(nfc));
   const isApart = (path: NotePath) => !here.has(nfc(path)) || unlike.has(nfc(path));
-  // The index tells of notes only: a canvas not alike on both sides may use it.
+  const left = [...(settled?.apart ?? [])];
+  // The index tells of notes only: a canvas that is on the server alone may use it.
   const apart = [
     ...(settled?.linking ?? []).filter(isApart),
-    ...[...(settled?.apart ?? [])].filter(
-      (path) => isCanvas(path) || (named === undefined && isNote(path)),
+    ...left.filter((path) =>
+      isCanvas(path) ? !here.has(nfc(path)) : named === undefined && isNote(path),
     ),
   ].filter((path) => !isInDotEntry(path));
+  const canvasesApart = listed.filter((path) => isCanvas(path) && unlike.has(nfc(path)));
 
   const notes = listed.filter(isNote);
   const {
@@ -97,7 +108,7 @@ export const findStillUsing = async (
       text === undefined ? [] : [{ path, text }],
     ),
   );
-  const [canvases, inTasks, loosely] = await Promise.all([
+  const [canvases, inTasks, loosely, onlyHere] = await Promise.all([
     findCanvasesUsing(vault, listed.filter(isCanvas), targets, {
       files,
       openNotes,
@@ -105,6 +116,7 @@ export const findStillUsing = async (
     }),
     findTasksUsing(tasks, listing, files, { targets, folder: undefined }),
     mayName(vault, notText, target),
+    rewrittenHere(vault, canvasesApart, to),
   ]);
   return {
     files: [
@@ -112,6 +124,7 @@ export const findStillUsing = async (
         ...apart,
         ...unread,
         ...loosely,
+        ...onlyHere,
         ...notesLinkingTo(files, [...read, ...onScreen], targets),
         ...canvases.using,
       ]),

@@ -47,5 +47,30 @@ const CONVERTED: ReadonlySet<string | undefined> = new Set([
 /** Whether the image at `path` is of a kind that can be converted, by its extension. */
 export const becomesWebp = (path: string): boolean => CONVERTED.has(imageMimeTypeOf(path));
 
+const ascii = (bytes: Uint8Array, from: number): string =>
+  String.fromCharCode(...bytes.subarray(from, from + 4));
+
+/**
+ * Whether a PNG or AVIF that begins with `bytes` moves: as a WebP only its
+ * first frame would be left. Told by what comes before the pixels, a PNG's
+ * `acTL` chunk and an AVIF's `avis` brand.
+ */
+export const isAnimated = (bytes: Uint8Array): boolean => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (ascii(bytes, 4) === "ftyp") {
+    const end = Math.min(view.getUint32(0), bytes.length);
+    for (let at = 8; at + 4 <= end; at += 4) if (ascii(bytes, at) === "avis") return true;
+    return false;
+  }
+  if (ascii(bytes, 0) !== "\u0089PNG") return false;
+  // Each chunk: how long it is, its name, what it holds and a checksum.
+  for (let at = 8; at + 8 <= bytes.length; at += 12 + view.getUint32(at)) {
+    const name = ascii(bytes, at + 4);
+    if (name === "acTL") return true;
+    if (name === "IDAT") return false;
+  }
+  return false;
+};
+
 /** What the image called `name` is called as a WebP. */
 export const webpNameOf = (name: string): string => `${splitExtension(name)[0]}.webp`;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { becomesWebp, isMaxEdge, sizeAsWebp, webpNameOf } from "./index.ts";
+import { becomesWebp, isAnimated, isMaxEdge, sizeAsWebp, webpNameOf } from "./index.ts";
 
 describe("how large an image is as a WebP", () => {
   test.each([
@@ -31,6 +31,34 @@ test.each([
   [".png", false],
 ])("whether %s can become one: %s", (path, expected) => {
   expect(becomesWebp(path)).toBe(expected);
+});
+
+describe("whether an image moves", () => {
+  const bytes = (...parts: readonly (string | number)[]) =>
+    new Uint8Array(
+      parts.flatMap((part) =>
+        typeof part === "number" ? [0, 0, 0, part] : Array.from(part, (char) => char.charCodeAt(0)),
+      ),
+    );
+  const PNG = "\u0089PNG\r\n\u001a\n";
+  const chunk = (name: string, length: number) => [length, name, "x".repeat(length), "crc!"];
+
+  test.each([
+    ["a PNG", bytes(PNG, ...chunk("IHDR", 13), ...chunk("IDAT", 9)), false],
+    [
+      "an animated PNG",
+      bytes(PNG, ...chunk("IHDR", 13), ...chunk("acTL", 8), ...chunk("IDAT", 9)),
+      true,
+    ],
+    ["pixels that only spell it", bytes(PNG, ...chunk("IDAT", 9), ...chunk("acTL", 8)), false],
+    ["an AVIF", bytes(24, "ftypavif", 0, "mif1", "miaf", "avis"), false],
+    ["an animated AVIF", bytes(24, "ftypavis", 0, "avif", "msf1"), true],
+    ["an animated AVIF, told second", bytes(24, "ftypavif", 0, "msf1", "avis"), true],
+    ["a JPEG", bytes("\u00ff\u00d8\u00ff\u00e0"), false],
+    ["nothing", bytes(), false],
+  ])("%s", (_, content, expected) => {
+    expect(isAnimated(content)).toBe(expected);
+  });
 });
 
 test("only the extension of the name changes", () => {

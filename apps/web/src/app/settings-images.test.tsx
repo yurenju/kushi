@@ -82,6 +82,29 @@ test("one of one's own set before is shown as that; what is no size is not writt
   await expect.element(section().getByRole("alert")).not.toBeInTheDocument();
 });
 
+test("the arrow keys go through all of them, past one's own", async () => {
+  const vault = await open();
+  await userEvent.click(size("3840 px"));
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(size("自己填")).toHaveFocus();
+  await expect.poll(() => stored(vault)).toEqual({ maxEdge: 2048 });
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.poll(() => stored(vault)).toEqual({ maxEdge: "original" });
+});
+
+test("what is wrong with one's own does not move the choice being clicked", async () => {
+  await open({ images: { maxEdge: 1234 } });
+  // From the choice above it: the page scrolls to the box.
+  const top = () =>
+    size("不縮小").element().getBoundingClientRect().top -
+    size("自己填").element().getBoundingClientRect().top;
+  const before = top();
+  await userEvent.fill(box(), "1");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(section().getByRole("alert")).toBeVisible();
+  expect(top()).toBe(before);
+});
+
 test("cannot be changed where the file is a newer Kushi's", async () => {
   const vault = createMemoryVault({
     name: "筆記庫",

@@ -8,7 +8,7 @@ export class ImageTooLong {
   readonly _tag = "ImageTooLong";
 }
 
-/** The browser cannot read the image, or not write it as a WebP. */
+/** The browser cannot read the image, or not write it as a WebP, or it is animated. */
 export class NotConverted {
   readonly _tag = "NotConverted";
 }
@@ -69,6 +69,9 @@ const probe = (): boolean => {
   );
 };
 
+/** A worker the browser stopped may say nothing: the images after it, and what waits for them, must not wait for ever. */
+const TAKES_AT_MOST = 60_000;
+
 const convertInWorker = (request: WebpRequest, signal: AbortSignal | undefined) =>
   new Promise<Awaited<AsyncResult<Converted, ConvertError>>>((resolve) => {
     if (signal?.aborted === true) {
@@ -79,10 +82,12 @@ const convertInWorker = (request: WebpRequest, signal: AbortSignal | undefined) 
     const worker = new Worker(new URL("./webp-worker.ts", import.meta.url), { type: "module" });
     const end = (converted: Awaited<AsyncResult<Converted, ConvertError>>) => {
       worker.terminate();
+      clearTimeout(tooLong);
       signal?.removeEventListener("abort", giveUp);
       resolve(converted);
     };
     const giveUp = () => end(err(new NotConverted()));
+    const tooLong = setTimeout(giveUp, TAKES_AT_MOST);
     signal?.addEventListener("abort", giveUp);
     worker.addEventListener("message", ({ data }: MessageEvent<WebpAnswer>) => {
       if (data._tag === "TooLong") end(err(new ImageTooLong()));
@@ -92,6 +97,7 @@ const convertInWorker = (request: WebpRequest, signal: AbortSignal | undefined) 
     });
     // Its script did not load, or there was no memory for the image.
     worker.addEventListener("error", giveUp);
+    worker.addEventListener("messageerror", giveUp);
     worker.postMessage(request);
   });
 

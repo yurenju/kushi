@@ -1,6 +1,7 @@
 export {
   becomesWebp,
   DEFAULT_MAX_EDGE,
+  isAnimated,
   isMaxEdge,
   LEAST_MAX_EDGE,
   type MaxEdge,

@@ -14,7 +14,7 @@ import { err, panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import type { WebpConverter } from "../adapters/webp-converter.ts";
 import { fakeWebpConverter, isWebp, photo, picture } from "../adapters/webp-testing.ts";
-import { drawnIn, GREEN, noticesShown } from "./note-images-testing.ts";
+import { drawnIn, dropWithShift, GREEN, noticesShown, RED } from "./note-images-testing.ts";
 import { storedTask, tasksFileText } from "./tasks/testing.ts";
 import {
   comeBack,
@@ -251,6 +251,32 @@ describe("from a note", () => {
     await userEvent.keyboard("接著");
     clock.advance(3000);
     await expect.poll(() => vault.textOf(NOTE)).toBe("一剛打的接著\n![[海邊.webp|300]]\n");
+  });
+
+  test("the name of an image still being stored is not taken", async () => {
+    const vault = vaultOf({ [NOTE]: "\n![[海邊.jpg]]\n", "assets/海邊.jpg": JPEG });
+    vault.deleteOutside(PHOTO);
+    const dropped = Promise.withResolvers<Blob>();
+    let asked = 0;
+    const converter = fakeWebpConverter(() =>
+      (asked += 1) === 1 ? dropped.promise : new Blob([RED]),
+    );
+    const clock = await open(vault, `/n/${NOTE}`, converter);
+    await expect.poll(() => drawnIn()).toHaveLength(1);
+    const line = document.querySelector(".kushi-line") ?? panic("no line");
+    const { left, top } = line.getBoundingClientRect();
+    const other = new File([photo(640, 480, 3)], "海邊.jpg", { type: "image/jpeg" });
+    dropWithShift({ x: left + 5, y: top + 5 }, other);
+    await expect.poll(() => drawnIn()).toHaveLength(2);
+    const [, old] = document.querySelectorAll(".kushi-figure img");
+    rightClick(old ?? panic("no second image"));
+    await userEvent.click(item());
+    await userEvent.click(convertButton());
+    await expect.poll(() => noticesShown().join("")).toContain("已轉成「海邊 2.webp」");
+    dropped.resolve(new Blob([GREEN], { type: "image/webp" }));
+    await expect.poll(() => bytesOf(vault, "assets/海邊.webp")).toEqual(GREEN);
+    clock.advance(3000);
+    await expect.poll(() => vault.textOf(NOTE)).toBe("![[海邊.webp]]\n![[海邊 2.webp]]\n");
   });
 
   test("the vault's maximum size is what it becomes", async () => {

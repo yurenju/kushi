@@ -116,6 +116,8 @@ export type ImageStore = {
   readonly linkTextOf: (path: NotePath) => string;
   /** `files` and the images coming, for links to be resolved against. */
   readonly withComing: (files: VaultFiles | undefined) => LinkedFiles | undefined;
+  /** Where the images coming are said to be: no other file is to take those. */
+  readonly coming: () => readonly NotePath[];
   /** The bytes of the image coming at `path`; undefined when none is. */
   readonly bytesOf: (
     path: NotePath,
@@ -360,6 +362,7 @@ export const createImageStore = (options: {
     },
     linkTextOf: (path) => linkTextToComing(listing.files(), [...coming.keys()], path),
     withComing: (files) => files && withComing(files, [...coming.keys()]),
+    coming: () => [...coming.keys()],
     bytesOf: (path) => {
       const file = coming.get(path);
       return (

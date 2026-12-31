@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { type MouseEvent, useId, useRef, useState } from "react";
 import {
   isMaxEdge,
   LEAST_MAX_EDGE,
@@ -85,6 +85,13 @@ export const ImagesSection = () => {
     if (settings.getSnapshot().maxEdge !== edge) setOwn(undefined);
   };
 
+  /** On to the box, to type; not for the arrow keys, which go through the choices and make clicks too. */
+  const toBox = (event: MouseEvent) => {
+    if (event.detail === 0) return;
+    box.current?.focus();
+    box.current?.select();
+  };
+
   return (
     <Section name={t(settingsMessages.images)} description={t(settingsMessages.goesWithVault)}>
       <Row
@@ -113,13 +120,14 @@ export const ImagesSection = () => {
               disabled={disabled}
               onChange={() => {
                 void applyOwn(text);
-                box.current?.focus();
-                box.current?.select();
               }}
+              onClick={toBox}
             />
             <span>
               <span className="settings-own">
-                <label htmlFor={`${ids}-own`}>{t(settingsMessages.edgeOwn)}</label>
+                <label htmlFor={`${ids}-own`} onClick={toBox}>
+                  {t(settingsMessages.edgeOwn)}
+                </label>
                 <input
                   ref={box}
                   className="text-field"
@@ -145,14 +153,6 @@ export const ImagesSection = () => {
                 />
                 {t(settingsMessages.edgeUnit)}
               </span>
-              {own?.isWrong === true && (
-                <span id={`${ids}-wrong`} role="alert" className="settings-own-wrong">
-                  {t(settingsMessages.edgeWrong, {
-                    least: String(LEAST_MAX_EDGE),
-                    most: String(MOST_WEBP_EDGE),
-                  })}
-                </span>
-              )}
             </span>
           </div>
           <Size
@@ -163,6 +163,15 @@ export const ImagesSection = () => {
             disabled={disabled}
             onChoose={() => choose("original")}
           />
+          {/* After them all: coming up as the box is left, it must not move what is being clicked. */}
+          {own?.isWrong === true && (
+            <span id={`${ids}-wrong`} role="alert" className="settings-own-wrong">
+              {t(settingsMessages.edgeWrong, {
+                least: String(LEAST_MAX_EDGE),
+                most: String(MOST_WEBP_EDGE),
+              })}
+            </span>
+          )}
         </div>
       </Row>
     </Section>

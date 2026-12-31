@@ -91,6 +91,26 @@ describe("an image that cannot be", () => {
     giving.abort();
     expect(await converted).toMatchObject({ error: { _tag: "NotConverted" } });
   });
+
+  test("is given up while it is converted, the worker with it", async () => {
+    const posted = vi.spyOn(Worker.prototype, "postMessage").mockReturnValue();
+    const ended = vi.spyOn(Worker.prototype, "terminate");
+    const giving = new AbortController();
+    const converted = browserWebpConverter().convert(jpegOf(80, 60), 2560, giving.signal);
+    await expect.poll(() => posted.mock.calls).toHaveLength(1);
+    giving.abort();
+    expect(await converted).toMatchObject({ error: { _tag: "NotConverted" } });
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
+  test("not one that is animated: only its first frame would be left", async () => {
+    const png = clearPng(20, 10);
+    // An `acTL` chunk after the header, which ends at byte 33.
+    const chunk = [0, 0, 0, 8, 0x61, 0x63, 0x54, 0x4c, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0];
+    const animated = new Blob([png.subarray(0, 33), new Uint8Array(chunk), png.subarray(33)]);
+    const converted = await browserWebpConverter().convert(animated, 2560);
+    expect(converted).toMatchObject({ error: { _tag: "NotConverted" } });
+  });
 });
 
 describe("whether it is available", () => {

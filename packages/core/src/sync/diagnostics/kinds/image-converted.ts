@@ -4,11 +4,17 @@ import { failureFields } from "./failure.ts";
 /** An image of the vault converted to WebP (轉成 WebP) in the app: a new file, with the links to it, in place of the old one. */
 export const imageConverted = {
   /**
-   * `kept`: the new file is there, but the old one stayed, for `error`, or
-   * for the links that could not be rewritten. `failed`: nothing changed.
+   * `kept`: the new file is there, but the old one stayed. `failed`: nothing
+   * changed. `why` or `error` tells the reason.
    */
   outcome: field.oneOf(["converted", "kept", "failed"]),
   ...failureFields,
+  /**
+   * Something may still use the old one, in notes and canvases (`links`) or
+   * `tasks`; the new file or the tasks did not get to the server; or that
+   * was not reached to begin with.
+   */
+  why: field.optional(field.oneOf(["links", "tasks", "notOnServer", "offline"])),
   path: field.path,
   /** The new file; none when it was not stored. */
   to: field.optional(field.path),

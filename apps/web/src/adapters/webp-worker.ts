@@ -1,6 +1,11 @@
 // The worker that converts an image to WebP (轉成 WebP) for webp-converter.ts,
 // off the main thread: a photo takes a second or two, and typing goes on.
-import { type MaxEdge, type PixelSize, sizeAsWebp } from "@kushi/core/core/images/index.ts";
+import {
+  isAnimated,
+  type MaxEdge,
+  type PixelSize,
+  sizeAsWebp,
+} from "@kushi/core/core/images/index.ts";
 import { fromPromise } from "@kushi/core/lib/result/index.ts";
 
 export type WebpRequest = { readonly image: Blob; readonly maxEdge: MaxEdge };
@@ -18,7 +23,13 @@ export type WebpAnswer =
 /** Lossy: photos kept as they are would come to two or three times what they were. */
 const QUALITY = 0.8;
 
+/** Where an image says whether it moves is within its first bytes. */
+const HEAD = 1_000_000;
+
 const convert = async ({ image, maxEdge }: WebpRequest): Promise<WebpAnswer> => {
+  if (isAnimated(new Uint8Array(await image.slice(0, HEAD).arrayBuffer()))) {
+    return { _tag: "Failed" };
+  }
   // Upright, as the photo's orientation says.
   const bitmap = await createImageBitmap(image, { imageOrientation: "from-image" });
   const from = { width: bitmap.width, height: bitmap.height };

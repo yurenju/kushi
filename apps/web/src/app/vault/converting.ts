@@ -48,7 +48,7 @@ import { useTaskStore } from "../tasks/task-store.ts";
 import { useComingBack } from "./coming-back.ts";
 import { convertingMessages } from "./converting.messages.ts";
 import { useTrash } from "./deleting.ts";
-import { ImageExcluded } from "./image-store.ts";
+import { ImageExcluded, type ImageStore, useImageStore } from "./image-store.ts";
 import { excludedPathsOf } from "./importing.ts";
 import { notesToRead } from "./link-check.ts";
 import { moveRewritingLinks } from "./link-rewriting.ts";
@@ -77,23 +77,27 @@ export const webpPathOf = (path: NotePath, taken: readonly NotePath[]): NotePath
   return childPath(folder, nextFreeName(webpNameOf(nameOf(path)), isTaken));
 };
 
-/** Every path the vault has something at, as last listed. */
-export const pathsIn = (listing: Pick<VaultListing, "files" | "folders">): NotePath[] => [
+/** Every path the vault has something at, as last listed, or that an image being stored is said to be at. */
+export const pathsTaken = (
+  listing: Pick<VaultListing, "files" | "folders">,
+  images: Pick<ImageStore, "coming">,
+): NotePath[] => [
   ...(listing.files()?.targets.map(({ path }) => path) ?? []),
   ...(listing.folders() ?? []),
+  ...images.coming(),
 ];
 
 /** Stores the WebP in a file of its own, if the original is still what was converted. */
 const store = (
   vault: Vault,
   { path, version, webp }: ConvertedImage,
-  taken: readonly NotePath[],
+  taken: () => readonly NotePath[],
 ): AsyncResult<NotePath, ChangedOutside | ImageExcluded | CreateFileError | ReadVersionError> =>
   gen(async function* () {
     const [rules, content] = await Promise.all([excludedPathsOf(vault), webp.arrayBuffer()]);
     const now = yield* await vault.readVersion(path);
     if (!sameVersion(now, version)) return yield* fail(new ChangedOutside(path));
-    const there = [...taken];
+    const there = [...taken()];
     for (;;) {
       const to = webpPathOf(path, there);
       if (rules.isExcluded(to, "file")) return yield* fail(new ImageExcluded());
@@ -172,6 +176,7 @@ export const useConvertImage = (): ((
   const remote = useRemoteStatus(vault);
   const { autosaves, openNotes } = useSaving();
   const listing = useVaultListing();
+  const images = useImageStore();
   const comingBack = useComingBack();
   const tasks = useTaskStore();
   const notices = useNotices();
@@ -202,13 +207,19 @@ export const useConvertImage = (): ((
     // In line with the server first, as before a rename there: what other devices linked is rewritten too.
     const before = await server?.settle([from]);
     if (before?.reached === false) {
-      operation.end({ ...about, outcome: "failed", rewritten: 0, notRewritten: 0 });
+      operation.end({
+        ...about,
+        outcome: "failed",
+        why: "offline",
+        rewritten: 0,
+        notRewritten: 0,
+      });
       notConverted(t(OFF.offline));
       return;
     }
     if (before !== undefined) await listing.list();
     operation.step("store");
-    const stored = await store(adapter.vault, image, pathsIn(listing));
+    const stored = await store(adapter.vault, image, () => pathsTaken(listing, images));
     // Listed for the links to find it as they change, or for what is gone to be seen so.
     await listing.list();
     if (stored._tag === "Err") {
@@ -255,7 +266,11 @@ export const useConvertImage = (): ((
     operation.step("check");
     const settled = await server?.settle([from]);
     await listing.list();
-    const using = await findStillUsing(adapter.vault, from, settled, { listing, openNotes, tasks });
+    const using = await findStillUsing(adapter.vault, { from, to }, settled, {
+      listing,
+      openNotes,
+      tasks,
+    });
     const notRewritten = [...new Set([...unwritten, ...using.files])];
     const tasksLeft = descriptions?.left === true || using.tasks;
     // Gone from the server before these are there, the original would leave links without an image on other devices.
@@ -273,7 +288,11 @@ export const useConvertImage = (): ((
     };
 
     if (notRewritten.length > 0 || tasksLeft) {
-      operation.end({ ...ended, outcome: "kept" });
+      operation.end({
+        ...ended,
+        outcome: "kept",
+        why: notRewritten.length > 0 ? "links" : "tasks",
+      });
       showRewritten(
         notices,
         { rewritten, rewrittenCanvases, notRewritten },
@@ -286,7 +305,7 @@ export const useConvertImage = (): ((
     }
 
     if (!isThere) {
-      operation.end({ ...ended, outcome: "kept" });
+      operation.end({ ...ended, outcome: "kept", why: "notOnServer" });
       showClosableWarning(notices, LINKS_NOTICE, t(convertingMessages.notOnServer, { name }));
       await showNow();
       return;

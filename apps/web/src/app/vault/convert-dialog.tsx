@@ -8,8 +8,9 @@ import { namesInRow } from "../joining.ts";
 import { useModalDialog } from "../shell/dialog.tsx";
 import { sizeLabel } from "../size-text.ts";
 import { convertingMessages } from "./converting.messages.ts";
-import { type ConvertedImage, pathsIn, useConvertImage, webpPathOf } from "./converting.ts";
+import { type ConvertedImage, pathsTaken, useConvertImage, webpPathOf } from "./converting.ts";
 import { deletingMessages } from "./deleting.messages.ts";
+import { useImageStore } from "./image-store.ts";
 import { type Found, useLinkCheck } from "./link-check.ts";
 import { useToWebp } from "./to-webp.ts";
 import { useVault } from "./vault-context.ts";
@@ -147,11 +148,12 @@ export const ConvertDialog = (props: {
   const { dialog, end } = useModalDialog();
   const ids = useId();
   const listing = useVaultListing();
+  const images = useImageStore();
   const conversion = useConversion(path);
   const check = useLinkCheck({ targets: [path], folder: undefined });
   const convertImage = useConvertImage();
   const found = check._tag === "Checked" ? check : undefined;
-  const file = nameOf(webpPathOf(path, pathsIn(listing)));
+  const file = nameOf(webpPathOf(path, pathsTaken(listing, images)));
   const start = (image: ConvertedImage) =>
     end(() => {
       onEnd();

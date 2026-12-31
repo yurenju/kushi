@@ -4,7 +4,7 @@
  */
 import { expect, onTestFinished } from "vitest";
 import { cdp, commands, server } from "vitest/browser";
-import { vaultFilesOf } from "@kushi/core/core/links/index.ts";
+import { type VaultFiles, vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import { treeOf } from "@kushi/core/core/links/testing.ts";
 import {
   FileNotFound,
@@ -17,6 +17,7 @@ import { caret, type NoteContent } from "@kushi/core/editor/core/index.ts";
 import { lineElementsOf } from "./dom-position.ts";
 import { type EditorOptions, type EditorView, mountEditor } from "./editor.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
+import type { EmbeddedText, NoteSource } from "./note-embeds.ts";
 import { checkConsistency, formatMismatches, snapshotOf } from "./snapshot.ts";
 
 /**
@@ -50,6 +51,7 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--space-1": "4px",
   "--space-2": "8px",
   "--space-3": "12px",
+  "--space-5": "24px",
   "--ink": "#363431",
   "--ink-muted": "#757370",
   "--ink-meta": "#92908d",
@@ -125,6 +127,97 @@ export const fakeVault = (files: Readonly<Record<string, FakeFile>>) => {
       contents.set(path, content);
       current = vaultFilesOf(treeOf([...contents.keys()]));
       for (const listener of listeners) listener();
+    },
+  };
+};
+
+/** What `fakeNotes` holds at a path: a note's text, or what came of reading it. */
+type FakeNote = string | EmbeddedText;
+
+/**
+ * Notes for a note at `notePath` to embed. As in the app, a note's text is
+ * known only once it was wanted, and its reads finish when `arrive` is
+ * called, or at once unless `holds`.
+ */
+export const fakeNotes = (
+  files: Readonly<Record<string, FakeNote>>,
+  { holds = false, images }: { readonly holds?: boolean; readonly images?: FakeVault } = {},
+) => {
+  const notes = new Map(Object.entries(files));
+  const [notePath] = vaultFilesOf(treeOf(["這篇.md"])).targets.map(({ path }) => path);
+  if (notePath === undefined) panic("no note");
+  const listing = () => vaultFilesOf(treeOf(["這篇.md", ...notes.keys()]));
+  let current: VaultFiles | undefined = listing();
+  let provisional = false;
+  const known = new Map<string, EmbeddedText>();
+  const wanted = new Map<string, number>();
+  const listeners = new Map<string, Set<() => void>>();
+  const listListeners = new Set<() => void>();
+  const opened: { path: string; beside: boolean }[] = [];
+  const followed: { from: string; target: string; beside: boolean }[] = [];
+  const arrive = (path: string) => {
+    const note = notes.get(path);
+    if (note === undefined) return;
+    known.set(path, typeof note === "string" ? { _tag: "Read", text: note } : note);
+    for (const listener of listeners.get(path) ?? []) listener();
+  };
+  const linkFiles: LinkFiles = {
+    current: () => current,
+    onChange: (listener) => {
+      listListeners.add(listener);
+      return () => listListeners.delete(listener);
+    },
+  };
+  const source: NoteSource = {
+    notePath,
+    files: linkFiles,
+    provisional: () => provisional,
+    of: (path) => known.get(path),
+    subscribe: (path, listener) => {
+      const all = listeners.get(path) ?? new Set();
+      listeners.set(path, all.add(listener));
+      return () => all.delete(listener);
+    },
+    want: (path) => {
+      wanted.set(path, (wanted.get(path) ?? 0) + 1);
+      if (!holds && !known.has(path)) queueMicrotask(() => arrive(path));
+      return () => wanted.set(path, (wanted.get(path) ?? 0) - 1);
+    },
+    imagesOf: (path) => ({
+      notePath: path,
+      files: images?.linkFiles ?? linkFiles,
+      read: images?.readImage ?? (async (at) => err(new FileNotFound(at))),
+    }),
+    open: (path, beside) => opened.push({ path, beside }),
+    openLink: (from, target, beside) => followed.push({ from, target, beside }),
+  };
+  return {
+    source,
+    opened,
+    followed,
+    /** The notes wanted now. */
+    wanted: () => [...wanted].filter(([, count]) => count > 0).map(([path]) => path),
+    arrive,
+    /** Changes a note, or adds it, as if typed or written elsewhere. */
+    write: (path: string, note: FakeNote) => {
+      const isNew = !notes.has(path);
+      notes.set(path, note);
+      if (isNew) {
+        current = listing();
+        for (const listener of listListeners) listener();
+      } else arrive(path);
+    },
+    /** Whether the vault is only as last known; it is listed again, the same. */
+    lastKnown: (isSo: boolean) => {
+      provisional = isSo;
+      current = listing();
+      for (const listener of listListeners) listener();
+    },
+    /** Lists the vault again without `path`; given none, as before it was ever listed. */
+    unlist: (path?: string) => {
+      if (path !== undefined) notes.delete(path);
+      current = path === undefined ? undefined : listing();
+      for (const listener of listListeners) listener();
     },
   };
 };

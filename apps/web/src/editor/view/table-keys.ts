@@ -36,13 +36,16 @@ export type RowMoveFrom = {
   readonly move: RowMove;
   /** The title of the folded callout that hides line `line`, if one does. */
   readonly hides: (line: number) => number | undefined;
+  /** Whether a note embedded on line `line` is drawn there. */
+  readonly drawsNote: (line: number) => boolean;
 };
 
 export type TableKeys = {
   /**
    * Where ↑ or ↓ goes from a place in a table, or next to one it enters: to
    * the row above or below in the same cell, then to the same column of the
-   * next row, then out of the table. Undefined for every other move, which
+   * next row, then out of the table; and past what is drawn of a note
+   * embedded, to its line or from there. Undefined for every other move, which
    * is the browser's.
    */
   readonly move: (from: RowMoveFrom) => Position | undefined;
@@ -82,7 +85,8 @@ const nearestTo = (row: VisualRow | undefined, x: number): Position | undefined 
 /**
  * ↑ and ↓ in the tables `root` draws. Chromium goes through a table's cells
  * sideways, one after another, and Firefox past the whole table, so these
- * moves are made from where the text is drawn.
+ * moves are made from where the text is drawn. So are those at a note
+ * embedded (嵌入), whose text neither key is to go into: Firefox stops at it.
  */
 export const createTableKeys = (root: HTMLElement): TableKeys => {
   /** The column a run of ↑ and ↓ keeps to, and the selection its last move made. */
@@ -130,11 +134,10 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
   const cellBox = (line: number, cell: RowCell): DOMRect =>
     caretBox(root, cellEnd(line, cell), "cell");
 
-  /** Where a move at `x` out of `table` ends; at the note's edge the caret stays at `from`. */
-  const outOf = (move: RowMoveFrom, table: Table, x: number): Position => {
+  /** Where a move at `x` to line `outside` ends; at the note's edge, with none, the caret stays at `from`. */
+  const goTo = (move: RowMoveFrom, outside: Position | undefined, x: number): Position => {
     const { note, tables, from, hides } = move;
     const up = move.move === "up";
-    const outside = outsideTable(note, table, up ? "backward" : "forward");
     if (outside === undefined) return from;
     const title = hides(outside.line);
     if (title !== undefined) return { line: title, column: lineText(note, title).length };
@@ -145,22 +148,24 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
     return afterHiddenCalloutSource(root, to) ?? to;
   };
 
-  /** The table beside line `line` that the move goes to, past what is folded. */
-  const tableBeside = ({ note, tables, move, hides }: RowMoveFrom, line: number) => {
-    let next = move === "up" ? line - 1 : line + 1;
-    while (next >= 0 && next < lineCount(note) && hides(next) !== undefined) {
-      if (move === "up") return undefined;
-      next += 1;
-    }
-    return tableOn(tables, next);
+  /** The line beside line `line` that the move goes to, past what is folded below it; undefined at the note's edge. */
+  const lineBeside = ({ note, move, hides }: RowMoveFrom, line: number): number | undefined => {
+    if (move === "up") return line === 0 ? undefined : line - 1;
+    let next = line + 1;
+    while (next < lineCount(note) && hides(next) !== undefined) next += 1;
+    return next < lineCount(note) ? next : undefined;
   };
 
   return {
     move: (move) => {
-      const { note, tables, from, selection } = move;
+      const { note, tables, from, selection, hides, drawsNote } = move;
       const place = cellAt(note, tables, from);
-      const beside = place === undefined ? tableBeside(move, from.line) : undefined;
-      if (place === undefined && beside === undefined) return undefined;
+      const to = lineBeside(move, from.line);
+      const isHidden = to !== undefined && hides(to) !== undefined;
+      const beside =
+        place !== undefined || to === undefined || isHidden ? undefined : tableOn(tables, to);
+      const atNote = drawsNote(from.line) || (to !== undefined && !isHidden && drawsNote(to));
+      if (place === undefined && beside === undefined && !atNote) return undefined;
       const goesOn = run !== undefined && run.made === selection;
       const [here] = stopsAt([from]);
       if (here === undefined) return undefined;
@@ -176,14 +181,18 @@ export const createTableKeys = (root: HTMLElement): TableKeys => {
       const next = at === -1 ? undefined : rows[at + step];
       if (place === undefined) {
         // On another visual row of the line, the browser's own move stays on it.
-        if (next !== undefined || beside === undefined) return undefined;
+        if (next !== undefined) return undefined;
         run = { x, made: undefined };
-        return intoRow(move, beside, x);
+        if (beside !== undefined) return intoRow(move, beside, x);
+        return goTo(move, to === undefined ? undefined : { line: to, column: 0 }, x);
       }
       run = { x, made: undefined };
       if (next !== undefined) return nearestTo(next, x);
       const line = nextRow(place.table, place.line, step === 1 ? "forward" : "backward");
-      if (line === undefined) return outOf(move, place.table, x);
+      if (line === undefined) {
+        const outside = outsideTable(note, place.table, step === 1 ? "forward" : "backward");
+        return goTo(move, outside, x);
+      }
       const cells = rowCells(note, place.table, line);
       const cell = cells[place.index] ?? cells.at(-1);
       if (cell === undefined) return undefined;

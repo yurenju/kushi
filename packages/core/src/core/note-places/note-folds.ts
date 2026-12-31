@@ -1,5 +1,5 @@
 /**
- * Which headings and list items of each note, and of each task's
+ * Which headings, list items and embedded notes (嵌入) of each note, and of each task's
  * description, were folded (收合) when it was left. Kept by line, with a
  * digest of what each said, so that in a text changed since they are found
  * wherever they went.
@@ -7,9 +7,9 @@
 import { type NotePath, notePathOf } from "../vault/index.ts";
 import { digest, isCount, type Kept, parseKept } from "./kept-by-note.ts";
 
-/** A heading or a list item that folds: the line it is on, and what it says without its marks. */
+/** A heading, a list item or a note embedded that folds: the line it is on, and what it says without its marks. */
 export type FoldTitle = {
-  readonly kind: "heading" | "item";
+  readonly kind: "heading" | "item" | "embed";
   readonly line: number;
   readonly text: string;
 };

@@ -81,6 +81,7 @@ import {
 } from "./composition.ts";
 import {
   CELL_CLASS,
+  embedPressed,
   hasDomSelection,
   isHanging,
   LINE_CLASS,
@@ -96,8 +97,9 @@ import {
 import { attachEmbedImages, type ImageSource } from "./embed-images.ts";
 import { type HeldSelection, holdSelection } from "./held-selection.ts";
 import { attachInput, type HistoryMove, type Motion, type RowMove } from "./input.ts";
-import { platform } from "./keyboard.ts";
+import { isCommandShiftOnly, platform } from "./keyboard.ts";
 import { attachLinkOpening, attachLinkPreview, linkTap, type OpenInternalLink } from "./link.ts";
+import { attachNoteEmbeds, type NoteEmbeds, type NoteSource } from "./note-embeds.ts";
 import { createSight, type PlaceInNote } from "./sight.ts";
 import { attachTapping } from "./tapping.ts";
 import { attachLinkSuggestions, type LinkFiles } from "./link-suggestions.ts";
@@ -188,6 +190,8 @@ export type EditorView = {
    * its caret is in; undefined while none of them can fold.
    */
   readonly folding: () => Folding | undefined;
+  /** Whether the note embedded on line `line` is drawn there. */
+  readonly drawsNoteAt: (line: number) => boolean;
   /** Which of the note's tables are drawn as tables, and which were switched to their source. */
   readonly tables: () => TableView;
   /** What is at the top of the typing area, for another view to begin there; undefined while the note's start is in sight. */
@@ -236,13 +240,13 @@ export type EditorView = {
   readonly destroy: () => void;
 };
 
-/** The commands for the headings and list items of a note where any can fold (收合). Callouts stay as they are. */
+/** The commands for the headings, list items and embedded notes (嵌入) of a note where any can fold (收合). Callouts stay as they are. */
 export type Folding = {
-  /** Folds every heading, the small ones too. */
-  readonly foldAll: () => void;
+  /** Folds every heading, the small ones too; not there while no heading or list item can fold. */
+  readonly foldAll?: () => void;
   /** Unfolds every heading and list item. */
-  readonly unfoldAll: () => void;
-  /** Folds or unfolds the list item or the heading the caret is in; not there while it is in none that can fold. */
+  readonly unfoldAll?: () => void;
+  /** Folds or unfolds the list item or the heading the caret is in, or the note embedded on its line; not there while it is in none that can fold. */
   readonly foldSection?: () => void;
 };
 
@@ -279,6 +283,8 @@ export type EditorOptions = {
   readonly selection?: Selection;
   /** Where the images the note embeds come from; without it, embeds show no images. */
   readonly images?: ImageSource;
+  /** The notes the note embeds (嵌入), to show where they are; without it, each embed of a note is a link. */
+  readonly notes?: NoteSource;
   /**
    * For dev builds: called after each input is handled, with the lines it
    * drew (by the note's numbering), to check them against the model, as
@@ -402,6 +408,7 @@ export const mountEditor = (
   const drawFolds = () => {
     showFolds(element, folds);
     showSectionFolds(element, folds);
+    noteEmbeds.showFolds();
   };
   /** Which tables were switched to their source, in this view alone. */
   let sources = noTableSources(state.note);
@@ -426,7 +433,29 @@ export const mountEditor = (
   state = { ...state, selection: selectInTables(state.note, tablesNow().shown, state.selection) };
   /** The tables as they are drawn. */
   let tables = tablesNow();
-  renderNote(element, state.note, wholeNote(state.note), tables);
+  const sight = createSight(element, options.typingArea);
+  const noteEmbeds: NoteEmbeds =
+    options.notes === undefined
+      ? {
+          at: () => undefined,
+          sync: () => {},
+          showFolds: () => {},
+          foldedAt: () => undefined,
+          foundIn: () => undefined,
+          pathAround: () => undefined,
+          pressedAt: () => undefined,
+          destroy: () => {},
+        }
+      : attachNoteEmbeds(element, options.notes, {
+          composing: () => composition !== undefined,
+          redraw: () => redrawPlaces(),
+          folds: () => folds,
+          holding: (change) => {
+            sight.holding(change);
+            caret.update();
+          },
+        });
+  renderNote(element, state.note, wholeNote(state.note), tables, noteEmbeds.at);
   const { tasks } = options;
   /** Draws the tags of the lines `drawn`, or of every line. */
   const refreshTaskTags = (drawn?: readonly number[]) => {
@@ -461,7 +490,7 @@ export const mountEditor = (
   };
   followTables();
 
-  const sight = createSight(element, options.typingArea);
+  noteEmbeds.sync();
 
   /** Runs the dev check on the lines an input drew, once the editor has handled it. */
   const checkAfterInput = (lines: readonly number[]) => options.checkAfterInput?.(view, lines);
@@ -489,6 +518,17 @@ export const mountEditor = (
    */
   const followIfTyped = (typed: boolean) => {
     if (typed || options.typingArea?.followsPress() === true) caret.follow();
+  };
+
+  /** Draws again the lines that embed a note, or no longer do, now that the vault has other files; and those notes. */
+  const redrawPlaces = () => {
+    const none = { from: 0, removed: 0, inserted: 0 };
+    const drawn = renderChange(element, state.note, none, tables, noteEmbeds.at);
+    noteEmbeds.sync();
+    if (drawn.length === 0) return;
+    refreshAroundText(drawn);
+    if (document.activeElement === element) showSelection();
+    else if (selectionSourceShown) showSource();
   };
 
   /** `state` with `selection`, its ends at places the tables drawn for it have. */
@@ -572,15 +612,28 @@ export const mountEditor = (
     if (place !== undefined) sight.show(place);
   };
   const folding = (): Folding | undefined => {
-    if (!foldablesIn(folds).some(({ kind }) => kind !== "callout")) return undefined;
-    const atCaret = (now: NoteFolds) => sectionOf(now, state.selection.focus.line);
+    const sections = foldablesIn(folds).some(({ kind }) => kind === "heading" || kind === "item");
+    const atCaret = (now: NoteFolds): Foldable | undefined => {
+      const { line } = state.selection.focus;
+      let section = sectionOf(now, line);
+      // One that is only a link does not fold.
+      if (section?.kind === "embed" && noteEmbeds.at(state.note, line) === undefined) {
+        section = section.outer;
+      }
+      return section?.kind === "callout" ? undefined : section;
+    };
+    if (!sections && atCaret(folds) === undefined) return undefined;
     const toggleAtCaret = (now: NoteFolds) => {
       const section = atCaret(now);
       return section === undefined ? now : toggleFold(now, section.from);
     };
     return {
-      foldAll: () => void foldByCommand(foldHeadings),
-      unfoldAll: () => void foldByCommand(unfoldSections),
+      ...(sections
+        ? {
+            foldAll: () => void foldByCommand(foldHeadings),
+            unfoldAll: () => void foldByCommand(unfoldSections),
+          }
+        : {}),
       ...(atCaret(folds) === undefined
         ? {}
         : { foldSection: () => void foldByCommand(toggleAtCaret) }),
@@ -626,7 +679,7 @@ export const mountEditor = (
     if (isSame) return false;
     tables = next;
     const none = { from: 0, removed: 0, inserted: 0 };
-    const drawn = renderChange(element, state.note, none, tables);
+    const drawn = renderChange(element, state.note, none, tables, noteEmbeds.at);
     refreshAroundText(drawn);
     followTables(drawn);
     images.sync();
@@ -806,11 +859,12 @@ export const mountEditor = (
     sources = tableSourcesAfter(sources, state.note, change);
     state = withSelection(state.selection);
     tables = tablesNow();
-    const drawn = renderChange(element, state.note, redraw, tables);
+    const drawn = renderChange(element, state.note, redraw, tables, noteEmbeds.at);
     folds = foldsAfter(folds, state.note, change);
     refreshAroundText(drawn);
     followTables(drawn);
     images.sync();
+    noteEmbeds.sync();
     show();
     checkAfterInput(drawn);
   };
@@ -1271,7 +1325,7 @@ export const mountEditor = (
   const tableKeys = createTableKeys(element);
   const moveInTables = (move: RowMove, extend: boolean): boolean => {
     // With no caret to move, the keys scroll.
-    if (readOnly || tables.shown.length === 0) return false;
+    if (readOnly || (tables.shown.length === 0 && options.notes === undefined)) return false;
     const { selection } = syncedState();
     const from = extend ? selection.focus : leftFrom(move, selection);
     const hides = (line: number) => foldAround(folds, line)?.from;
@@ -1282,6 +1336,7 @@ export const mountEditor = (
       selection,
       move,
       hides,
+      drawsNote: (line) => noteEmbeds.at(state.note, line) !== undefined,
     });
     if (to === undefined) return false;
     select({ anchor: extend ? selection.anchor : to, focus: to });
@@ -1540,16 +1595,27 @@ export const mountEditor = (
     },
     onCompositionEnd: compositionEnded,
   });
-  const detachLinkOpening = attachLinkOpening(element, options.onOpenLink);
-  const { onOpenLink } = options;
+  /** Opens a link: one of a note embedded here from where that is. */
+  const openLink = (target: string, beside: boolean, link: HTMLElement) => {
+    const from = noteEmbeds.pathAround(link);
+    if (from === undefined) options.onOpenLink?.(target, beside);
+    else options.notes?.openLink(from, target, beside);
+  };
+  const onOpenLink = options.onOpenLink === undefined ? undefined : openLink;
+  const detachLinkOpening = attachLinkOpening(element, onOpenLink);
   const detachTapping = attachTapping(element, (target) => {
     const open = onOpenLink === undefined ? undefined : linkTap(element, target, onOpenLink);
     if (open !== undefined) return open;
+    const press = noteEmbeds.pressedAt(target);
+    if (press !== undefined) return () => press(false);
     const box = tappedBoxAt(target);
     if (box !== undefined) return () => void pressLine(box, (line) => toggleTask(line, true));
     const table = tableToggledAt(element, target);
     if (table !== undefined) return () => void pressLine(table, toggleTable);
-    const title = sectionToggledAt(element, target) ?? calloutToggledAt(element, target);
+    const title =
+      sectionToggledAt(element, target) ??
+      noteEmbeds.foldedAt(target) ??
+      calloutToggledAt(element, target);
     return title === undefined ? undefined : () => void pressFold(title);
   });
   const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
@@ -1612,6 +1678,11 @@ export const mountEditor = (
       mouseGoingDown = false;
     }, 0);
     if (copyButtonOf(event.target) !== null) event.preventDefault();
+    const embed = event.target instanceof Element ? embedPressed(element, event.target) : undefined;
+    if (embed !== undefined) {
+      pressEmbed(event, embed);
+      return;
+    }
     const figures =
       event.target instanceof Element ? event.target.closest(`.${FIGURES_CLASS}`) : null;
     if (figures === null || event.button !== 0) return;
@@ -1630,11 +1701,30 @@ export const mountEditor = (
     element.focus({ preventScroll: true });
     select(caretAt(line, lineText(state.note, line).length));
   };
+  /** Puts the caret at the end of the line that embeds the note `embed` draws, which was pressed, unless that opened a link. */
+  const pressEmbed = (event: MouseEvent, embed: HTMLElement) => {
+    if (event.button !== 0 || event.defaultPrevented) return;
+    event.preventDefault();
+    const at = positionFromDom(element, embed, embed.childNodes.length);
+    if (at === undefined) return;
+    void pressLine(at.line, (line) => {
+      const { anchor } = syncedState().selection;
+      const end = { line, column: lineText(state.note, line).length };
+      element.focus({ preventScroll: true });
+      select({ anchor: event.shiftKey ? anchor : end, focus: end });
+      followIfTyped(false);
+    });
+  };
   const lineOfTaskTag = (tag: HTMLElement): number | undefined => {
     const line = lineElementsOf(element).findIndex((candidate) => candidate.contains(tag));
     return line === -1 ? undefined : line;
   };
   const onClick = (event: MouseEvent) => {
+    const pressed = noteEmbeds.pressedAt(event.target);
+    if (pressed !== undefined) {
+      pressed(isCommandShiftOnly(event));
+      return;
+    }
     const tag = taskTagOf(event.target);
     const tagged = tag === null ? undefined : lineOfTaskTag(tag);
     if (tag !== null && tagged !== undefined && composition === undefined) {
@@ -1647,7 +1737,7 @@ export const mountEditor = (
       void pressLine(table, toggleTable);
       return;
     }
-    const section = sectionToggledAt(element, event.target);
+    const section = sectionToggledAt(element, event.target) ?? noteEmbeds.foldedAt(event.target);
     if (section !== undefined) {
       // A finger's tap was taken already (`attachTapping`): this was a long press.
       const isLongPress = event instanceof PointerEvent && event.pointerType === "touch";
@@ -1678,6 +1768,12 @@ export const mountEditor = (
   };
   /** The browser found what was looked for in the page where it is folded away. */
   const onFound = (event: Event) => {
+    const embed = noteEmbeds.foundIn(event.target);
+    if (embed !== undefined) {
+      if (folds.folded.has(embed)) setFolds(toggleFold(folds, embed));
+      caret.update();
+      return;
+    }
     const line = lineFoundIn(element, event.target);
     if (line === undefined) return;
     setFolds(unfoldFor(folds, caretAt(line, 0)));
@@ -1722,6 +1818,7 @@ export const mountEditor = (
     moved: () => suggestions.moved(),
     folds: () => folds,
     folding,
+    drawsNoteAt: (line) => noteEmbeds.at(state.note, line) !== undefined,
     tables: () => tables,
     place: sight.place,
     showPlace: sight.show,
@@ -1739,6 +1836,7 @@ export const mountEditor = (
       detachInput();
       suggestions.destroy();
       images.destroy();
+      noteEmbeds.destroy();
       pins.destroy();
       detachLinkOpening();
       detachTapping();

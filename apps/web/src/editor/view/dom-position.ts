@@ -49,15 +49,52 @@ export const CELL_ESCAPE_CLASS = "kushi-cell-escape";
 /** Holds a `<br>` in a cell: its source, never drawn, and the line break it is drawn as. */
 export const CELL_BREAK_CLASS = "kushi-cell-break";
 
+/**
+ * Draws another note where it is embedded (嵌入, note-embeds.ts): around the
+ * line that embeds it, which its title is drawn over, and what is shown of it.
+ */
+export const NOTE_EMBED_CLASS = "kushi-note-embed";
+
+/** In a `NOTE_EMBED_CLASS`: the lines of the other note. None of them, nor anything in them, is this note's. */
+export const NOTE_EMBED_CONTENT_CLASS = "kushi-note-embed-content";
+
+/** The elements of the note `root` draws that match `selector`, in order: not those of a note embedded in it. */
+export const ownElements = (root: HTMLElement, selector: string): HTMLElement[] => {
+  const all = Array.from(root.querySelectorAll<HTMLElement>(selector));
+  const embedded = root.getElementsByClassName(NOTE_EMBED_CONTENT_CLASS);
+  if (embedded.length === 0) return all;
+  const others = new Set<Element>();
+  for (const content of embedded) {
+    for (const element of content.querySelectorAll(selector)) others.add(element);
+  }
+  return others.size === 0 ? all : all.filter((element) => !others.has(element));
+};
+
+/** The embed of the note `root` draws whose other note `node` is in, if it is in one. */
+export const embedAround = (root: HTMLElement, node: Node): HTMLElement | undefined => {
+  const content = (node instanceof Element ? node : node.parentElement)?.closest(
+    `.${NOTE_EMBED_CONTENT_CLASS}`,
+  );
+  if (content == null || content.contains(root) || !root.contains(content)) return undefined;
+  return content.closest<HTMLElement>(`.${NOTE_EMBED_CLASS}`) ?? undefined;
+};
+
+/** The embed `target` is on, what is drawn of the other note or the fill around it, but not the line that embeds it. */
+export const embedPressed = (root: HTMLElement, target: Node): HTMLElement | undefined =>
+  target instanceof HTMLElement && target.classList.contains(NOTE_EMBED_CLASS)
+    ? target
+    : embedAround(root, target);
+
 /** Every element that draws one line of the note has this class. */
 export const LINE_CLASS = "kushi-line";
 
 /**
  * The elements that draw each line, in order. Most are children of `root`,
- * but a code block's lines are inside the element that draws the block.
+ * but a code block's lines are inside the element that draws the block, and
+ * the line of an embedded note is inside the element that draws that.
  */
 export const lineElementsOf = (root: HTMLElement): HTMLElement[] =>
-  Array.from(root.querySelectorAll<HTMLElement>(`.${LINE_CLASS}`));
+  ownElements(root, `.${LINE_CLASS}`);
 
 /**
  * Whether a folded callout, heading or list item hides `element`.
@@ -184,6 +221,17 @@ export const positionFromDom = (
 ): Position | undefined => {
   if (node !== root && !root.contains(node)) return undefined;
   const lines = lineElementsOf(root);
+  const embed =
+    embedAround(root, node) ??
+    (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>(
+      `.${NOTE_EMBED_CLASS}`,
+    );
+  const embedding = embed?.querySelector<HTMLElement>(`:scope > .${LINE_CLASS}`);
+  if (embedding != null && root.contains(embedding) && !embedding.contains(node)) {
+    // Beside the line that embeds a note, in what is drawn of that.
+    const isBefore = node === embed && offset === 0;
+    return lineEdge(embedding, lines.indexOf(embedding), isBefore ? "start" : "end");
+  }
   const point = document.createRange();
   point.setStart(node, offset);
   const lineElement = lineElementOf(node);

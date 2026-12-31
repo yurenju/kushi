@@ -23,6 +23,7 @@ import { useOpening } from "../panes/panes.tsx";
 import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
+import { embeddedIn, useEmbeddedNotes } from "../vault/embedded-notes.tsx";
 import { createLinkOpener } from "../vault/link-opener.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -80,6 +81,7 @@ export const TaskDescription = (props: {
   const notices = useNotices();
   const opening = useOpening();
   const { leftNotes } = useSaving();
+  const embeddedNotes = useEmbeddedNotes();
 
   const startsWith = useEffectEvent(() => props.startsWith());
   const onType = useEffectEvent((text: string) => props.onType(text));
@@ -115,9 +117,19 @@ export const TaskDescription = (props: {
       notices,
     });
     const begins = startsWith();
+    const images = { files: linkFiles, notePath: DESCRIPTION_AT, read: vault.readBytes };
     const mounted = mountEditor(element, begins, {
       linkFiles,
-      images: { files: linkFiles, notePath: DESCRIPTION_AT, read: vault.readBytes },
+      images,
+      notes: embeddedIn({
+        notes: embeddedNotes,
+        files: linkFiles,
+        images,
+        provisional: listing.provisional,
+        writer: () => DESCRIPTION_AT,
+        open: (to, beside) => void open(to, beside),
+        notices,
+      }),
       onUpFromTop: () => onUp(),
       onOpenLink: links.open,
       typingArea: typingAreaAt(element),
@@ -173,7 +185,7 @@ export const TaskDescription = (props: {
       mounted.destroy();
       view.current = undefined;
     };
-  }, [id, vault, listing, mainNoteTitles, store, notices, opening, leftNotes]);
+  }, [id, vault, listing, mainNoteTitles, store, notices, opening, leftNotes, embeddedNotes]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
 

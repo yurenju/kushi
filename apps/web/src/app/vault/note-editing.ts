@@ -53,6 +53,7 @@ import { holdPlace, onceOnScreen, onPersonActs } from "./hold-place.ts";
 import type { ImageStore } from "./image-store.ts";
 import type { ToWebp } from "./to-webp.ts";
 import type { LeftNotes } from "./left-notes.ts";
+import { type EmbeddedNotes, embeddedIn } from "./embedded-notes.tsx";
 import { createLinkOpener } from "./link-opener.ts";
 import { onReachedAgain } from "@kushi/core/sync/remote-sync.ts";
 import type { Unwritten } from "@kushi/core/workflows/open-files.ts";
@@ -107,6 +108,8 @@ type VaultServices = {
   /** Where the images put in the note are stored, and drawn from until they are. */
   readonly imageStore: ImageStore;
   readonly toWebp: ToWebp;
+  /** The notes it embeds (嵌入). */
+  readonly embeddedNotes: EmbeddedNotes;
 };
 
 /** A pane (窗格) that shows a note, and what the note's text asks of it there. */
@@ -318,6 +321,7 @@ export const openForPanes = (
     openInUse,
     imageStore,
     toWebp,
+    embeddedNotes,
   }: VaultServices,
 ): OpenNote => {
   /** Where the note's file is: where it was opened, until Kushi moves it (`OpenNote.movedTo`). */
@@ -900,23 +904,33 @@ export const openForPanes = (
       notices,
     });
     const taskLines = tasks.showIn(pane.questions);
+    // The editor reads the images the note embeds from the vault, by path.
+    const images = {
+      files: {
+        current: () => imageStore.withComing(linkFiles.current()),
+        onChange: linkFiles.onChange,
+      },
+      // A move changes it.
+      get notePath() {
+        return path;
+      },
+      read: (image: NotePath) =>
+        asImageRead(vault, imageStore.bytesOf(image) ?? vault.readBytes(image)),
+      onRenamed: imageStore.onRenamed,
+      onRetry: (retry: () => void) => onReachedAgain(vault, retry),
+    };
     const view = mountEditor(host, content, {
       linkFiles,
-      // The editor reads the images the note embeds from the vault, by path.
-      images: {
-        files: {
-          current: () => imageStore.withComing(linkFiles.current()),
-          onChange: linkFiles.onChange,
-        },
-        // A move changes it.
-        get notePath() {
-          return path;
-        },
-        read: (image: NotePath) =>
-          asImageRead(vault, imageStore.bytesOf(image) ?? vault.readBytes(image)),
-        onRenamed: imageStore.onRenamed,
-        onRetry: (retry: () => void) => onReachedAgain(vault, retry),
-      },
+      images,
+      notes: embeddedIn({
+        notes: embeddedNotes,
+        files: linkFiles,
+        images,
+        provisional: filesProvisional,
+        writer: () => path,
+        open: (to, beside) => void openAfterComposing(to, beside),
+        notices,
+      }),
       onPasteImages: (files) => placing.paste(files),
       onUpFromTop: pane.focusNoteName,
       onOpenLink: links.open,

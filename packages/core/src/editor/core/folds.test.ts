@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  foldablesIn,
   foldAround,
   foldHeadings,
   foldsAfter,
@@ -8,6 +9,7 @@ import {
   type NoteFolds,
   sectionOf,
   toggleFold,
+  unfoldAllIn,
   unfoldFor,
   unfoldSections,
   withSections,
@@ -257,5 +259,50 @@ describe("folds of headings and list items", () => {
     const folds = sections("top", "# A", "a", "- b", "  - c", "- d", "# E", "", "> # F", "> f");
     const found = [0, 1, 2, 3, 4, 5, 6, 8].map((line) => sectionOf(folds, line)?.from);
     expect(found).toEqual([undefined, 1, 1, 3, 3, 1, 6, 6]);
+  });
+});
+
+describe("a note embedded", () => {
+  const LINES = ["# 一", "![[甲]]", "字 ![[甲]]", "- 項", "\t- ![[乙]]", "![[乙#節]]"];
+  const embeds = (lines: readonly string[] = LINES) =>
+    withSections(foldsOnOpening(parseNoteText(lines.join("\n"))));
+
+  test("folds where it is drawn, and hides no line of the note", () => {
+    const kinds = foldablesIn(embeds()).map(({ kind, from, to }) => [kind, from, to]);
+    expect(kinds).toEqual([
+      ["heading", 0, 5],
+      ["embed", 1, 1],
+      ["item", 3, 4],
+      ["embed", 5, 5],
+    ]);
+    const folds = toggleFold(embeds(), 1);
+    expect(foldedLines(folds)).toEqual([1]);
+    expect(LINES.map((_, line) => foldAround(folds, line))).toEqual(LINES.map(() => undefined));
+    expect(sectionOf(folds, 1)?.kind).toBe("embed");
+    expect(sectionOf(folds, 2)?.kind).toBe("heading");
+  });
+
+  test("folding or unfolding all leaves it as it is", () => {
+    const one = toggleFold(embeds(), 1);
+    expect(foldedLines(foldHeadings(one))).toEqual([0, 1]);
+    expect(foldedLines(foldHeadings(embeds()))).toEqual([0]);
+    expect(foldedLines(unfoldSections(foldHeadings(one)))).toEqual([1]);
+  });
+
+  test("stays folded through a caret or a selection on it", () => {
+    const folds = toggleFold(embeds(), 1);
+    const selection = { anchor: { line: 0, column: 1 }, focus: { line: 2, column: 1 } };
+    expect(unfoldFor(folds, selection)).toBe(folds);
+    expect(unfoldAllIn(folds, selection)).toBe(folds);
+  });
+
+  test("stays folded as lines around it change, and as it names the note otherwise; another in its place is not", () => {
+    const folds = toggleFold(embeds(), 5);
+    const after = (lines: readonly string[]) =>
+      foldedLines(foldsAfter(folds, parseNoteText(lines.join("\n"))));
+    expect(after(["新的", ...LINES])).toEqual([6]);
+    expect(after(LINES.with(5, "![[新名字#節]]"))).toEqual([5]);
+    expect(after(LINES.with(5, "字"))).toEqual([]);
+    expect(after(LINES.toSpliced(5, 1, "![[丙]]", "字"))).toEqual([]);
   });
 });

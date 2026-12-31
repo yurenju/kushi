@@ -217,10 +217,10 @@ describe("with headings folded", () => {
     host.style.marginBlockStart = "20px";
     host.style.blockSize = "60px";
     host.scrollTop += below(view, host, 31 * 3 + 10);
-    view.folding()?.foldAll();
+    view.folding()?.foldAll?.();
     await view.settled();
     expect(below(view, host, 31 * 3)).toBeCloseTo(0, 0);
-    view.folding()?.unfoldAll();
+    view.folding()?.unfoldAll?.();
     await view.settled();
     expect(below(view, host, 31 * 3)).toBeCloseTo(0, 0);
   });

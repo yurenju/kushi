@@ -1,4 +1,4 @@
-import { isImagePath } from "../../core/vault/index.ts";
+import { isImagePath, isOtherFilePath } from "../../core/vault/index.ts";
 
 /**
  * Inline Markdown on one line: code spans (`` ` ``), links (`[text](url)`,
@@ -30,7 +30,9 @@ export type InlineMark = TextRange & { readonly styled: TextRange };
  *   `](destination "title")`, or a bare URL, whose text and destination are
  *   the whole link.
  * - `internal`: `[[note]]`, `[[note#heading]]` or `[[note|alias]]`, whose
- *   source is `[[`, `]]` and, with an alias, `note|`.
+ *   source is `[[`, `]]` and, with an alias, `note|`. The embed of a note,
+ *   `![[note]]`, is one too, its `!` part of it: how it reads wherever it is
+ *   not alone on its line (see `noteEmbedAt`).
  */
 export type Link = ExternalLink | InternalLink;
 
@@ -55,6 +57,8 @@ export type ExternalLink = LinkParts & {
 
 export type InternalLink = LinkParts & {
   readonly kind: "internal";
+  /** Whether it is written as an embed, `![[note]]`: `from` is at its `!`. */
+  readonly embed?: true;
   /**
    * The part of the destination that names the file, which a link resolver
    * looks up: without headings, or the `\` a table needs before an alias's
@@ -114,8 +118,8 @@ export type Inline = {
   readonly links: readonly Link[];
   readonly embeds: readonly Embed[];
   /**
-   * The `![[ ]]` of files other than images (a note, a PDF): not drawn as
-   * embeds yet, so their text is parsed as if they were not there, but
+   * The `![[ ]]` of files other than images and notes (a PDF): not drawn as
+   * embeds, so their text is parsed as if they were not there, but
    * found all the same, as what a move rewrites points to files. None
    * overlaps a code span or a link.
    */
@@ -542,6 +546,12 @@ const internalLink = (text: string, from: number, to: number): InternalLink | un
   return { kind: "internal", from, to: close + 2, text: shown, destination, file, separators };
 };
 
+/** The internal link the embed of a note, `![[note]]`, starting at the `!` at `from`, reads as. */
+const noteEmbedLink = (text: string, from: number, to: number): InternalLink | undefined => {
+  const link = internalLink(text, from + 1, to);
+  return link && { ...link, embed: true, from };
+};
+
 /**
  * The size `text` writes, as Obsidian does after an embed's `|`: `300` for
  * a width, `300x200` for a width and a height, in whole pixels above zero.
@@ -631,6 +641,12 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
   const delimiters: Delimiter[] = [];
   const brackets: Bracket[] = [];
   const line = text.slice(0, to);
+  const addInternal = (link: InternalLink) => {
+    links.push(link);
+    ranges.push({ from: link.from, to: link.to, style: "link" });
+    // Links do not contain links: no earlier [ may open one around it.
+    for (const earlier of brackets) earlier.active = false;
+  };
   let index = from;
   while (index < to) {
     const char = line[index];
@@ -662,7 +678,16 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
     } else if (char === "!" && line.startsWith("[[", index + 1)) {
       const embed = wikiEmbed(line, index, to);
       if (embed === undefined || !isImagePath(embed.target)) {
-        // Any other file's embed stays plain text for now, its inside parsed as such.
+        const link =
+          embed === undefined || isOtherFilePath(embed.target)
+            ? undefined
+            : noteEmbedLink(line, index, to);
+        if (link !== undefined) {
+          addInternal(link);
+          index = link.to;
+          continue;
+        }
+        // Any other file's embed stays plain text, its inside parsed as such.
         if (embed !== undefined) fileEmbeds.push(embed);
         index += 1;
         continue;
@@ -686,10 +711,7 @@ export const parseInline = (text: string, from: number, to: number): Inline => {
         index += 1;
         continue;
       }
-      links.push(link);
-      ranges.push({ from: link.from, to: link.to, style: "link" });
-      // Links do not contain links: no earlier [ may open one around it.
-      for (const earlier of brackets) earlier.active = false;
+      addInternal(link);
       index = link.to;
     } else if (char === "[") {
       brackets.push({ from: index, delimiterCount: delimiters.length, active: true });

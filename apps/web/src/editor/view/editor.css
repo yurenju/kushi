@@ -1394,6 +1394,205 @@ br + .kushi-fold-more {
   content: "";
 }
 
+/*
+ * Another note shown where it is embedded (note-embeds.ts): on a fill that
+ * reaches out of the text column by --embed-reach, with its text as wide as
+ * the note's. The note's own line is under the title and as large; it is seen
+ * only while its source shows, in place of the name.
+ */
+.kushi-note-embed {
+  --embed-reach: var(--space-5);
+  /* Behind what stays in place as a table scrolls. */
+  --text-surface: var(--code-bg);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: var(--space-2) calc(-1 * var(--embed-reach-end, var(--embed-reach))) var(--space-2)
+    calc(-1 * var(--embed-reach-start, var(--embed-reach)));
+  padding: var(--space-2) var(--embed-reach-end, var(--embed-reach)) 14px
+    var(--embed-reach-start, var(--embed-reach));
+  border-radius: var(--radius-md);
+  background: var(--text-surface);
+
+  & > .kushi-line,
+  & > .kushi-note-embed-title {
+    grid-area: 1 / 1;
+    min-block-size: 27px;
+  }
+
+  & > .kushi-line {
+    align-content: center;
+    margin-inline-end: 35px;
+    overflow: auto hidden;
+    white-space: pre;
+    scrollbar-width: none;
+    cursor: text;
+
+    &:not([data-show-source]) {
+      opacity: 0;
+    }
+  }
+}
+
+.kushi-note-embed-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* What is pressed is the line under it. */
+  pointer-events: none;
+  user-select: none;
+}
+
+.kushi-note-embed-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+
+  .kushi-line[data-show-source] + .kushi-note-embed-title > & {
+    visibility: hidden;
+  }
+}
+
+.kushi-note-embed-part {
+  margin-inline-start: 0.25em;
+  color: var(--ink-meta);
+  font-size: 0.8125em;
+  font-weight: 400;
+}
+
+.kushi-note-embed-open,
+.kushi-note-embed-fold {
+  position: relative;
+  flex: none;
+  inline-size: 27px;
+  block-size: 27px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  pointer-events: auto;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    background: currentColor;
+    content: "";
+  }
+
+  &:hover {
+    background: var(--label);
+    color: var(--ink);
+  }
+}
+
+.kushi-note-embed-open::before {
+  inline-size: 16px;
+  block-size: 16px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 3H13v3.5M13 3L7.5 8.5M7 3.5H4A1 1 0 0 0 3 4.5V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* With a mouse it is left of the text, in the fill that reaches out. */
+.kushi-note-embed-fold {
+  &::before {
+    inline-size: 14px;
+    block-size: 14px;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 5.25L7 8.75l3.5-3.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  &[aria-expanded="false"]::before {
+    rotate: -90deg;
+  }
+
+  :where(:root:not([data-touch])) & {
+    position: absolute;
+    inset-inline-start: calc(var(--embed-reach-start, var(--embed-reach)) - 23px);
+    inline-size: 22px;
+  }
+}
+
+.kushi-note-embed[data-note-folded] {
+  padding-block-end: var(--space-2);
+}
+
+.kushi-note-embed-content[hidden] {
+  padding-block: 0;
+  content-visibility: hidden;
+}
+
+.kushi-note-embed-content {
+  /* Code in it is seen on the fill, which is as a code block's. */
+  --code-bg: var(--label);
+
+  padding-block-start: var(--space-1);
+  cursor: text;
+  user-select: none;
+
+  /* Nothing in it folds, and no heading of it is one of this note's levels. */
+  & .kushi-callout-toggle,
+  & .kushi-line .kushi-heading-mark::before {
+    visibility: hidden;
+  }
+}
+
+.kushi-note-embed-why {
+  margin: 0;
+  color: var(--ink-meta);
+  font-size: 0.8125em;
+}
+
+:where(:root:not([data-touch])) {
+  .kushi-note-embed:not(:hover)
+    :is(.kushi-note-embed-open, .kushi-note-embed-fold[aria-expanded="true"]):not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
+:root[data-touch] .kushi-note-embed {
+  & > .kushi-line,
+  & > .kushi-note-embed-title {
+    min-block-size: var(--touch-target);
+  }
+
+  & > .kushi-line {
+    margin-inline-end: calc(2 * var(--touch-target) - 15px);
+  }
+
+  & > .kushi-note-embed-title {
+    gap: 0;
+  }
+
+  & :is(.kushi-note-embed-open, .kushi-note-embed-fold) {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+  }
+
+  & .kushi-note-embed-fold {
+    order: 1;
+    /* The chevron, not its button, is where the text ends. */
+    margin-inline-end: -15px;
+  }
+}
+
+@media print {
+  .kushi-note-embed-open,
+  .kushi-note-embed-fold {
+    display: none;
+  }
+}
+
 /* Read-only, there is nowhere to type. */
 .kushi-editor-text[aria-readonly] ~ .kushi-caret {
   display: none;

@@ -112,6 +112,18 @@ test("a task's description folds too", async () => {
   expect(line("近的").closest("[hidden]")).not.toBeNull();
 });
 
+test.runIf(inChromium)("with a finger, its arrows are inside the frame of its row", async () => {
+  const task = storedTask("訂旅館", { day: "2026-12-23", description: "## 車站\n近的" });
+  await emulateTouchScreen();
+  await openAppOn(vaultOf({ ".kushi/tasks.json": tasksFileText([task]) }));
+  await touchTap(middle(page.getByRole("button", { name: /^訂旅館，/ }).element()));
+  await expect.poll(() => lines().length).toBeGreaterThan(0);
+  const frame = document.querySelector(".task-row[data-expanded]") ?? panic("no open row");
+  expect(toggle("車站").getBoundingClientRect().right).toBeLessThanOrEqual(
+    frame.getBoundingClientRect().right,
+  );
+});
+
 test("a text card of a canvas does not, read or written in", async () => {
   const text = "# 甲\n內容\n- 乙\n  - 丙";
   const node = { id: "甲", type: "text", text, x: 0, y: 0, width: 260, height: 200 };

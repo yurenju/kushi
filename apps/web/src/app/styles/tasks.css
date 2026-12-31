@@ -529,6 +529,8 @@
 
   :where(:root[data-touch]) & {
     padding-inline-start: calc(var(--touch-target) + var(--space-1));
+    /* Room for the arrows of what folds (editor.css), as in a page's margin. */
+    padding-inline-end: var(--space-5);
   }
 
   & > .kushi-editor {

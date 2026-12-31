@@ -16,7 +16,8 @@ export type { Embed, ImageSize, InlineStyle, Link, TextRange } from "./inline.ts
  *
  * - `text`: content.
  * - `heading-mark`: a heading's opening `#`s with the indent before and the
- *   spaces after them. Drawn as the hanging level marker, not inline.
+ *   spaces after them. Hangs left of the text, hidden until
+ *   the caret is at the line's start.
  * - `inline-mark`: an inline delimiter (`**`, `*`, `==`, `~~`, `` ` ``) of a
  *   closed pair. Hidden, taking no room, until the selection touches the
  *   styled range it delimits (`Span.styled`), then drawn faint.
@@ -341,8 +342,8 @@ const listMarkEnd = (text: string): number | undefined => {
 
 /**
  * Where a line's opening mark ends, or undefined when it has none. An
- * opening mark hangs outside the text, drawn as something else (a heading's
- * level marker, a task's box, an unordered item's bullet), and shows as its
+ * opening mark hangs outside the text, hidden (a heading's) or drawn as
+ * something else (a task's box, an unordered item's bullet), and shows as its
  * raw source while the caret is at the line's start: a heading's `#`s and
  * the spaces after them, or a list item's indent, marker, box and spaces.
  * Only the line's own text is read, so a line in a block (a code block or

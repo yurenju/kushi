@@ -153,15 +153,13 @@ export const BULLET_MARK_CLASS = "kushi-bullet-mark";
 /**
  * Set on the line element of a heading, a task or an unordered list item
  * while the caret is at its start or the selection covers its opening mark:
- * the raw `#`s, `- [ ]` or `-` show instead of the level marker, the box or
- * the bullet.
+ * the raw `#`s show, or the `- [ ]` or `-` instead of the box or the bullet.
  */
 export const SOURCE_ATTRIBUTE = "data-show-source";
 
 /**
- * Set on the line element the selection's focus is on. A heading shows its
- * level marker only there, and only while the editor has focus (see
- * editor.css).
+ * Set on the line element the selection's focus is on. A checkbox offers to
+ * become a task there while the editor has focus (see editor.css).
  */
 export const CARET_LINE_ATTRIBUTE = "data-caret-line";
 
@@ -1100,7 +1098,7 @@ const markLines = (root: HTMLElement, attribute: string, marked: ReadonlySet<Ele
  * and tasks the selection reaches into (see `linesShowingSource`) show their
  * raw `#`s or `- [ ]`, so the selected marks are drawn selected; every other
  * task shows its box. The line the selection's focus is on is marked, so a
- * heading there shows its level marker. All of them hang outside the text,
+ * checkbox there offers to become a task. All of them hang outside the text,
  * so nothing moves. Line `except` shows no source: the caret is on it because
  * what is under it was folded.
  */

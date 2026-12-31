@@ -16,7 +16,8 @@
     "check:static": "node scripts/check.ts --static",
     "diagnostics": "node scripts/diagnostics/cli.ts",
     "flaky:observe": "node scripts/flaky/observe.ts",
-    "perf:compare": "node scripts/perf/compare.ts"
+    "perf:compare": "node scripts/perf/compare.ts",
+    "security:check": "node scripts/security/cli.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.11.1",

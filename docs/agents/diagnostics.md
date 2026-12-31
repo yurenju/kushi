@@ -166,7 +166,13 @@ agent 缺 token 時，請擁有者照下面設定。**不要請他把 token 貼�
 
 ### 一般電腦
 
-在 shell 的設定檔，或密碼管理工具的 shell 整合裡 export 這兩個變數，再重開 agent。
+用 1Password 的 [`op run`](https://www.1password.dev/cli/reference/commands/run) 帶入，token 只在指令執行期間存在。把 `scripts/diagnostics/op.env.example` 複製成 repo 根目錄的 `.env.diagnostics`，填上 secret reference 和帳號 ID，再執行：
+
+```bash
+op run --env-file=.env.diagnostics -- pnpm diagnostics K7M-3QX
+```
+
+由擁有者在自己的終端機執行，再把需要的部分給 agent。不要在 agent 的終端機核准 1Password：核准的是那個終端機能用整個帳號，不只這一把 token。agent 要自己查時，用下面的 Docker Sandbox 或雲端 session。也不要把 token export 在 shell 的設定檔裡，那樣每個程式都讀得到。
 
 ### Docker Sandbox
 

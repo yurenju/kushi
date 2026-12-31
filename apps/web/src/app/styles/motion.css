@@ -1,0 +1,66 @@
+/* What floats over the page as it comes (動態 in docs/design-system.md): from
+   the window's edge it slides in, elsewhere it fades in from very near. As
+   it goes only its picture is left, which shell/floating-motion.ts moves;
+   what moves is the same there. Suggestions while typing, search and the
+   command palette are there at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-sheet:not([data-dragged], [popover]) {
+    animation: slide-in var(--duration-open) var(--ease-move);
+  }
+
+  .dialog:not(.quick-switcher, [popover]) {
+    --float-from: var(--space-2);
+    animation: float-in var(--duration-open) var(--ease-move);
+  }
+
+  /* As far, but not with a translate: the notices in it are fixed to the window. */
+  .task-dialog:not([popover]) {
+    animation: float-in-place var(--duration-open) var(--ease-move);
+  }
+
+  /* From the button that opened it, which is over it or under it. */
+  :is(.menu, .sync-details, .event-card, .version-panel):not([popover="manual"]) {
+    --float-from: calc(-1 * var(--space-1));
+    animation: float-in var(--duration-open) var(--ease-move);
+
+    &[data-above] {
+      --float-from: var(--space-1);
+    }
+  }
+
+  .notice:not([data-leaving], [data-leaving] *) {
+    --float-from: var(--space-2);
+    animation: float-in var(--duration-open) var(--ease-move);
+  }
+
+  :is(.bottom-sheet, .dialog, .task-dialog):not(.quick-switcher, [popover])::backdrop {
+    animation: fade-in var(--duration-open) var(--ease-move);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@keyframes float-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--float-from);
+  }
+}
+
+/* Centred between the window's edges, it moves half of this. */
+@keyframes float-in-place {
+  from {
+    opacity: 0;
+    inset-block-start: calc(2 * var(--space-2));
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}

@@ -82,6 +82,9 @@ const TOKENS: Readonly<Record<string, string>> = {
   "--note-code": "400 calc(0.875 * var(--note-size)) / round(1.7em, 1px) monospace",
   "--note-table": "350 calc(0.9375 * var(--note-size)) / 1.6 sans-serif",
   "--duration-reveal": "120ms",
+  "--duration-open": "180ms",
+  "--duration-close": "140ms",
+  "--ease-move": "cubic-bezier(0.2, 0, 0, 1)",
   "--selection": "rgba(68, 99, 138, 0.22)",
   "--font-sans": "sans-serif",
   "--font-mono": "monospace",
@@ -232,7 +235,12 @@ export const mountForTest = (
   options: EditorOptions = {},
 ): EditorView => {
   const host = document.createElement("div");
-  for (const [name, value] of Object.entries(TOKENS)) host.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(TOKENS)) {
+    // The page may have one of its own (`showMotion`).
+    if (document.documentElement.style.getPropertyValue(name) === "") {
+      host.style.setProperty(name, value);
+    }
+  }
   document.body.append(host);
   const view = mountEditor(host, note, options);
   mounted.push(view);
@@ -481,8 +489,50 @@ declare module "vitest/browser" {
     mouse: (action: MouseAction) => Promise<void>;
     lockClipboard: () => Promise<number>;
     unlockClipboard: (token: number) => Promise<void>;
+    motion: (wanted: "reduce" | "no-preference") => Promise<void>;
   }
 }
+
+/**
+ * Has things move for the rest of the test, which every other test has at
+ * once as if the person asked for less motion (vitest.config.ts). They take a
+ * minute, so that whatever the machine does they are still on their way when
+ * looked at, unless `slowly` is false. Playwright's own clicks wait for what
+ * they click to stand still: press with `mouse`, the keyboard or `click()`.
+ * Before `mountForTest`, which takes the times as they are then.
+ */
+export const showMotion = async ({ slowly = true } = {}): Promise<void> => {
+  await commands.motion("no-preference");
+  const { style } = document.documentElement;
+  if (slowly) {
+    style.setProperty("--duration-open", "60s");
+    style.setProperty("--duration-close", "60s");
+  }
+  onTestFinished(async () => {
+    style.removeProperty("--duration-open");
+    style.removeProperty("--duration-close");
+    await commands.motion("reduce");
+  });
+};
+
+/** What moves for a time, which leaves out a caret that blinks. */
+const moving = () =>
+  document
+    .getAnimations()
+    .filter(({ effect }) => Number.isFinite(effect?.getComputedTiming().endTime));
+
+/** Has all that moves stand still `share` of its time on its way, after `showMotion`. */
+export const holdMotion = (share: number): void => {
+  for (const animation of moving()) {
+    animation.pause();
+    animation.currentTime = share * 60_000;
+  }
+};
+
+/** Has all that moves be where it goes. */
+export const finishMotion = (): void => {
+  for (const animation of moving()) animation.finish();
+};
 
 /**
  * The real mouse, driven by Playwright, so the browser sends trusted events

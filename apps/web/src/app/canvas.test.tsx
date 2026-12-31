@@ -1,8 +1,8 @@
 // Opening a canvas (白板), moving over it and zooming, on a computer: real
 // input, told by the canvas's snapshot (docs/agents/testing.md). That the
 // screen is as the model has it is checked by `unmountApps` in every test.
-import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { createMemoryServerVault } from "@kushi/core/sync/index.ts";
 import { kushiServerVault } from "../adapters/kushi-server-vault.ts";
@@ -11,7 +11,7 @@ import { SAMPLE_CANVAS_PATH } from "@kushi/core/core/vault/sample-canvas.ts";
 import { createSampleVault } from "@kushi/core/core/vault/sample-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
-import { inChromium, mouse } from "../editor/view/testing.ts";
+import { mouse } from "../editor/view/testing.ts";
 import { canvasSnapshot, cardsLoaded, checkCanvas, settled, toClient } from "./canvas/snapshot.ts";
 import {
   BOARD_PATH,
@@ -418,14 +418,7 @@ describe("moving and zooming", () => {
     expect(canvasSnapshot().view.x).toBeCloseTo(view.x);
   });
 
-  test.runIf(inChromium)("someone who asked for less motion sees no animation", async () => {
-    const feature = "prefers-reduced-motion";
-    await cdp().send("Emulation.setEmulatedMedia", {
-      features: [{ name: feature, value: "reduce" }],
-    });
-    onTestFinished(async () => {
-      await cdp().send("Emulation.setEmulatedMedia", { features: [] });
-    });
+  test("someone who asked for less motion sees no animation", async () => {
     await openCanvas();
     await userEvent.click(button("縮小"));
     await expect.element(page.getByText("80%")).toBeVisible();

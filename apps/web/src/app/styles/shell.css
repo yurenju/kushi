@@ -828,7 +828,7 @@ p.breadcrumb,
 
 /* The options of a dialog (Dialog in docs/design-system.md: 離線存取…, 語言): wider than a confirmation,
    one bordered choice each, the chosen one on paper. */
-.options-dialog:modal {
+.options-dialog:is(:modal, [data-leaving]) {
   inline-size: min(500px, 100% - 2 * var(--space-4));
 }
 
@@ -905,7 +905,7 @@ p.breadcrumb,
 
 /* It is typed in, so on a phone it is right under the top, above the keyboard. */
 @media screen and (width < 720px) {
-  .mark-problem-dialog:modal {
+  .mark-problem-dialog:is(:modal, [data-leaving]) {
     margin-block: var(--space-4) auto;
   }
 }

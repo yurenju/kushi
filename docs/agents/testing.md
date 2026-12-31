@@ -64,6 +64,7 @@ PowerShell 寫成 `$env:KUSHI_TEST_BROWSER = "firefox"; pnpm exec vitest run --p
 
 - **滑鼠**：用 `apps/web/src/editor/view/testing.ts` 的 `mouse`（`down`、`move`、`up`、`click`、`doubleClick`、`wheel`，可帶 Shift 等修飾鍵；`move` 可以指定中間經過幾個點）。雙擊用 `doubleClick`，不要連續呼叫兩次 `click`：機器忙的時候兩次會隔超過 0.5 秒，app 就不當成雙擊。它透過 Vitest 的自訂 command（`scripts/browser-commands.ts`）呼叫 Playwright 的 `page.mouse`，兩個瀏覽器都會送出 trusted event。座標用測試裡 `getBoundingClientRect` 量到的值，不用自己加上 iframe 的位移。不要用 CDP 的 `Input.dispatchMouseEvent`。
 - **量文字的位置**：先 `await fontsLoaded()`（`testing.ts`）再量。網頁字型用到才下載，還沒到時文字用別的字型排，前後量到的寬度會不一樣。
+- **動畫**：測試預設是減少動態（`vitest.config.ts` 的 `reducedMotion`），開合都直接切換，不用等。要測動畫本身時，先呼叫 `testing.ts` 的 `showMotion()`：動畫會慢到 60 秒，再用 `holdMotion(比例)` 停在途中量，用 `finishMotion()` 走完；按東西用 `mouse`、鍵盤或元素的 `click()`，因為 Playwright 的點擊會等元素停下來。只需要照真的速度播時用 `showMotion({ slowly: false })`。
 - **截圖**：用 `vitest/browser` 的 `page.screenshot({ element, save: false })`，不用 CDP 的 `Page.captureScreenshot`。
 - **剪貼簿**：用 `userEvent.copy()`、`userEvent.paste()`。自己建的 `new ClipboardEvent(…, { clipboardData })`，Firefox 會忽略 `clipboardData`；真的要自己發事件，就用 `Object.defineProperty` 把資料設在事件上。
 - **真剪貼簿要用 `withClipboard`**：瀏覽器只有一個剪貼簿，好幾個測試檔同時在跑，一個測試複製之後、貼上之前，可能被別的檔案的複製蓋掉。所以碰真剪貼簿的測試（`userEvent.copy()`、`cut()`、`paste()`，或其他寫入真剪貼簿再讀回的做法）要把整段從第一次複製到最後一次貼上包在 `testing.ts` 的 `withClipboard(async () => …)` 裡。它向 Node 端取一把鎖（`scripts/browser-commands.ts`，各測試檔共用同一個 Node 程序，鎖才能跨檔案），執行完不論成敗都釋放；測試逾時、裡面的程式一直沒結束時，測試結束時也會釋放。持有鎖的只有那一段，其他測試檔照樣平行跑。只 mock `navigator.clipboard`，或只用事件本身的 `clipboardData`（自己發的 `ClipboardEvent`）的測試不需要。

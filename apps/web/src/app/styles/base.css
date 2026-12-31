@@ -223,7 +223,7 @@ body {
 
 /* Dialog (docs/design-system.md): modal, on the scrim, raised paper, at
    most 400px wide; the title a question or what happens, buttons at the end. */
-.dialog:modal {
+.dialog:is(:modal, [data-leaving]) {
   box-sizing: border-box;
   inline-size: min(400px, 100% - 2 * var(--space-4));
   max-block-size: calc(100% - 2 * var(--space-6));
@@ -246,7 +246,7 @@ body {
 
 /* On a phone it keeps to what is above the keyboard. */
 @media screen and (width < 720px) {
-  .dialog:modal {
+  .dialog:is(:modal, [data-leaving]) {
     inset-block: calc(var(--visible-top) + var(--safe-top))
       calc(100% - var(--visible-top) - var(--visible-height) + var(--safe-bottom));
     max-block-size: calc(

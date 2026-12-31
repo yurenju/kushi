@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { useSeenToGo } from "../shell/floating-motion.ts";
 import type { Notice, Notices } from "./notices.ts";
 import { noticeMessages } from "./notice.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -57,50 +58,58 @@ const NoticeList = (props: { readonly notices: Notices; readonly immersed: boole
   return (
     <div role="status" aria-label={t(noticeMessages.label)} className="notice-area">
       {shown.map((notice) => (
-        <div
-          key={notice.key}
-          className="notice"
-          data-tone={notice.tone}
-          onMouseEnter={() => notices.use(notice.key, true)}
-          onMouseLeave={({ currentTarget }) =>
-            notices.use(notice.key, currentTarget.contains(document.activeElement))
-          }
-          onFocus={() => notices.use(notice.key, true)}
-          onBlur={({ currentTarget }) => notices.use(notice.key, currentTarget.matches(":hover"))}
-        >
-          <NoticeIcon tone={notice.tone} />
-          <p className="notice-text">
-            <NoticeText text={notice.text} />
-          </p>
-          {notice.notes !== undefined && notice.notes.length > 0 && (
-            <ul className="notice-notes">
-              {notice.notes.map((note) => (
-                <li key={note.label}>
-                  <button type="button" className="notice-note" onClick={note.run}>
-                    {note.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {notice.lines !== undefined && notice.lines.length > 0 && (
-            <ul className="notice-lines">
-              {notice.lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          )}
-          {notice.actions !== undefined && notice.actions.length > 0 && (
-            <div className="notice-actions">
-              {notice.actions.map((action) => (
-                <button key={action.label} type="button" className="button" onClick={action.run}>
-                  {action.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <NoticeItem key={notice.key} notice={notice} use={notices.use} />
       ))}
+    </div>
+  );
+};
+
+const NoticeItem = (props: { readonly notice: Notice; readonly use: Notices["use"] }) => {
+  const { notice } = props;
+  const seenToGo = useSeenToGo();
+  return (
+    <div
+      ref={seenToGo}
+      className="notice"
+      data-tone={notice.tone}
+      onMouseEnter={() => props.use(notice.key, true)}
+      onMouseLeave={({ currentTarget }) =>
+        props.use(notice.key, currentTarget.contains(document.activeElement))
+      }
+      onFocus={() => props.use(notice.key, true)}
+      onBlur={({ currentTarget }) => props.use(notice.key, currentTarget.matches(":hover"))}
+    >
+      <NoticeIcon tone={notice.tone} />
+      <p className="notice-text">
+        <NoticeText text={notice.text} />
+      </p>
+      {notice.notes !== undefined && notice.notes.length > 0 && (
+        <ul className="notice-notes">
+          {notice.notes.map((note) => (
+            <li key={note.label}>
+              <button type="button" className="notice-note" onClick={note.run}>
+                {note.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {notice.lines !== undefined && notice.lines.length > 0 && (
+        <ul className="notice-lines">
+          {notice.lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {notice.actions !== undefined && notice.actions.length > 0 && (
+        <div className="notice-actions">
+          {notice.actions.map((action) => (
+            <button key={action.label} type="button" className="button" onClick={action.run}>
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

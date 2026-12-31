@@ -63,6 +63,8 @@ export const useDragDown = <Sheet extends HTMLElement>(options: {
       current.from = current.y;
       dragged.current = true;
       sheet.current.dataset["dragging"] = "";
+      // From now on it is where it is dragged to, on its way in or not (motion.css).
+      sheet.current.dataset["dragged"] = "";
     }
     const elapsed = at - current.last.at;
     if (elapsed > 0) current.speed = (y - current.last.y) / elapsed;

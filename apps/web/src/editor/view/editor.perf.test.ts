@@ -1,4 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+} from "vitest";
 import { userEvent } from "vitest/browser";
 import { type VaultFiles, vaultFilesOf } from "@kushi/core/core/links/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
@@ -29,7 +38,7 @@ import {
   WORST_CASES,
   type WorstCase,
 } from "./performance-testing.ts";
-import { inChromium, lineAt, mountForTest, placeCaret, unmountAll } from "./testing.ts";
+import { inChromium, lineAt, mountForTest, placeCaret, showMotion, unmountAll } from "./testing.ts";
 
 // The timing gate (#89): in the 10,000-character note, every scenario's p95
 // stays under 50ms. Not a frame budget: what a millisecond buys depends on
@@ -42,6 +51,8 @@ import { inChromium, lineAt, mountForTest, placeCaret, unmountAll } from "./test
 
 const LIMIT_MS = 50;
 
+// What is measured is what most people get: what folds moves.
+beforeEach(() => showMotion({ slowly: false }));
 afterEach(unmountAll);
 
 /** The editor's suggestion options shown for `view`. */

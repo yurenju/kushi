@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -120,6 +121,7 @@ import { leavePage, underNoDialog } from "./leave-page.ts";
 import { commandTitle } from "./command-title.ts";
 import { withShortcut } from "./with-shortcut.ts";
 import { QuickSwitcher, type QuickSwitcherOpening } from "./quick-switcher.tsx";
+import { moveSidebar, settleSidebar } from "./sidebar-motion.ts";
 import { useSidebarOpen } from "./sidebar-open.ts";
 import { SidebarEdge, SidebarWidthShell } from "./sidebar-width.tsx";
 import { StopSyncDialog } from "./stop-sync-dialog.tsx";
@@ -157,6 +159,16 @@ export const VaultShell = (props: {
   // The vault's notices, shown in the bottom right; only danger ones while immersed.
   const notices = useNotices();
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
+  const shell = useRef<HTMLDivElement>(null);
+  /** Opens or closes the sidebar as asked for by hand: it is seen to come or go. */
+  const toggleSidebarByHand = useCallback(
+    () => moveSidebar(shell.current, toggleSidebar),
+    [toggleSidebar],
+  );
+  // Opened for a folder to be shown, maybe as it still goes: it is there at once, to be used.
+  useLayoutEffect(() => {
+    if (sidebarOpen && shell.current !== null) settleSidebar(shell.current);
+  }, [sidebarOpen]);
   // The shell is made again for each vault, so this is the open vault's.
   const [sidebarView, setSidebarView] = useState(() => loadSidebarView(props.vault.name));
   /** The button that switches what the sidebar shows: 瀏覽目錄… or 最近修改, whichever is there. */
@@ -433,7 +445,7 @@ export const VaultShell = (props: {
   /** What the commands do whatever is open; one left out cannot run now (commands.ts). */
   const actionsAnywhere: CommandActions = {
     // The phone layout has no sidebar.
-    ...(phone ? {} : { toggleSidebar }),
+    ...(phone ? {} : { toggleSidebar: toggleSidebarByHand }),
     quickSwitcher: openSwitcher,
     newNote,
     ...(phone ? {} : { newCanvas: () => void makeCanvas(newIn) }),
@@ -635,6 +647,7 @@ export const VaultShell = (props: {
           <EmbeddedNotesProvider>
             <ShownSyncProvider remote={remote} clock={clock}>
               <SidebarWidthShell
+                ref={shell}
                 className="app-shell"
                 data-sidebar={sidebarOpen ? "open" : "closed"}
                 data-page={phone ? (onListPage ? "list" : phonePage.kind) : undefined}
@@ -659,7 +672,7 @@ export const VaultShell = (props: {
                     title={withShortcut(commandTitle("toggleSidebar"), "toggleSidebar")}
                     aria-expanded={sidebarOpen}
                     data-immersed={immersed && !sidebarOpen}
-                    onClick={toggleSidebar}
+                    onClick={toggleSidebarByHand}
                     onFocus={reveal}
                   >
                     <SidebarIcon />

@@ -61,7 +61,8 @@ export type NoteSource = {
   readonly openLink: (from: NotePath, target: string, beside: boolean) => void;
 };
 
-const TITLE_CLASS = "kushi-note-embed-title";
+/** Around the note's name and the buttons beside it. */
+export const NOTE_EMBED_TITLE_CLASS = "kushi-note-embed-title";
 export const NOTE_EMBED_NAME_CLASS = "kushi-note-embed-name";
 const NOTE_EMBED_PART_CLASS = "kushi-note-embed-part";
 export const NOTE_EMBED_OPEN_CLASS = "kushi-note-embed-open";
@@ -315,7 +316,7 @@ export const attachNoteEmbeds = (
 
   const create = (element: HTMLElement): Drawn => {
     const title = document.createElement("div");
-    title.className = TITLE_CLASS;
+    title.className = NOTE_EMBED_TITLE_CLASS;
     title.contentEditable = "false";
     const label = document.createElement("span");
     label.className = NOTE_EMBED_NAME_CLASS;

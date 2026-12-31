@@ -1,11 +1,11 @@
 // Finding a card on a canvas (找卡片): real keys, mouse and fingers, told by
 // the canvas's snapshot (docs/agents/testing.md).
-import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import type { MemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import type { View } from "@kushi/core/core/canvas/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { inChromium, mouse } from "../editor/view/testing.ts";
+import { inChromium, mouse, showMotion } from "../editor/view/testing.ts";
 import { canvasSnapshot, checkCanvas, rectInClient, settled, toClient } from "./canvas/snapshot.ts";
 import {
   middleOf,
@@ -282,18 +282,12 @@ describe("choosing one", () => {
   };
 
   test("it flies there", async () => {
+    await showMotion({ slowly: false });
     await openCanvas();
     expect(await viewsDrawn(() => openFind("豆{Enter}"))).toBeGreaterThan(2);
   });
 
-  test.runIf(inChromium)("with less motion asked for it is there at once", async () => {
-    const feature = "prefers-reduced-motion";
-    await cdp().send("Emulation.setEmulatedMedia", {
-      features: [{ name: feature, value: "reduce" }],
-    });
-    onTestFinished(async () => {
-      await cdp().send("Emulation.setEmulatedMedia", { features: [] });
-    });
+  test("with less motion asked for it is there at once", async () => {
     await openCanvas();
     expect(await viewsDrawn(() => openFind("豆{Enter}"))).toBe(1);
     expect(canvasSnapshot().cards.map(({ id }) => id)).toContain("beans");

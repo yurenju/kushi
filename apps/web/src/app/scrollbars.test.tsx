@@ -44,6 +44,21 @@ const shows = (element: Element): boolean | undefined => {
   return now === "rgba(0, 0, 0, 0)" || now === "transparent" ? false : undefined;
 };
 
+/** What would have the scrollbar of `element` show now, for a test that fails. */
+const whyShown = (element: Element) => {
+  const { left, top, right, bottom } = element.getBoundingClientRect();
+  const under = [...document.querySelectorAll(":hover")].at(-1);
+  return {
+    hovered: element.matches(":hover"),
+    scrolling: element.hasAttribute("data-scrolling"),
+    now: getComputedStyle(element).getPropertyValue("--scrollbar-now"),
+    bar: barColor(),
+    box: [left, top, right, bottom],
+    pointerOver: under?.className,
+    window: [innerWidth, innerHeight],
+  };
+};
+
 /** A bar stays a moment after scrolling, then fades. */
 const SOON = { timeout: 3000 };
 
@@ -80,7 +95,10 @@ describe("a scrollbar", () => {
     await renderApp("/n/甲.md", fakeVaultSource({ start: { _tag: "Ready", vault } }));
     await expect.poll(() => document.querySelector(".kushi-table-scroll")).not.toBeNull();
     const scroller = document.querySelector(".kushi-table-scroll") ?? panic("no table");
-    expect(shows(scroller)).toBe(false);
+    // It may show for a moment as the table comes, which a fade no longer hides with less motion.
+    await expect
+      .poll(() => ({ shown: shows(scroller), ...whyShown(scroller) }), SOON)
+      .toMatchObject({ shown: false });
     await pointAt(scroller);
     await expect.poll(() => shows(scroller), SOON).toBe(true);
   });

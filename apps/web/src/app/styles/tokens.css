@@ -203,6 +203,9 @@
   --duration-reveal: 120ms;
   --duration-bar-in: 150ms;
   --duration-bar-out: 300ms;
+  --duration-open: 180ms;
+  --duration-close: 140ms;
+  --ease-move: cubic-bezier(0.2, 0, 0, 1);
   --duration-hover-delay: 500ms;
   --duration-blink: 1100ms;
   --font-sans:

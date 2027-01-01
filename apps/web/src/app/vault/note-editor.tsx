@@ -1,10 +1,20 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, NoteFile, NotePath } from "@kushi/core/core/vault/index.ts";
 import { use as putInUse } from "@kushi/core/core/panes/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { useMayTakeFocus, useOpening, usePanes, usePaneSelf } from "../panes/panes.tsx";
 import { useNotices } from "../notice/notices.ts";
+import { RepeatedWords } from "../repeated-words/repeated-words.tsx";
+import { useOfferCommands } from "../shell/commands.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
 import { LineTaskSheet } from "../tasks/line-task-sheet.tsx";
@@ -210,6 +220,24 @@ export const NoteEditor = (
   // Not in the effect above, which ends with the page gone already.
   useLayoutEffect(() => () => here.current?.leaving(), []);
   const imageMenu = useNoteImageMenu(path, () => here.current?.focus());
+  /** What the editor is in, while 重複的字詞 are marked in it: not kept, so a note opens without. */
+  const [marksWordsIn, setMarksWordsIn] = useState<HTMLElement>();
+  const viewHere = useCallback(() => here.current?.view, []);
+  const hasEditor = path !== undefined;
+  useOfferCommands(
+    useMemo(
+      () =>
+        hasEditor
+          ? {
+              repeatedWords: () =>
+                setMarksWordsIn((last) =>
+                  last === undefined ? (host.current ?? undefined) : undefined,
+                ),
+            }
+          : undefined,
+      [hasEditor],
+    ),
+  );
   const LineTask = usePhoneLayout() ? LineTaskSheet : LineTaskMenu;
   return (
     <>
@@ -228,6 +256,9 @@ export const NoteEditor = (
       )}
       {path !== undefined && (
         <div ref={host} className="note-text-host" onContextMenu={imageMenu.onContextMenu} />
+      )}
+      {marksWordsIn !== undefined && hasEditor && (
+        <RepeatedWords host={marksWordsIn} view={viewHere} />
       )}
       {mainNoteOf !== undefined && path !== undefined && (
         <MainNoteFiles path={path} clock={clock} />

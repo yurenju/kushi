@@ -1,0 +1,78 @@
+{
+  "panel": {
+    "from": "Repeated words",
+    "text": "繰り返している語"
+  },
+  "within": {
+    "from": "Which repeats to mark",
+    "text": "目立たせる繰り返しの範囲"
+  },
+  "near": {
+    "from": "Nearby",
+    "text": "100 字以内"
+  },
+  "all": {
+    "from": "Whole note",
+    "text": "全文"
+  },
+  "atLeastLabel": {
+    "from": "How often a word is used",
+    "text": "使われている回数"
+  },
+  "atLeast": {
+    "from": {
+      "one": "At least {count} time",
+      "other": "At least {count} times"
+    },
+    "text": {
+      "other": "{count} 回以上"
+    }
+  },
+  "foundNear": {
+    "from": {
+      "one": "{count} word, used again within 100 characters",
+      "other": "{count} words, used again within 100 characters"
+    },
+    "text": {
+      "other": "100 字以内で繰り返している語が {count} 件"
+    }
+  },
+  "foundAll": {
+    "from": {
+      "one": "{count} word in the whole note",
+      "other": "{count} words in the whole note"
+    },
+    "text": {
+      "other": "全文で繰り返している語が {count} 件"
+    }
+  },
+  "nothing": {
+    "from": "Nothing found",
+    "text": "見つかりませんでした"
+  },
+  "times": {
+    "from": {
+      "one": "{count} time",
+      "other": "{count} times"
+    },
+    "text": {
+      "other": "{count} 回"
+    }
+  },
+  "place": {
+    "from": "{word} {number} / {total}",
+    "text": "{word}　{number} / {total}"
+  },
+  "previous": {
+    "from": "Previous",
+    "text": "前へ"
+  },
+  "next": {
+    "from": "Next",
+    "text": "次へ"
+  },
+  "showAll": {
+    "from": "Back to all words",
+    "text": "すべての語に戻る"
+  }
+}

@@ -87,6 +87,11 @@ export const commandMessages = defineMessages("commands", {
       "Command: hides what is under the heading or list item the caret is in, or what is shown of the note embedded on its line, or shows it again",
     en: "Fold or unfold this section",
   },
+  repeatedWords: {
+    about:
+      "Command: marks in colour the words that are used more than once in the open note, and lists them beside it; run again, it takes that away",
+    en: "Mark repeated words",
+  },
   lineTask: {
     about:
       "Command: makes a task of the checkbox the caret is on, or changes the day of the task there",

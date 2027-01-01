@@ -1,0 +1,78 @@
+{
+  "panel": {
+    "from": "Repeated words",
+    "text": "重複的字詞"
+  },
+  "within": {
+    "from": "Which repeats to mark",
+    "text": "標出哪些重複"
+  },
+  "near": {
+    "from": "Nearby",
+    "text": "100 字內重複"
+  },
+  "all": {
+    "from": "Whole note",
+    "text": "全文重複"
+  },
+  "atLeastLabel": {
+    "from": "How often a word is used",
+    "text": "至少出現幾次"
+  },
+  "atLeast": {
+    "from": {
+      "one": "At least {count} time",
+      "other": "At least {count} times"
+    },
+    "text": {
+      "other": "至少 {count} 次"
+    }
+  },
+  "foundNear": {
+    "from": {
+      "one": "{count} word, used again within 100 characters",
+      "other": "{count} words, used again within 100 characters"
+    },
+    "text": {
+      "other": "{count} 個詞，隔 100 字以內又用到"
+    }
+  },
+  "foundAll": {
+    "from": {
+      "one": "{count} word in the whole note",
+      "other": "{count} words in the whole note"
+    },
+    "text": {
+      "other": "整篇有 {count} 個詞"
+    }
+  },
+  "nothing": {
+    "from": "Nothing found",
+    "text": "沒有找到"
+  },
+  "times": {
+    "from": {
+      "one": "{count} time",
+      "other": "{count} times"
+    },
+    "text": {
+      "other": "{count} 次"
+    }
+  },
+  "place": {
+    "from": "{word} {number} / {total}",
+    "text": "{word}　{number} / {total}"
+  },
+  "previous": {
+    "from": "Previous",
+    "text": "上一處"
+  },
+  "next": {
+    "from": "Next",
+    "text": "下一處"
+  },
+  "showAll": {
+    "from": "Back to all words",
+    "text": "回到全部"
+  }
+}

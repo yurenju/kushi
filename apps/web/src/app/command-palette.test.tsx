@@ -147,6 +147,7 @@ describe("opening the command palette", () => {
         "改名",
         "搬移到…",
         "刪除",
+        "標出重複的字詞",
         "向右分割",
         "列印…",
       ]);

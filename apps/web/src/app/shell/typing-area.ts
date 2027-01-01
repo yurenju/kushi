@@ -34,15 +34,21 @@ export const typingAreaAt = (element: HTMLElement): TypingArea => {
   return box === null ? areaInPane(element.closest<HTMLElement>(".pane")) : areaInBox(box);
 };
 
+/** Where a top bar ends, also while it is out of the way (沉浸): a place in the note is told from there. */
+const barBottom = (bar: Element): number => {
+  const [, by = "0"] = getComputedStyle(bar).translate.split(" ");
+  return bar.getBoundingClientRect().bottom - (Number.parseFloat(by) || 0);
+};
+
 /** `pane` is null for an editor on its own, as in its tests: all of the window. */
 const areaInPane = (pane: HTMLElement | null): TypingArea => ({
   scroller: () => (pane === null ? undefined : scrollerOf(pane)),
   now: () => {
     const viewport = window.visualViewport;
     if (viewport === null) return undefined;
-    const bar = pane?.querySelector(".top-bar")?.getBoundingClientRect();
+    const bar = pane?.querySelector(".top-bar");
     return {
-      top: Math.max(viewport.offsetTop, bar?.bottom ?? 0),
+      top: Math.max(viewport.offsetTop, bar ? barBottom(bar) : 0),
       bottom: Math.min(
         viewport.offsetTop + viewport.height,
         (pane === null ? undefined : scrollerOf(pane))?.getBoundingClientRect().bottom ?? Infinity,

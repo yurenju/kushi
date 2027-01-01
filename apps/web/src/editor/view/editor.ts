@@ -15,6 +15,9 @@ import {
   foldableOn,
   type Foldable,
   foldAround,
+  headingAt,
+  headingsOf,
+  type NoteHeading,
   foldablesIn,
   foldHeadings,
   foldsAfter,
@@ -210,6 +213,10 @@ export type EditorView = {
   readonly folding: () => Folding | undefined;
   /** Unfolds what hides `position`, for it to be looked at; the selection stays. Nothing happens while an input method composes. */
   readonly unfoldAt: (position: Position) => void;
+  /** Its headings, for an outline (大綱), and the one whose section is at the top of what can be seen, if any. */
+  readonly outline: () => NoteOutline;
+  /** Scrolls so that the heading on `line` is at the top of what can be seen, unfolding what hides it. */
+  readonly showHeading: (line: number) => void;
   /** Whether the note embedded on line `line` is drawn there. */
   readonly drawsNoteAt: (line: number) => boolean;
   /** Which of the note's tables are drawn as tables, and which were switched to their source. */
@@ -258,6 +265,17 @@ export type EditorView = {
    */
   readonly settled: () => Promise<void>;
   readonly destroy: () => void;
+};
+
+/** How far under the top of what can be seen a heading gone to is. */
+const HEADING_BELOW = 8;
+/** How much further a heading may be for its section to be the one read: about a row of it is in sight then. */
+const HEADING_SEEN = 30;
+
+/** See `EditorView.outline`. */
+export type NoteOutline = {
+  readonly headings: readonly NoteHeading[];
+  readonly current: NoteHeading | undefined;
 };
 
 /** The commands for the headings, list items and embedded notes (嵌入) of a note where any can fold (收合). Callouts stay as they are. */
@@ -2064,6 +2082,15 @@ export const mountEditor = (
     moved: () => suggestions.moved(),
     folds: () => folds,
     folding,
+    outline: () => {
+      const headings = headingsOf(state.note);
+      const top = sight.lineAt(HEADING_BELOW + HEADING_SEEN);
+      return { headings, current: top === undefined ? undefined : headingAt(headings, top) };
+    },
+    showHeading: (line) => {
+      view.unfoldAt({ line, column: 0 });
+      sight.show({ position: { line, column: 0 }, below: HEADING_BELOW });
+    },
     unfoldAt: ({ line, column }) => {
       if (composition !== undefined) return;
       setFolds(unfoldFor(folds, caretAt(line, column)));

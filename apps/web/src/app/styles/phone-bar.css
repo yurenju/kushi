@@ -145,7 +145,8 @@
 }
 
 .pane[data-away] > .top-bar[data-immersed="true"] {
-  translate: 0 -100%;
+  /* In pixels, for what asks where it is when it is there (typing-area.ts). */
+  translate: 0 calc(-1 * var(--bar-height));
 }
 
 .phone-bar[data-away] {

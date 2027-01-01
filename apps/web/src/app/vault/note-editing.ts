@@ -844,6 +844,8 @@ export const openForPanes = (
     inUse: pane.inUse,
     chooseTask: () => (view.canChooseTask() ? view.chooseTask : undefined),
     folding: view.folding,
+    outline: view.outline,
+    showHeading: view.showHeading,
     counted: () => {
       const { note, selection } = view.state();
       const selected = !isCollapsed(selection) && showsSelection(view.element);

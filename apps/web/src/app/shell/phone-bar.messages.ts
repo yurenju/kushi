@@ -11,6 +11,19 @@ export const phoneBarMessages = defineMessages("phone-bar", {
     about: "Button: makes a new note, or on a page of tasks a new task; its icon is a +",
     en: "New",
   },
+  outline: {
+    about:
+      "Button, on a note on a phone, and the aria-label of what it opens: the note's headings, to go to one",
+    en: "Outline",
+  },
+  noHeadings: {
+    about: "In what Outline opens, for a note without any heading",
+    en: "This note has no headings",
+  },
+  untitledHeading: {
+    about: "In what Outline opens, for a heading with no text, only its # marks",
+    en: "Empty heading",
+  },
   edit: {
     about:
       "Button, on a note opened on a phone to be read: begins writing in it, bringing the keyboard",

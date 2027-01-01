@@ -25,6 +25,8 @@ export type Sight = {
   readonly place: () => PlaceInNote | undefined;
   /** Scrolls so that `place` is as far below the top as it says. */
   readonly show: (place: PlaceInNote) => void;
+  /** The line `below` the top of the typing area, or the last above that. */
+  readonly lineAt: (below: number) => number | undefined;
   /**
    * `place`, for a change made elsewhere to leave where it is: the one last
    * kept, as long as nothing scrolled since. Taken anew each time, a word
@@ -118,6 +120,16 @@ export const createSight = (root: HTMLElement, typingArea: TypingArea | undefine
       if (now === undefined) return;
       const by = now - top - below;
       if (Math.abs(by) >= 1) scroller()?.scrollBy({ top: by, behavior: "instant" });
+    },
+    lineAt: (below) => {
+      const top = typingArea?.now()?.top;
+      if (top === undefined) return undefined;
+      const lines = lineElementsOf(root);
+      const after = firstOf(lines.length, (index) => {
+        const box = lines[seenLine(lines, index)]?.getBoundingClientRect();
+        return (box?.top ?? 0) > top + below;
+      });
+      return Math.max(after - 1, 0);
     },
     kept: () => {
       const same = last?.at === scroller()?.scrollTop && last?.width === root.clientWidth;

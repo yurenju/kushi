@@ -45,6 +45,7 @@ describe("the buttons at the bottom of a phone", () => {
     ["a folder page", "/f/專案", ["今天", "任務", "搜尋", "新增", "更多"]],
     ["the task page", "/tasks", ["今天", "任務", "搜尋", "新增", "更多"]],
     ["the settings", "/settings", ["今天", "任務", "搜尋", "更多"]],
+    ["a note", "/n/專案/搬家.md", ["今天", "大綱", "搜尋", "更多"]],
     ["a note that is not there", "/n/沒有.md", ["今天", "任務", "搜尋", "更多"]],
     ["a canvas", "/n/白板.canvas", ["今天", "找卡片", "搜尋", "更多"]],
   ])("of %s", async (_page, path, buttons) => {
@@ -53,7 +54,7 @@ describe("the buttons at the bottom of a phone", () => {
   });
 
   test("lead from page to page, and the one of the page shown is current", async () => {
-    const { router } = await openVaultOf(["想法.md"], "/n/想法.md");
+    const { router } = await openVaultOf(["想法.md"], "/settings");
     await userEvent.click(bar().getByRole("link", { name: "任務" }));
     await expect.poll(() => addressOf(router)).toBe("/tasks");
     await expect

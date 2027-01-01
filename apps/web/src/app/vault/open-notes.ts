@@ -16,7 +16,7 @@ import type {
   Unwritten,
   UnwrittenNotes,
 } from "@kushi/core/workflows/open-files.ts";
-import type { Folding } from "../../editor/view/index.ts";
+import type { Folding, NoteOutline } from "../../editor/view/index.ts";
 import type { PaneOfNote, ShownNote } from "./note-editing.ts";
 
 /** How long a note is, or of it what is `selected`. */
@@ -31,6 +31,9 @@ export type NoteInPane = {
   readonly chooseTask: () => (() => void) | undefined;
   /** 全部收合, 全部展開 and 收合或展開這一節 there; undefined while no heading or list item can fold, nor the caret is on a note embedded. */
   readonly folding: () => Folding | undefined;
+  /** Its headings there, and going to one (`EditorView.outline`, `showHeading`). */
+  readonly outline: () => NoteOutline;
+  readonly showHeading: (line: number) => void;
   /** How long what is selected there is, or with nothing selected the whole note. */
   readonly counted: () => Counted;
   /** Focuses the editor there, the caret where it was. */

@@ -9,8 +9,8 @@ describe("the buttons at the bottom of a phone", () => {
     ["tasks", "today tasks search newTask more"],
     ["week", "today tasks search newTask more"],
     ["month", "today tasks search newTask more"],
-    ["note", "today tasks search more"],
-    ["mainNote", "today tasks search more"],
+    ["note", "today outline search more"],
+    ["mainNote", "today outline search more"],
     ["day", "today tasks search more"],
     ["task", "today tasks search more"],
     ["canvas", "today findCard search more"],
@@ -20,8 +20,8 @@ describe("the buttons at the bottom of a phone", () => {
   });
 
   test.each<[PhonePage, string]>([
-    ["note", "today tasks search edit more"],
-    ["mainNote", "today tasks search edit more"],
+    ["note", "today outline search edit more"],
+    ["mainNote", "today outline search edit more"],
     ["day", "today tasks search edit more"],
     ["task", "today tasks search edit more"],
     ["list", "today tasks search newNote more"],

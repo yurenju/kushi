@@ -30,5 +30,17 @@
   "done": {
     "from": "Done",
     "text": "完了"
+  },
+  "outline": {
+    "from": "Outline",
+    "text": "目次"
+  },
+  "noHeadings": {
+    "from": "This note has no headings",
+    "text": "このノートに見出しはありません"
+  },
+  "untitledHeading": {
+    "from": "Empty heading",
+    "text": "空の見出し"
   }
 }

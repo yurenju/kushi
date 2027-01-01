@@ -36,6 +36,7 @@ import { useTopBarLetsGo } from "./page-focus.ts";
 import type { PageMenu } from "./page-menu.ts";
 import { phoneBarMessages } from "./phone-bar.messages.ts";
 import { sidebarMessages } from "./sidebar.messages.ts";
+import { OutlineButton } from "./outline-button.tsx";
 import { TodayLink } from "./today.tsx";
 import "../styles/phone-bar.css";
 
@@ -165,7 +166,7 @@ export const PhoneBar = (props: {
           </button>
         );
       case "outline":
-        return null;
+        return <OutlineButton key={key} file={fileOf(item)} />;
       case "edit":
         return (
           <button

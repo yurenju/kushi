@@ -2,6 +2,7 @@ export {
   type EditorOptions,
   type EditorView,
   type Folding,
+  type NoteOutline,
   mountEditor,
   type NoteTasks,
 } from "./editor.ts";

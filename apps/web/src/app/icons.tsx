@@ -89,6 +89,13 @@ export const EditIcon = () => (
   </svg>
 );
 
+/** Lines under one another, the lower ones further in: 大綱, at the bottom of a phone (Icons in docs/design-system.md). */
+export const OutlineIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M2.5 3.5h11M5 8h8.5M7.5 12.5h6" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
+
 /** －, 14px, beside ＋ (Icons in docs/design-system.md). */
 export const MinusIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

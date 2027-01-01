@@ -2,12 +2,13 @@ import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { dayInMonth, isMonth, monthOf } from "@kushi/core/core/daily-notes/index.ts";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
-import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
+import { type Day, isDay, type WeekStartsOn } from "@kushi/core/core/tasks/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { daysMessages } from "../days/days.messages.ts";
 import { monthAt } from "../panes/month-item.ts";
 import { fileOf, useOpening, usePaneItem } from "../panes/panes.tsx";
+import { useSettingsShown } from "../settings/vault-settings.ts";
 import { useToday } from "../tasks/use-today.ts";
 import { useOpenDay } from "./day-link.tsx";
 import { useDailyNoteDay } from "./use-daily-note-day.ts";
@@ -27,13 +28,14 @@ const viewOf = (
   /** The day the note it is, if it is one, is the daily note of. */
   dailyOf: Day | undefined,
   today: Day,
+  startsOn: WeekStartsOn,
 ): { readonly view: DayView; readonly day: Day } | undefined => {
   if (item.kind === "week" || item.kind === "day") {
     return isDay(item.day) ? { view: item.kind, day: item.day } : undefined;
   }
   if (item.kind === "month") {
     if (!isMonth(item.month)) return undefined;
-    return { view: "month", day: dayInMonth(item.month, item.params?.["day"], today) };
+    return { view: "month", day: dayInMonth(item.month, item.params?.["day"], today, startsOn) };
   }
   return dailyOf === undefined ? undefined : { view: "day", day: dailyOf };
 };
@@ -48,7 +50,8 @@ export const DayViews = (): ReactNode => {
   const openDay = useOpenDay();
   const { clock } = useRouteContext({ from: "__root__" });
   const today = useToday(clock);
-  const shown = viewOf(item, useDailyNoteDay(fileOf(item)), today);
+  const { weekStartsOn } = useSettingsShown();
+  const shown = viewOf(item, useDailyNoteDay(fileOf(item)), today, weekStartsOn);
   if (shown === undefined) return null;
   const { day } = shown;
   const go = (view: DayView) => {

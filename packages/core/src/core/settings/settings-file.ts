@@ -5,6 +5,7 @@ import { err, fail, gen, mapError, ok, type Result } from "../../lib/result/inde
 import { DAILY_NOTES_SUBFOLDERS, type DailyNotesSubfolders } from "../daily-notes/index.ts";
 import { isMaxEdge } from "../images/index.ts";
 import { noPublishing, parsePublishing, publishingJson } from "../publishing/index.ts";
+import { WEEK_STARTS, type WeekStartsOn } from "../tasks/index.ts";
 import { childPath, type NotePath, parseNotePath } from "../vault/index.ts";
 import { type SettingsFile, VAULT_TOP } from "./settings.ts";
 
@@ -58,6 +59,14 @@ const parseSubfolders = (
     : ok(known);
 };
 
+/** The day weeks start on that `value` names; undefined when there is none. */
+const parseWeekStart = (
+  value: unknown,
+): Result<WeekStartsOn | undefined, UnreadableSettingsFile> => {
+  const known = WEEK_STARTS.find((each) => each === value);
+  return known === undefined && value !== undefined ? err(malformed("weekStartsOn")) : ok(known);
+};
+
 /** What `text`, a settings file's, holds. */
 export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSettingsError> =>
   gen(function* () {
@@ -73,6 +82,7 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
       taskFolders = {},
       publishing,
       images = {},
+      weekStartsOn: rawWeekStart,
       ...unknown
     } = json;
     if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
@@ -108,12 +118,14 @@ export const parseSettingsFile = (text: string): Result<SettingsFile, ParseSetti
     if (maxEdge !== undefined && !isMaxEdge(maxEdge)) {
       return yield* fail(malformed("images.maxEdge"));
     }
+    const weekStartsOn = yield* parseWeekStart(rawWeekStart);
     return {
       changedAt,
       dailyNotes: { folder, subfolders, template, unknown: unknownDaily },
       taskFolders: { folder: into, template: start, unknown: unknownTasks },
       publishing: publishes,
       images: { maxEdge, unknown: unknownImages },
+      weekStartsOn,
       unknown,
     };
   });
@@ -125,6 +137,7 @@ export const writeSettingsFile = ({
   taskFolders,
   publishing,
   images,
+  weekStartsOn,
   unknown,
 }: SettingsFile): string => {
   const { folder, subfolders, template } = dailyNotes;
@@ -151,6 +164,7 @@ export const writeSettingsFile = ({
     ...(Object.keys(ofTasks).length === 0 ? {} : { taskFolders: ofTasks }),
     ...(ofPublishing === undefined ? {} : { publishing: ofPublishing }),
     ...(Object.keys(ofImages).length === 0 ? {} : { images: ofImages }),
+    ...(weekStartsOn === undefined ? {} : { weekStartsOn }),
     ...unknown,
   };
   return `${JSON.stringify(file, undefined, 2)}\n`;

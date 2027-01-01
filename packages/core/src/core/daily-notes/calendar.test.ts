@@ -3,14 +3,18 @@ import { notePath } from "../vault/vault-contract.ts";
 import { dayInMonth, isMonth, monthAway, monthOf, monthWeeks } from "./calendar.ts";
 import { daysWithNotes } from "./daily-notes.ts";
 
-describe("the weeks of a month, each from Sunday to Saturday", () => {
+describe("the weeks of a month", () => {
   test.each([
-    ["one that begins on a Sunday", "2026-02", 4, "2026-02-01", "2026-02-28"],
-    ["one that begins on a Saturday", "2026-08", 6, "2026-07-26", "2026-09-05"],
-    ["February of a leap year", "2028-02", 5, "2028-01-30", "2028-03-04"],
-    ["the last of a year", "2026-12", 5, "2026-11-29", "2027-01-02"],
-  ])("%s, %s: %i weeks, %s to %s", (_, month, count, first, last) => {
-    const weeks = monthWeeks(month);
+    ["sunday", "one that begins on a Sunday", "2026-02", 4, "2026-02-01", "2026-02-28"],
+    ["sunday", "one that begins on a Saturday", "2026-08", 6, "2026-07-26", "2026-09-05"],
+    ["sunday", "February of a leap year", "2028-02", 5, "2028-01-30", "2028-03-04"],
+    ["sunday", "the last of a year", "2026-12", 5, "2026-11-29", "2027-01-02"],
+    ["monday", "one that begins on a Sunday", "2026-02", 5, "2026-01-26", "2026-03-01"],
+    ["monday", "one that begins on a Monday", "2027-02", 4, "2027-02-01", "2027-02-28"],
+    ["monday", "one that begins on a Sunday", "2026-11", 6, "2026-10-26", "2026-12-06"],
+    ["monday", "the last of a year", "2026-12", 5, "2026-11-30", "2027-01-03"],
+  ] as const)("from %s, of %s, %s: %i, %s to %s", (startsOn, _, month, count, first, last) => {
+    const weeks = monthWeeks(month, startsOn);
     expect(weeks.map((week) => week.length)).toEqual(Array.from({ length: count }, () => 7));
     expect(weeks[0]?.[0]).toBe(first);
     expect(weeks.at(-1)?.[6]).toBe(last);
@@ -20,12 +24,12 @@ describe("the weeks of a month, each from Sunday to Saturday", () => {
   });
 
   test("the leap day is in it", () => {
-    expect(monthWeeks("2028-02").flat()).toContain("2028-02-29");
-    expect(monthWeeks("2027-02").flat()).not.toContain("2027-02-29");
+    expect(monthWeeks("2028-02", "sunday").flat()).toContain("2028-02-29");
+    expect(monthWeeks("2027-02", "sunday").flat()).not.toContain("2027-02-29");
   });
 
   test("before the first year and after the last there is no day", () => {
-    expect(monthWeeks("0000-01")[0]?.slice(0, 7)).toEqual([
+    expect(monthWeeks("0000-01", "sunday")[0]?.slice(0, 7)).toEqual([
       undefined,
       undefined,
       undefined,
@@ -34,7 +38,17 @@ describe("the weeks of a month, each from Sunday to Saturday", () => {
       undefined,
       "0000-01-01",
     ]);
-    expect(monthWeeks("9999-12").at(-1)?.slice(5)).toEqual(["9999-12-31", undefined]);
+    expect(monthWeeks("9999-12", "sunday").at(-1)?.slice(5)).toEqual(["9999-12-31", undefined]);
+    expect(monthWeeks("0000-01", "monday")[0]?.slice(4)).toEqual([
+      undefined,
+      "0000-01-01",
+      "0000-01-02",
+    ]);
+    expect(monthWeeks("9999-12", "monday").at(-1)?.slice(4)).toEqual([
+      "9999-12-31",
+      undefined,
+      undefined,
+    ]);
   });
 });
 
@@ -90,6 +104,11 @@ describe("the day looked at in a month", () => {
     ["not one that is not on screen", "2026-12", "2027-01-03", TODAY],
     ["not what is no day", "2027-01", "somewhen", "2027-01-01"],
   ])("%s", (_, month, chosen, day) => {
-    expect(dayInMonth(month, chosen, TODAY)).toBe(day);
+    expect(dayInMonth(month, chosen, TODAY, "sunday")).toBe(day);
+  });
+
+  test("with weeks from Monday, one on screen only then, and not one only there from Sunday", () => {
+    expect(dayInMonth("2026-12", "2027-01-03", TODAY, "monday")).toBe("2027-01-03");
+    expect(dayInMonth("2026-12", "2026-11-29", TODAY, "monday")).toBe(TODAY);
   });
 });

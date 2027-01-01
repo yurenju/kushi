@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { cspHeaders } from "../app-csp.ts";
+import { appPolicy } from "../app-csp.ts";
 import { parseJsonc } from "../jsonc.ts";
 import { deploymentOf, runCheck } from "./check.ts";
 import type { GitHubAnswer } from "./github.ts";
@@ -98,7 +98,7 @@ const siteAnswers = (): Record<string, () => Response> => ({
   "https://kushi.test/": () =>
     new Response(HTML, {
       headers: {
-        "Content-Security-Policy": cspHeaders(HTML).split("Policy: ")[1]?.trim() ?? "",
+        "Content-Security-Policy": appPolicy(HTML),
       },
     }),
   "https://kushi.test/login": () => new Response("", { headers: PAGE_HEADERS }),

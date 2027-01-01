@@ -152,4 +152,12 @@ export const ACCOUNT_MIGRATIONS: readonly Migration[] = [
     // NULL: signed in before this step.
     sql.exec("ALTER TABLE sessions ADD COLUMN passkey_id TEXT");
   },
+  (sql) => {
+    // When each grant began, which bounds how long it may be extended, and
+    // when it ends unless it is refreshed before. The provider's own record is
+    // gone once it has ended, and then only this tells that it expired.
+    // NULL: not refreshed since this step.
+    sql.exec("ALTER TABLE grants ADD COLUMN started_at INTEGER");
+    sql.exec("ALTER TABLE grants ADD COLUMN expires_at INTEGER");
+  },
 ];

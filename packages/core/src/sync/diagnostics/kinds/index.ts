@@ -8,6 +8,7 @@ import { connectionChanged } from "./connection-changed.ts";
 import { entryDeleted } from "./entry-deleted.ts";
 import { entryMoved } from "./entry-moved.ts";
 import { filesImported } from "./files-imported.ts";
+import { grantEnded } from "./grant-ended.ts";
 import { imageConverted } from "./image-converted.ts";
 import { linksChecked } from "./links-checked.ts";
 import { noteOpened } from "./note-opened.ts";
@@ -30,6 +31,7 @@ export const KINDS = {
   ClientRequest: clientRequest,
   ProblemMarker: problemMarker,
   ServerRequest: serverRequest,
+  GrantEnded: grantEnded,
   SyncStarted: syncStarted,
   Sync: sync,
   IdleSyncs: idleSyncs,

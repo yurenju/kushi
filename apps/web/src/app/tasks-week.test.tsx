@@ -97,6 +97,28 @@ describe("一週", () => {
     expect(range()).toBe("12/13 – 12/19");
   });
 
+  test("from Monday where that is set: a Sunday is the last of its week, and the others are seven days away", async () => {
+    await openApp(plan(), "/week/2026-12-27", {
+      [SETTINGS]: settings({}, { weekStartsOn: "monday" }),
+    });
+    await expect.poll(range).toBe("12/21 – 12/27");
+    expect(week().map(([name]) => name?.slice(0, 2))).toEqual([
+      "週一",
+      "週二",
+      "週三",
+      "週四",
+      "週五",
+      "週六",
+      "週日",
+    ]);
+    expect(week().at(-1)).toEqual(["週日 12/27", "大掃除"]);
+    await userEvent.click(page.getByRole("button", { name: "下一週" }));
+    expect(range()).toBe("12/28 – 1/3");
+    await userEvent.click(page.getByRole("button", { name: "上一週" }));
+    await userEvent.click(page.getByRole("button", { name: "上一週" }));
+    expect(range()).toBe("12/14 – 12/20");
+  });
+
   test("one with no day that is done is on that day; one put on another day goes there", async () => {
     const { vault, clock } = await openApp([
       storedTask("打包", { day: "2026-12-23" }),

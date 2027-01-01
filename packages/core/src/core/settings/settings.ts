@@ -2,6 +2,7 @@ import { LAST_MOMENT } from "../../lib/moment/index.ts";
 import type { DailyNotesSubfolders } from "../daily-notes/index.ts";
 import type { MaxEdge } from "../images/index.ts";
 import { noPublishing, type PublishingSettings } from "../publishing/index.ts";
+import type { WeekStartsOn } from "../tasks/index.ts";
 import { type Moved, type NotePath, pathAfter } from "../vault/index.ts";
 
 /** Fields of the file this version does not know: kept as they are, and written back. */
@@ -44,6 +45,8 @@ export type SettingsFile = {
     readonly maxEdge: MaxEdge | undefined;
     readonly unknown: UnknownFields;
   };
+  /** The day weeks start on (一週從哪天開始); undefined while none was chosen. */
+  readonly weekStartsOn: WeekStartsOn | undefined;
   readonly unknown: UnknownFields;
 };
 
@@ -54,6 +57,7 @@ export const emptySettingsFile: SettingsFile = {
   taskFolders: { folder: undefined, template: undefined, unknown: {} },
   publishing: noPublishing,
   images: { maxEdge: undefined, unknown: {} },
+  weekStartsOn: undefined,
   unknown: {},
 };
 
@@ -69,6 +73,7 @@ const changed = (
     readonly taskFolders?: Partial<SettingsFile["taskFolders"]>;
     readonly publishing?: Partial<PublishingSettings>;
     readonly images?: Partial<SettingsFile["images"]>;
+    readonly weekStartsOn?: WeekStartsOn;
   },
   at: Date,
 ): SettingsFile => ({
@@ -80,6 +85,7 @@ const changed = (
   taskFolders: { ...file.taskFolders, ...change.taskFolders },
   publishing: { ...file.publishing, ...change.publishing },
   images: { ...file.images, ...change.images },
+  weekStartsOn: change.weekStartsOn ?? file.weekStartsOn,
 });
 
 /** `file` with the daily notes in `folder` (undefined: in none), as changed at `at`. */
@@ -127,6 +133,13 @@ export const changePublishing = (
 /** `file` with images converted to WebP `maxEdge` pixels long at most, as changed at `at`. */
 export const changeMaxEdge = (file: SettingsFile, maxEdge: MaxEdge, at: Date): SettingsFile =>
   changed(file, { images: { maxEdge } }, at);
+
+/** `file` with weeks starting on `weekStartsOn`, as changed at `at`. */
+export const changeWeekStartsOn = (
+  file: SettingsFile,
+  weekStartsOn: WeekStartsOn,
+  at: Date,
+): SettingsFile => changed(file, { weekStartsOn }, at);
 
 /**
  * `file` with its paths, the folders and the templates, following what was

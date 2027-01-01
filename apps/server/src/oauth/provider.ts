@@ -5,14 +5,18 @@
 // can serve several hostnames.
 import {
   getOAuthApi,
+  GrantType,
   OAuthProvider,
   type OAuthHelpers,
   type OAuthProviderOptions,
 } from "@cloudflare/workers-oauth-provider";
+
+import { TOKEN_REFUSALS, type TokenRefusal } from "@kushi/core/sync/diagnostics/index.ts";
 import type { Env } from "../env.ts";
 import { ApiHandler } from "../api/routes.ts";
 import { MCP_ROUTE, McpHandler } from "../mcp/handler.ts";
 import { SCOPES } from "./grant.ts";
+import { GRANT_IDLE_S, refreshedLifetime } from "./grant-lifetime.ts";
 
 /** The routes the provider answers or advertises. */
 export const OAUTH_ROUTES = {
@@ -26,7 +30,14 @@ export const OAUTH_ROUTES = {
 /** What the server does for everything that is not the provider's own. */
 export type SiteHandler = (request: Request, env: Env, oauth: OAuthHelpers) => Promise<Response>;
 
-const optionsFor = (origin: string, site: SiteHandler): OAuthProviderOptions => {
+/** Hears why the provider refused a request. */
+export type OnRefused = (reason: TokenRefusal) => void;
+
+const optionsFor = (
+  origin: string,
+  site: SiteHandler,
+  onRefused?: OnRefused,
+): OAuthProviderOptions => {
   const options: OAuthProviderOptions = {
     apiHandlers: { [OAUTH_ROUTES.api]: ApiHandler, [OAUTH_ROUTES.mcp]: McpHandler },
     defaultHandler: {
@@ -39,8 +50,19 @@ const optionsFor = (origin: string, site: SiteHandler): OAuthProviderOptions => 
     clientRegistrationEndpoint: OAUTH_ROUTES.register,
     clientIdMetadataDocumentEnabled: true,
     scopesSupported: [...SCOPES],
+    refreshTokenTTL: GRANT_IDLE_S,
+    tokenExchangeCallback: async ({ grantType, userId, grantId, env }) =>
+      grantType === GrantType.REFRESH_TOKEN
+        ? {
+            refreshTokenIdleTTL: await refreshedLifetime(env, getOAuthApi(options, env), {
+              id: grantId,
+              accountId: userId,
+            }),
+          }
+        : undefined,
     // Without the description, which may hold what the client sent.
-    onError: ({ status, code }) => {
+    onError: ({ status, code, internal }) => {
+      onRefused?.(TOKEN_REFUSALS.find((each) => each === internal.reason) ?? "other");
       // oxlint-disable-next-line no-console -- the owner sees in Workers Logs what the provider refused
       console.warn(`OAuth error response: ${status} ${code}`);
     },
@@ -60,6 +82,16 @@ export const oauthProvider = (origin: string, site: SiteHandler): OAuthProvider 
   providers.set(origin, provider);
   return provider;
 };
+
+/**
+ * A provider for one request to `origin`: the provider tells why it refused
+ * one, but not which, so `onRefused` hears of this one's alone.
+ */
+export const oauthProviderTelling = (
+  origin: string,
+  site: SiteHandler,
+  onRefused: OnRefused,
+): OAuthProvider => new OAuthProvider(optionsFor(origin, site, onRefused));
 
 /** The provider's helpers for requests to `origin`, outside its own handlers. */
 export const oauthHelpers = (origin: string, env: Env, site: SiteHandler): OAuthHelpers =>

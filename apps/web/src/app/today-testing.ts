@@ -12,8 +12,11 @@ export const SETTINGS = ".kushi/settings.json";
 export const NOTE = "日記/2026-12-23.md";
 export const DAY = "/day/2026-12-23";
 
-export const settings = (daily: Readonly<Record<string, unknown>> = { folder: "日記" }) =>
-  JSON.stringify({ version: 1, changedAt: "2026-12-20T09:00:00.000Z", dailyNotes: daily });
+export const settings = (
+  daily: Readonly<Record<string, unknown>> = { folder: "日記" },
+  more: Readonly<Record<string, unknown>> = {},
+) =>
+  JSON.stringify({ version: 1, changedAt: "2026-12-20T09:00:00.000Z", dailyNotes: daily, ...more });
 
 /** A vault whose daily notes are in 日記, with one of another day and a task for today. */
 export const diary = (files: Readonly<Record<string, string>> = {}) =>

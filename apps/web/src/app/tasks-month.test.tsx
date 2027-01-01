@@ -13,7 +13,7 @@ import {
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
-import { entry } from "./today-testing.ts";
+import { entry, SETTINGS, settings } from "./today-testing.ts";
 
 const TASKS = ".kushi/tasks.json";
 
@@ -63,6 +63,16 @@ describe("the days", () => {
     await expect
       .element(dayLink("2026 年 12 月 23 日 週三，沒有任務"))
       .toHaveAttribute("aria-current", "date");
+  });
+
+  test("are weeks from Monday where that is set, each under its day of the week", async () => {
+    await open([], "/month/2026-12", { [SETTINGS]: settings({}, { weekStartsOn: "monday" }) });
+    await expect
+      .poll(() => textsOf(".month-weekdays > span"))
+      .toEqual(["一", "二", "三", "四", "五", "六", "日"]);
+    expect(numbers().slice(0, 3)).toEqual([30, 1, 2]);
+    expect(numbers().slice(-3)).toEqual([1, 2, 3]);
+    await expect.element(dayLink("2027 年 1 月 3 日 週日，沒有任務")).toBeVisible();
   });
 
   test("turned over the years, no month a page of its own; and back to this month", async () => {

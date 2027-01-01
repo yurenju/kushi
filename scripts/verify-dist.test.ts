@@ -176,14 +176,55 @@ describe("findProblems", () => {
     const dist = installableDist();
     dist.set(
       "_headers",
-      cspHeaders(INDEX_HTML).replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
+      cspHeaders(INDEX_HTML).replaceAll("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
     );
     expect(findProblems(dist)).toEqual(["_headers allows 'unsafe-inline' in script-src"]);
   });
 
+  test("reports a page policy without Trusted Types, or with a policy of someone else's allowed", () => {
+    const dist = installableDist();
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replace("; require-trusted-types-for 'script'", ""),
+    );
+    expect(findProblems(dist)).toEqual([
+      "_headers does not turn on Trusted Types for the app: no require-trusted-types-for 'script'",
+    ]);
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replace("trusted-types default", "trusted-types default other"),
+    );
+    expect(findProblems(dist)).toEqual([
+      "_headers lets others make Trusted Types policies: its trusted-types is not just `default`",
+    ]);
+  });
+
+  test("reports a service worker whose policy is not the page's without Trusted Types", () => {
+    const dist = installableDist();
+    const problem =
+      "_headers does not give sw.js the page's policy without Trusted Types (scripts/app-csp.ts says why): a new version might not install";
+    const headers = cspHeaders(INDEX_HTML);
+    const at = headers.indexOf("/sw.js");
+    const [page, worker] = [headers.slice(0, at), headers.slice(at)];
+    for (const wrong of [
+      "",
+      // Both policies would apply.
+      worker.replace("  ! Content-Security-Policy\n", ""),
+      worker.replace(/ {2}Content-Security-Policy: .*\n/, ""),
+      worker.replace("script-src 'self'", "script-src 'self' https:"),
+      page.replace("/*\n", "/sw.js\n  ! Content-Security-Policy\n"),
+    ]) {
+      dist.set("_headers", page + wrong);
+      expect(findProblems(dist)).toEqual([problem]);
+    }
+  });
+
   test("reports a line of _headers longer than Cloudflare reads", () => {
     const dist = installableDist();
-    dist.set("_headers", cspHeaders(INDEX_HTML).replace("img-src", `img-src ${"x".repeat(2000)}`));
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replaceAll("img-src", `img-src ${"x".repeat(2000)}`),
+    );
     expect(findProblems(dist)).toEqual([
       "_headers has a line longer than the 2000 characters Cloudflare allows",
     ]);

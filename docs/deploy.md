@@ -92,7 +92,7 @@ client 的類型決定誰能登入，Kushi 這邊的步驟都一樣：
 
 - **正式版**：`kushi.yurenju.me`。`main` 上 `check.yml` 的 `check` 和 `chromium` job（共 4 台機器）全部通過後，`deploy` job 執行 `wrangler deploy`。不等 `firefox` job。`main` 一律走 PR，同樣這兩個 job 通過（由總結的 `required` job 代表）才能合併，規則見 [security.md](security.md)。
 - **網域**：`kushi.yurenju.me` 是 Custom Domain，寫在 `wrangler.jsonc` 的 `routes`。`wrangler deploy` 每次都送出整份網域清單，沒寫在 `routes` 的 Custom Domain 會從 Worker 上拿掉，所以在 dashboard 加網域之後也要寫進 `routes`。`workers_dev` 與 `preview_urls` 都關掉：passkey 綁定網域，所以正式版只有一個網址。自架的部署精靈會丟掉這些 `routes`，換成自架者自己的網域。
-- `deploy` job 部署前會跑 `node scripts/verify-dist.ts`，確認 build 產物裡有 manifest、service worker 和 `version.json`，而且 JavaScript 裡沒有只給 dev 用的程式（`kushiDevEditor` 與編輯器的 snapshot 模組），也確認 CSP 允許 `index.html` 裡的 inline script。
+- `deploy` job 部署前會跑 `node scripts/verify-dist.ts`，確認 build 產物裡有 manifest、service worker 和 `version.json`，而且 JavaScript 裡沒有只給 dev 用的程式（`kushiDevEditor` 與編輯器的 snapshot 模組），也確認 CSP 允許 `index.html` 裡的 inline script，而且 Trusted Types 對網頁打開、對 service worker 關掉。
 - 畫面上的 commit 短 hash 表示部署的是哪一版。
 
 ### Worker 的設定
@@ -101,6 +101,7 @@ Worker 的設定在根目錄的 `wrangler.jsonc`，程式碼在 `apps/server/src
 
 - 伺服器自己回應的路徑要列在 `assets.run_worker_first`。沒列的路徑先找靜態檔，找不到時瀏覽器會拿到 `index.html`（單頁 app 的 fallback），請求根本到不了 Worker。
 - app 的 CSP（Content Security Policy）在 build 時寫進 `apps/web/dist/_headers`（內容在 `scripts/app-csp.ts`），只套用在靜態檔；伺服器自己的頁面在程式裡設定自己的 CSP。它是白名單：前端要直接連新的服務、載入新的資源種類，或在 Cloudflare 打開會在頁面插入腳本的功能時，要同時調整 CSP，否則會被瀏覽器擋下。
+- 同一份 CSP 也打開 Trusted Types：把字串指定給 `innerHTML`、`eval` 這類會執行的地方，瀏覽器會擋下；Worker 和 service worker 的網址只收 app 自己網域上的（`apps/web/src/lib/trusted-types.ts`）。`/sw.js` 例外：Workbox 產生的程式用字串呼叫 `importScripts`，一起打開的話新版永遠裝不起來。開發用的伺服器沒有 CSP，改到 Worker、service worker 或加了會寫 HTML 的套件時，要在正式的 build 上試，也要試從舊版更新。
 - 每個筆記庫一個 SQLite 的 Durable Object（`VaultObject`）。`wrangler.jsonc` 的 `migrations` 只宣告 Durable Object 的類別；資料表的 migration 在 `apps/server/src/vault/migrations.ts`，物件啟動時自動執行，只能往後加，不能改已經部署過的那幾步。
 - 帳號、passkey 與登入的 session 放在另一個 SQLite 的 Durable Object（`AccountObject`，整台伺服器一個），資料表的 migration 在 `apps/server/src/auth/account-migrations.ts`。
 - 註冊碼（registration code）是 Worker 的 secret：`SETUP_CODE` 是「建立擁有者」碼（`/setup#<碼>`，伺服器還沒有擁有者時能用一次），`RECOVERY_CODE` 是「救回」碼（在擁有者的帳號上加一把 passkey，用一次就失效，每次救回都寫入新的）。用 `wrangler secret put` 寫入；在本機用 `wrangler dev --env-file <檔案>` 給。
@@ -131,7 +132,7 @@ Worker 的設定在根目錄的 `wrangler.jsonc`，程式碼在 `apps/server/src
 
 伺服器的 log 都在 Cloudflare 的 Workers Logs（Worker 的 Observability 分頁），最多留 7 天，之後自己消失；伺服器不另外存一份。自架的伺服器寫在你自己的帳號裡，別人看不到。裡面有：
 
-- **診斷紀錄**（Diagnostic Log，[ADR 0019](adr/0019-kushi-keeps-its-own-diagnostic-log-on-the-owner-s-server.md)）：一筆一行 JSON，欄位是 `_tag` 和 `packages/core/src/sync/diagnostics/kinds/` 裡那個種類列出的。伺服器每回應一個請求記一筆 `ServerRequest`：操作種類（`route`）、method、路徑代號、狀態碼、耗時、請求大小、操作 ID 和請求 ID。登入和授權的路由只記種類、狀態碼和耗時，MCP 另外記工具名稱和結果。app 的事件（沒接住的例外、它發出的 API 請求、本機副本的同步，以及啟動、打開筆記、存檔、改名、搬移、刪除、匯入和離線佇列的結果與耗時）由裝置分批送來，格式相同，另外有裝置代號、裝置送出的時間（`sentAt`）和伺服器收到的時間（`receivedAt`）；送事件的請求本身不記。使用者在「標記問題…」寫的那句話也在裡面（`ProblemMarker` 的 `words`），照原文，不換代號。
+- **診斷紀錄**（Diagnostic Log，[ADR 0019](adr/0019-kushi-keeps-its-own-diagnostic-log-on-the-owner-s-server.md)）：一筆一行 JSON，欄位是 `_tag` 和 `packages/core/src/sync/diagnostics/kinds/` 裡那個種類列出的。伺服器每回應一個請求記一筆 `ServerRequest`：操作種類（`route`）、method、路徑代號、狀態碼、耗時、請求大小、操作 ID 和請求 ID。登入和授權的路由只記種類、狀態碼和耗時，換 token 被拒絕時另外記原因，MCP 另外記工具名稱和結果。授權被撤銷、登出或因為 refresh token 重複使用而結束時，另外記一筆 `GrantEnded`：授權的 ID 和原因。app 的事件（沒接住的例外、它發出的 API 請求、本機副本的同步，以及啟動、打開筆記、存檔、改名、搬移、刪除、匯入和離線佇列的結果與耗時）由裝置分批送來，格式相同，另外有裝置代號、裝置送出的時間（`sentAt`）和伺服器收到的時間（`receivedAt`）；送事件的請求本身不記。使用者在「標記問題…」寫的那句話也在裡面（`ProblemMarker` 的 `words`），照原文，不換代號。
 - **沒接住的例外**：訊息和 stack。
 - **幾種警告**：OAuth 拒絕請求的狀態碼和錯誤代碼、Cloudflare Images 暫時做不出縮圖、讀不到某個 MCP client 公開的描述檔（含那份描述檔的網址）。
 

@@ -16,7 +16,12 @@ import { answeringOwnDocuments, clientDocument } from "./oauth/clients.ts";
 import { authorizePage } from "./oauth/consent.ts";
 import { liveRoute } from "./vault/live.ts";
 import { trackGrants } from "./oauth/grants.ts";
-import { oauthHelpers, oauthProvider, type SiteHandler } from "./oauth/provider.ts";
+import {
+  oauthHelpers,
+  oauthProvider,
+  oauthProviderTelling,
+  type SiteHandler,
+} from "./oauth/provider.ts";
 
 export { AccountObject } from "./auth/account-object.ts";
 export { VaultObject } from "./vault/vault-object.ts";
@@ -54,8 +59,12 @@ export default {
       served.add(origin);
       const withKey = await keyRequest(request, env, ctx);
       if (withKey !== undefined) return withKey;
-      return trackGrants(request, env, ctx, oauthProvider(origin, site), () =>
-        oauthHelpers(origin, env, site),
-      );
+      return trackGrants(request, env, ctx, {
+        provider: (onRefused) =>
+          onRefused === undefined
+            ? oauthProvider(origin, site)
+            : oauthProviderTelling(origin, site, onRefused),
+        helpers: () => oauthHelpers(origin, env, site),
+      });
     }),
 } satisfies ExportedHandler<Env>;

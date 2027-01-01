@@ -68,6 +68,7 @@ import { FileTree, type FileTreeHandle } from "../vault/file-tree.tsx";
 import {
   fileOf,
   isOnTaskPage,
+  PaneProvider,
   taskShownIn,
   useOpening,
   usePaneLayout,
@@ -76,7 +77,7 @@ import {
 import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
 import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
-import { FolderPage, type FolderPageHandle, FolderPageMenu } from "../vault/folder-page.tsx";
+import { FolderPage } from "../vault/folder-page.tsx";
 import { useMoves } from "../vault/moves.ts";
 import { useFilterFolder } from "../vault/filter-folder.ts";
 import { EmbeddedNotesProvider } from "../vault/embedded-notes.tsx";
@@ -104,11 +105,19 @@ import { LocalCopyFolderDialog, type NonEmptyFolder } from "./local-copy-folder-
 import { type CommandActions, useCommandShortcuts } from "./commands.ts";
 import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialog.tsx";
 import { focusOnce, useListFocus } from "./page-focus.ts";
+import { OfferPageMenuContext, type PageMenu } from "./page-menu.ts";
+import { PhoneBar } from "./phone-bar.tsx";
+import { isOnText, usePageTexts, useReads, useTaps } from "./reading.ts";
+import { useReadingAway } from "./reading-away.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
-import { ListTopBar, type PhonePageInPane, PhoneTopBarStart } from "./phone-top-bar.tsx";
+import {
+  ListTopBar,
+  type PhonePageInPane,
+  PhoneTopBarStart,
+  WritingTopBar,
+} from "./phone-top-bar.tsx";
 import {
   BrowseFoldersEntry,
-  NewNoteButton,
   NewNoteEntry,
   RecentlyModifiedEntry,
   SearchEntry,
@@ -218,7 +227,7 @@ export const VaultShell = (props: {
   const [switching, setSwitching] = useState<QuickSwitcherOpening | undefined>(undefined);
   const openSwitcher = useCallback(() => setSwitching({ mode: "notes" }), []);
   const mainArea = useRef<HTMLDivElement>(null);
-  const [typing, reveal] = useImmersion(mainArea);
+  const [typing, stopTyping] = useImmersion(mainArea);
   const opening = useOpening();
   const { clock, diagnostics } = useRouteContext({ from: "__root__" });
   const readActivity = remoteOf(props.vault)?.activity;
@@ -241,6 +250,17 @@ export const VaultShell = (props: {
       setOffered((last) => new Map(last).set(pane, actions)),
     [],
   );
+  /** In the phone layout, for a finger, a text opens to be read, and is written in once asked to. */
+  const reads = useReads();
+  const [texts, offerText] = usePageTexts<NodeId>();
+  const text = reads ? texts.get(used.id) : undefined;
+  const writing = text?.editing === true;
+  const isRead = text !== undefined && !writing;
+  const readingAway = useReadingAway(mainArea, isRead, item);
+  useTaps(mainArea, isRead, ({ point, target, second }) => {
+    if (!second) readingAway.toggle();
+    else if (isOnText(target, point)) text?.begin?.(point);
+  });
   const listing = useVaultListing();
   const listed = useSyncExternalStore(listing.subscribe, listing.tree);
   const phone = usePhoneLayout();
@@ -253,8 +273,16 @@ export const VaultShell = (props: {
   /** The folder the pane in use is at, which the phone layout has a page for. */
   const { address: atFolder, folder, trail, goUp, leaveDeleted } = useFolderPage(item);
   const onFolderPage = phone && atFolder !== undefined;
-  const folderPage = useRef<FolderPageHandle>(null);
-  const folderMenu = useRef<HTMLButtonElement>(null);
+  /** 更多 at the bottom of the phone layout, and what the page of each pane has for it. */
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const [pageMenus] = useState(() => new Map<NodeId, PageMenu>());
+  const offerPageMenu = useCallback(
+    (pane: NodeId, menu: PageMenu | undefined) => {
+      if (menu === undefined) pageMenus.delete(pane);
+      else pageMenus.set(pane, menu);
+    },
+    [pageMenus],
+  );
   /** The page the phone layout shows, of those in a pane. */
   const phonePage: PhonePageInPane =
     atFolder === undefined
@@ -271,7 +299,12 @@ export const VaultShell = (props: {
     item.kind === "month" ||
     item.kind === "settings" ||
     onCanvas;
-  const immersed = typing && !notWriting;
+  const immersed = (typing && !notWriting) || readingAway.away;
+  const { bringBack } = readingAway;
+  const reveal = useCallback(() => {
+    stopTyping();
+    bringBack();
+  }, [stopTyping, bringBack]);
   // The computer's layout has the file tree for the folder the pane in use is at:
   // shown, and open down to it, as that or the layout comes to be so.
   const inTree = phone ? undefined : atFolder;
@@ -459,6 +492,7 @@ export const VaultShell = (props: {
   const showsList = phone || sidebarView === "notes";
   const newIn = onFolderPage ? folder : showsList ? filterFolder : undefined;
   const newNote = () => void makeNote(newIn);
+  const folderToBrowse = onListPage ? filterFolder : undefined;
   /** What the commands do whatever is open; one left out cannot run now (commands.ts). */
   const actionsAnywhere: CommandActions = {
     // The phone layout has no sidebar.
@@ -474,6 +508,10 @@ export const VaultShell = (props: {
     },
     week: () => leavePage(openThisWeek),
     month: () => leavePage(openThisMonth),
+    // From the list page, the folder that is narrowed to. A computer has the file tree.
+    ...(phone
+      ? { browseFolders: () => opening.open({ kind: "folder", path: folderToBrowse ?? "" }) }
+      : {}),
     commandPalette: () => setSwitching({ mode: "commands" }),
     print: () => window.print(),
     ...(remote === undefined ? {} : { offlineAccess: () => setSettingOfflineAccess(true) }),
@@ -601,18 +639,23 @@ export const VaultShell = (props: {
         actions={actionsIn(pane)}
         published={publishedIn(pane)}
         onOffer={offer}
+        onOfferText={offerText}
+        away={pane === used && readingAway.away}
+        reading={reads && texts.get(pane.id)?.editing !== true}
         immersed={immersed}
         onReveal={reveal}
         where={
           !phone ? (
             <Breadcrumb onBrowse={browse} />
           ) : (
-            !onListPage && <PhoneTopBarStart page={phonePage} />
+            !onListPage &&
+            (writing ? <WritingTopBar onDone={text.end} /> : <PhoneTopBarStart page={phonePage} />)
           )
         }
         // Once, for the vault: in the last top bar.
         apart={
           !onListPage &&
+          !writing &&
           pane === lastTopBar && (
             <>
               {hiddenNow.length > 0 && (
@@ -625,26 +668,13 @@ export const VaultShell = (props: {
             </>
           )
         }
-        menu={
-          pane === used &&
-          onFolderPage &&
-          atFolder._tag === "There" && (
-            <FolderPageMenu
-              folder={folder}
-              page={folderPage}
-              buttonRef={folderMenu}
-              onNewNote={newNote}
-            />
-          )
-        }
         folderPage={
           pane === used && (
             <FolderPage
               key={folder ?? ""}
-              ref={folderPage}
               folder={folder}
               trail={trail}
-              menuButton={folderMenu}
+              menuButton={moreButton}
               onNewNote={newNote}
               onDeleted={leaveDeleted}
             />
@@ -672,7 +702,6 @@ export const VaultShell = (props: {
                   <ListTopBar
                     actions={actions}
                     filterFolder={filterFolder}
-                    onSearch={openSwitcher}
                     syncStatus={syncStatus("dot")}
                   />
                 )}
@@ -692,8 +721,9 @@ export const VaultShell = (props: {
                     <SidebarIcon />
                   </button>
                 )}
-                {/* ⋯ and the sync status keep their places in both layouts, and so their open menus' focus. */}
-                <PanesArea area={mainArea} covered={onListPage} views={views} />
+                <OfferPageMenuContext value={offerPageMenu}>
+                  <PanesArea area={mainArea} covered={onListPage} views={views} />
+                </OfferPageMenuContext>
                 {/* Right after the panes, for Tab to go from what a notice is about to the notice. */}
                 <NoticeArea notices={notices} immersed={immersed} />
                 <DropImport>
@@ -738,9 +768,7 @@ export const VaultShell = (props: {
                         leftPlace={phone ? leftPlace : undefined}
                       />
                     )}
-                    {phone ? (
-                      <NewNoteButton onNewNote={newNote} />
-                    ) : (
+                    {!phone && (
                       <div className="sidebar-foot">
                         <NewNoteEntry onNewNote={newNote} />
                         {sidebarView === "notes" && (
@@ -754,6 +782,22 @@ export const VaultShell = (props: {
                   </div>
                 </DropImport>
                 {!phone && sidebarOpen && <SidebarEdge />}
+                {phone && (
+                  <PaneProvider value={used}>
+                    <PhoneBar
+                      actions={actions}
+                      published={publishedIn(used)}
+                      pageMenu={() => pageMenus.get(used.id)}
+                      moreButton={moreButton}
+                      reads={reads}
+                      onWrite={text?.begin}
+                      writing={writing}
+                      immersed={immersed}
+                      away={readingAway.away}
+                      onReveal={reveal}
+                    />
+                  </PaneProvider>
+                )}
               </SidebarWidthShell>
             </ShownSyncProvider>
             <QuickSwitcher

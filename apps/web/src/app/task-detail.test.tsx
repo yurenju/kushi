@@ -178,7 +178,7 @@ describe("on its page", () => {
     await expect.element(day()).toHaveTextContent("今天");
     await userEvent.click(page.getByRole("checkbox", { name: "訂旅館" }));
     await expect.element(page.getByRole("checkbox", { name: "訂旅館" })).toBeChecked();
-    await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
     await userEvent.click(page.getByRole("menuitem", { name: "標成已取消" }));
     await expect.element(page.getByText("今天取消")).toBeVisible();
     expect(addressOf(router)).toBe("/tasks/hotel");
@@ -192,7 +192,7 @@ describe("on its page", () => {
     const { router } = await open("/tasks");
     await userEvent.click(rowOf("訂旅館"));
     await expect.element(heading("訂旅館")).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
     await userEvent.click(page.getByRole("menuitem", { name: "刪除" }));
     await expect.poll(() => addressOf(router)).toBe("/tasks");
     await expect.poll(taskTitles).toEqual(["打包行李"]);
@@ -220,7 +220,7 @@ describe("on its page", () => {
     await open("/tasks/hotel");
     await expect.element(description()).toBeVisible();
     expect(document.querySelector(".task-text")?.getAttribute("data-hint")).toBe("加上說明");
-    await mouse.click(200, innerHeight - 60);
+    await mouse.click(200, innerHeight - 120);
     await expect.element(description()).toHaveFocus();
     await showKeyboard(420);
     await userEvent.keyboard("靠車站");

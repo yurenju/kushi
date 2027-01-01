@@ -4,9 +4,9 @@ import { inPhoneLayout } from "./phone-layout.ts";
 import { onTouchScreen } from "./touch-screen.ts";
 import { onVisibleAreaChange, zoomedIn } from "./visible-area.ts";
 
-/** What floats over the bottom of the note in `pane`: notices and the update bar, and what is of 重複的字詞 there. */
+/** What floats over the bottom of the note in `pane`: notices, the update bar and a phone's buttons, and what is of 重複的字詞 there. */
 const floating = (pane: HTMLElement | null): readonly Element[] => [
-  ...document.querySelectorAll(".notice-area, .update-bar"),
+  ...document.querySelectorAll(".notice-area, .update-bar, .phone-bar"),
   ...(pane?.parentElement?.querySelectorAll(":scope > :is(.repeated-words-bar, .word-step)") ?? []),
 ];
 
@@ -34,15 +34,21 @@ export const typingAreaAt = (element: HTMLElement): TypingArea => {
   return box === null ? areaInPane(element.closest<HTMLElement>(".pane")) : areaInBox(box);
 };
 
+/** Where a top bar ends, also while it is out of the way (沉浸): a place in the note is told from there. */
+const barBottom = (bar: Element): number => {
+  const [, by = "0"] = getComputedStyle(bar).translate.split(" ");
+  return bar.getBoundingClientRect().bottom - (Number.parseFloat(by) || 0);
+};
+
 /** `pane` is null for an editor on its own, as in its tests: all of the window. */
 const areaInPane = (pane: HTMLElement | null): TypingArea => ({
   scroller: () => (pane === null ? undefined : scrollerOf(pane)),
   now: () => {
     const viewport = window.visualViewport;
     if (viewport === null) return undefined;
-    const bar = pane?.querySelector(".top-bar")?.getBoundingClientRect();
+    const bar = pane?.querySelector(".top-bar");
     return {
-      top: Math.max(viewport.offsetTop, bar?.bottom ?? 0),
+      top: Math.max(viewport.offsetTop, bar ? barBottom(bar) : 0),
       bottom: Math.min(
         viewport.offsetTop + viewport.height,
         (pane === null ? undefined : scrollerOf(pane))?.getBoundingClientRect().bottom ?? Infinity,

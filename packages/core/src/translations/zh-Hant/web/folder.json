@@ -15,10 +15,6 @@
     "from": "Folder not found",
     "text": "找不到目錄"
   },
-  "menu": {
-    "from": "Folder menu",
-    "text": "這個目錄的選單"
-  },
   "folderNamed": {
     "from": "{name}, folder",
     "text": "{name}，目錄"

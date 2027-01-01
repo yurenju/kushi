@@ -11,6 +11,10 @@ export const quickSwitcherMessages = defineMessages("quick-switcher", {
   },
   commandsBox: { about: "aria-label of the box while it finds commands", en: "Command name" },
   commandsList: { about: "aria-label of the list of commands found", en: "Commands" },
+  commandsHeading: {
+    about: "On a phone, over the commands found, which are after the notes in one list",
+    en: "Commands",
+  },
   placeholder: {
     about: "Placeholder of the box. {prefix} is what to type first to find commands: >",
     en: "Note name, or {prefix} for commands",

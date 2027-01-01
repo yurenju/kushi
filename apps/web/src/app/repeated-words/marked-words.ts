@@ -272,7 +272,10 @@ export const createMarkedWords = ({
     if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
     // What was dragged over, or pressed twice, is selected.
     if (document.getSelection()?.isCollapsed === false) return;
-    press({ x: event.clientX, y: event.clientY });
+    const point = { x: event.clientX, y: event.clientY };
+    // It is for the words then, not for the page.
+    if (shown.lookedAt !== undefined || markAt(point) !== undefined) event.preventDefault();
+    press(point);
   };
 
   let pointFrame: number | undefined;

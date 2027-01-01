@@ -162,7 +162,7 @@ describe("on a phone", () => {
   const icon = () => page.getByRole("link", { name: "今天", exact: true });
   const back = () => page.getByRole("button", { name: "回到清單" });
 
-  test("今天 is on the list page's top bar; written and left with ‹ or the system's back", async () => {
+  test("今天 is at the bottom of the list page; written and left with ‹ or the system's back", async () => {
     await showOnPhone();
     const { vault, clock, router } = await openAppOn(diary(), "/");
     await userEvent.click(icon());
@@ -211,7 +211,8 @@ describe("on a phone", () => {
           expect(right).toBeLessThanOrEqual(320);
         }
       };
-      large(".top-bar .top-bar-button", 4);
+      large(".top-bar .top-bar-button", 1);
+      large(".phone-bar-button", 5);
       expect(document.documentElement.scrollWidth).toBe(320);
       await userEvent.click(icon());
       await expect.element(choose()).toBeVisible();

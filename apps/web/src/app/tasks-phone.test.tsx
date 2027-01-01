@@ -106,7 +106,7 @@ const chooseDay = async (name: string) => {
   await userEvent.click(daySheet().getByRole("button", { name, exact: true }));
 };
 const chooseAction = async (name: string) => {
-  await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+  await userEvent.click(page.getByRole("button", { name: "更多" }));
   await userEvent.click(page.getByRole("menuitem", { name }));
 };
 
@@ -132,12 +132,13 @@ const leave = async (
 };
 
 describe("getting to the task page", () => {
-  const entry = () => page.getByRole("banner").getByRole("link", { name: "任務" });
+  const entry = () =>
+    page.getByRole("navigation", { name: "主要按鈕" }).getByRole("link", { name: "任務" });
   const scroller = () =>
     document.querySelector('nav[aria-label="筆記清單"]')?.parentElement ?? panic("no list");
 
   test.each(["‹", "the system's back"])(
-    "the icon over the list opens it; %s goes back to the list where it was",
+    "任務 under the list opens it; %s goes back to the list where it was",
     async (how) => {
       const { router } = await openApp(plan(), "/", 60);
       await expect.element(entry()).toBeVisible();
@@ -154,7 +155,7 @@ describe("getting to the task page", () => {
     },
   );
 
-  test("＋ on the list still makes a note", async () => {
+  test("新增 on the list makes a note", async () => {
     const { router } = await openApp([], "/");
     await expect.element(plus()).not.toBeInTheDocument();
     await userEvent.click(page.getByRole("button", { name: "新增筆記", exact: true }));
@@ -163,7 +164,7 @@ describe("getting to the task page", () => {
 });
 
 describe("adding a task", () => {
-  test("＋ has a sheet with the box, the days and 新增, which saves it at once", async () => {
+  test("新增 has a sheet with the box, the days and 新增, which saves it at once", async () => {
     const { vault } = await openApp([]);
     await expect.element(page.getByRole("textbox")).not.toBeInTheDocument();
     await openAdd("訂旅館");
@@ -235,13 +236,11 @@ describe("adding a task", () => {
     expect(boxOf(addSheet()).bottom).toBe(top + height);
   });
 
-  test("＋ is not over the page while the keyboard is up", async () => {
+  test("新增 is not over the page while the keyboard is up", async () => {
     await openApp(plan());
     await openAdd("訂旅館");
     const shown = () =>
-      document
-        .querySelector(".task-page > .add-button")
-        ?.checkVisibility({ visibilityProperty: true });
+      document.querySelector(".phone-bar")?.checkVisibility({ visibilityProperty: true });
     expect(shown()).toBe(true);
     await showKeyboard(508);
     expect(shown()).toBe(false);
@@ -398,7 +397,7 @@ describe("a task", () => {
     await expect.element(taskOf("寄草稿")).toHaveFocus();
   });
 
-  test("刪除 has a notice with 復原 clear of ＋, which puts it back", async () => {
+  test("刪除 has a notice with 復原 clear of the buttons, which puts it back", async () => {
     await openApp(plan());
     await openEdit("列打包清單");
     await chooseAction("刪除");
@@ -658,7 +657,7 @@ describe("the size of things", () => {
     noSidewaysScroll();
   });
 
-  test("the last task can be scrolled clear of ＋", async () => {
+  test("the last task can be scrolled clear of the buttons", async () => {
     await openApp(Array.from({ length: 30 }, (_, index) => storedTask(`任務${index + 1}號`)));
     window.scrollTo(0, document.documentElement.scrollHeight);
     const last = Array.from(document.querySelectorAll(".task-row")).at(-1) ?? panic("no row");

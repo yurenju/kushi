@@ -20,6 +20,15 @@ export type MenuListItem = {
   readonly onPoint?: () => void;
 };
 
+/** Items that belong together, under a heading where what they are is not plain. */
+export type MenuListGroup<Item> =
+  | readonly Item[]
+  | { readonly heading: string; readonly items: readonly Item[] };
+
+const isHeaded = <Item,>(
+  group: MenuListGroup<Item>,
+): group is Exclude<MenuListGroup<Item>, readonly Item[]> => "heading" in group;
+
 /**
  * What every Menu shows (docs/design-system.md): its items in groups, a
  * separator between two groups and none for an empty group, and under them
@@ -29,7 +38,7 @@ export type MenuListItem = {
  */
 export const MenuList = <Item extends MenuListItem>(
   props: {
-    readonly groups: readonly (readonly Item[])[];
+    readonly groups: readonly MenuListGroup<Item>[];
     /** An item that is not off was chosen. */
     readonly onChoose: (item: Item) => void;
     /** Draws the items' icons: in the phone layout's Bottom Sheet, never in a computer's menu. */
@@ -45,8 +54,12 @@ export const MenuList = <Item extends MenuListItem>(
       }
   ),
 ) => {
-  const groups = props.groups.filter((group) => group.length > 0);
-  const reasons = [...new Set(groups.flatMap((group) => group.flatMap((item) => item.off ?? [])))];
+  const groups = props.groups
+    .map((group) => (isHeaded(group) ? group : { heading: undefined, items: group }))
+    .filter(({ items }) => items.length > 0);
+  const reasons = [
+    ...new Set(groups.flatMap(({ items }) => items.flatMap((item) => item.off ?? []))),
+  ];
   const idPrefix = useId();
   const reasonId = (reason: string) => `${idPrefix}-${reasons.indexOf(reason)}`;
 
@@ -98,16 +111,28 @@ export const MenuList = <Item extends MenuListItem>(
         aria-labelledby={"labelledBy" in props ? props.labelledBy : undefined}
         onKeyDown={moveFocus}
       >
-        {groups.map((group, index) => (
-          // Groups have no identity of their own; their place is fixed.
-          <Fragment key={index}>
-            {index > 0 && <hr className="menu-separator" aria-hidden="true" />}
-            {group.map((item, at) => (
-              // Two may be called the same: notes in two folders.
-              <Fragment key={`${item.label} ${at}`}>{menuItem(item)}</Fragment>
-            ))}
-          </Fragment>
-        ))}
+        {groups.map(({ heading, items }, index) => {
+          // Two may be called the same: notes in two folders.
+          const listed = items.map((item, at) => (
+            <Fragment key={`${item.label} ${at}`}>{menuItem(item)}</Fragment>
+          ));
+          return (
+            // Groups have no identity of their own; their place is fixed.
+            <Fragment key={index}>
+              {index > 0 && <hr className="menu-separator" aria-hidden="true" />}
+              {heading === undefined ? (
+                listed
+              ) : (
+                <div role="group" aria-label={heading}>
+                  <p className="menu-heading" aria-hidden="true">
+                    {heading}
+                  </p>
+                  {listed}
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
       </div>
       {reasons.map((reason) => (
         <p key={reason} id={reasonId(reason)} className="menu-note">

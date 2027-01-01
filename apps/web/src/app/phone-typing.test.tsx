@@ -8,6 +8,7 @@ import { act } from "react";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import {
+  beginWriting,
   emulateTouchScreen,
   showKeyboard,
   showOnComputer,
@@ -43,8 +44,8 @@ describe.each(KEYBOARDS)("the line typed in, with a keyboard that %s", (_, keybo
   test("is in sight once the keyboard is up, tapped in the screen's lower half", async () => {
     await openLongNote();
     // In the window already, or the click would scroll it to the middle.
-    await userEvent.click(line(20));
-    expect(caretBox().top).toBeGreaterThan(600);
+    await userEvent.click(line(17));
+    expect(caretBox().top).toBeGreaterThan(500);
     await keyboard(420);
     await expect.poll(caretLine).toEqual(IN_SIGHT);
   });
@@ -194,6 +195,7 @@ describe("the top bar while typing", () => {
     async () => {
       await emulateTouchScreen();
       await openLongNote();
+      await beginWriting();
       await userEvent.click(line(20));
       await showOnPhone(390, 420);
       await expect.poll(() => document.documentElement.dataset["keyboard"]).toBe("up");
@@ -212,11 +214,11 @@ describe("the top bar while typing", () => {
 
   test("its buttons can still be tabbed to, which brings it back", async () => {
     await typeImmersed();
-    const more = page.getByRole("button", { name: "這篇筆記的選單" });
-    for (let count = 0; count < 5 && document.activeElement !== more.element(); count += 1) {
+    const list = page.getByRole("button", { name: "回到清單" });
+    for (let count = 0; count < 8 && document.activeElement !== list.element(); count += 1) {
       await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
     }
-    await expect.element(more).toHaveFocus();
+    await expect.element(list).toHaveFocus();
     await expect.poll(immersed).toBe("false");
   });
 

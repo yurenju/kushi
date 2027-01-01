@@ -23,6 +23,10 @@
     "from": "Commands",
     "text": "コマンド"
   },
+  "commandsHeading": {
+    "from": "Commands",
+    "text": "コマンド"
+  },
   "placeholder": {
     "from": "Note name, or {prefix} for commands",
     "text": "ノート名、{prefix} でコマンド"

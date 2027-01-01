@@ -224,7 +224,8 @@
   --small-control: 34px;
   --small-control-reach: calc((var(--touch-target) - var(--small-control)) / 2);
   --compact-width: 720px;
-  --new-note-size: 56px;
+  /* The buttons at the bottom of a phone's page: an icon and a word under it. */
+  --phone-bar-height: 60px;
   /* What a phone's notch, rounded corners and home bar take of the window's
      edges, over which the page goes too (viewport-fit=cover in index.html). */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -242,6 +243,7 @@
   --duration-reveal: 120ms;
   --duration-bar-in: 150ms;
   --duration-bar-out: 300ms;
+  --duration-away: 220ms;
   --duration-open: 180ms;
   --duration-close: 140ms;
   --ease-move: cubic-bezier(0.2, 0, 0, 1);

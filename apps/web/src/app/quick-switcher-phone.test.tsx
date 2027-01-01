@@ -171,3 +171,56 @@ test.runIf(inChromium).for([390, 320])(
     expect(search().element().scrollWidth).toBe(width);
   },
 );
+
+describe("the commands it finds", () => {
+  const names = () => options().map((option) => part(option, "name").textContent);
+  const type = (text: string) => userEvent.keyboard(text);
+  const heading = () => document.querySelector("dialog[open] .quick-switcher-heading");
+
+  test("are after the notes, under 命令, and a tap runs one", async () => {
+    await openSearch(["重複的事.md", "想法.md"]);
+    expect(heading()).toBeNull();
+    await type("重複");
+    await expect.poll(names).toEqual(["重複的事", "標出重複的字詞", "建立〈重複〉"]);
+    const [note, command] = options();
+    const at = boxOf(heading() ?? panic("no heading"));
+    expect(heading()?.textContent).toBe("命令");
+    expect(at.top).toBeGreaterThanOrEqual(boxOf(note ?? panic("no note")).bottom);
+    expect(at.bottom).toBeLessThanOrEqual(boxOf(command ?? panic("no command")).top);
+    await userEvent.click(search().getByRole("option", { name: "標出重複的字詞" }));
+    expect(searchIsOpen()).toBe(false);
+    await expect.poll(() => document.querySelector(".repeated-words-bar")).not.toBeNull();
+  });
+
+  test("with no note found come first, 建立 still last; ↓ and Enter go through them all", async () => {
+    const { vault } = await openSearch(["想法.md"]);
+    await type("重複");
+    await expect.poll(names).toEqual(["標出重複的字詞", "建立〈重複〉"]);
+    await type("{ArrowDown}{Enter}");
+    await expect.poll(() => vault.textOf("重複.md")).toBe("");
+  });
+
+  test("are none that cannot run now, and alone after a >", async () => {
+    await openVaultOf(FILES);
+    await userEvent.keyboard("{ControlOrMeta>}o{/ControlOrMeta}");
+    await expect.element(searchBox()).toHaveFocus();
+    await type("重複");
+    await expect.poll(names).toEqual(["建立〈重複〉"]);
+    await userEvent.clear(searchBox());
+    await type(">設定");
+    const palette = () =>
+      Array.from(document.querySelectorAll("dialog[open] [role=option]"), (row) => row.textContent);
+    await expect.poll(palette).toHaveLength(1);
+    expect(heading()).toBeNull();
+  });
+
+  test("are not in a computer's quick switcher", async () => {
+    await showOnComputer();
+    await openSearch();
+    await type("清單");
+    await expect.poll(() => options().length).toBe(3);
+    await userEvent.clear(searchBox());
+    await type("重複");
+    await expect.poll(names).toEqual(["建立〈重複〉"]);
+  });
+});

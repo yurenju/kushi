@@ -247,13 +247,6 @@
   }
 }
 
-/* On a computer a pane has its height from panes.css. */
-@media screen and (width < 720px) {
-  .pane-place:has(> .repeated-words-bar) {
-    min-block-size: 100dvh;
-  }
-}
-
 .repeated-words-bar {
   flex: none;
   position: sticky;
@@ -333,6 +326,40 @@
     &[data-looked-at="true"] > :not(.repeated-words-head),
     &[data-looked-at="false"] > .repeated-words-head {
       display: none;
+    }
+  }
+}
+
+/* On a phone it floats, over the buttons (phone-bar.css): a card of its own, as wide as they are. */
+@media screen and (width < 720px) {
+  :root:has(.pane-place:not([hidden]) > .repeated-words-bar) {
+    /* Two rows, what is between and around them, and the border. */
+    --words-bar-height: calc(2 * var(--touch-target) + 3 * var(--space-2) + 2px);
+  }
+
+  .repeated-words-bar {
+    position: fixed;
+    inset-block-end: var(--above-buttons);
+    transition: inset-block-end var(--duration-away) var(--ease-move);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
+    inset-inline: calc(var(--page-margin) + var(--safe-left))
+      calc(var(--page-margin) + var(--safe-right));
+    padding-block: var(--space-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-popover);
+    overflow: hidden;
+
+    :root[data-keyboard="up"] & {
+      inset-block-end: calc(var(--keyboard-height) + var(--space-2));
+    }
+
+    & > :is(.repeated-words-head, .repeated-words-list, p) {
+      padding-inline: var(--space-3);
     }
   }
 }

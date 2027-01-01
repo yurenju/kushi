@@ -2,6 +2,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -16,6 +17,7 @@ import { useNotices } from "../notice/notices.ts";
 import { RepeatedWords } from "../repeated-words/repeated-words.tsx";
 import { useOfferCommands } from "../shell/commands.ts";
 import { inPhoneLayout, usePhoneLayout } from "../shell/phone-layout.ts";
+import { usePageText } from "../shell/reading.ts";
 import { LineTaskMenu } from "../tasks/line-task-menu.tsx";
 import { LineTaskSheet } from "../tasks/line-task-sheet.tsx";
 import { useMatchedRecords } from "../tasks/matched-records.ts";
@@ -130,6 +132,13 @@ export const NoteEditor = (
   const pane = usePaneSelf();
   const panes = usePanes();
   const [focusBefore] = useState(() => document.activeElement);
+  const { reading } = usePageText({
+    canWrite: path !== undefined,
+    startsWriting: () => openAt !== undefined && openNotes.opensToWrite(openAt),
+    begin: (point) => here.current?.view.beginWriting(point),
+    end: () => here.current?.view.setReading(true),
+  });
+  const isRead = useEffectEvent(() => reading);
   useEffect(() => {
     if (host.current === null || openAt === undefined) return undefined;
     const services = {
@@ -179,6 +188,8 @@ export const NoteEditor = (
       newNote,
     });
     here.current = shown;
+    shown.view.setReading(isRead());
+    openNotes.openedToWrite(openAt);
     if (file !== undefined) openAlready?.wasRead(file);
     onShown?.();
     // A day's has no reading before it to say so.
@@ -217,6 +228,7 @@ export const NoteEditor = (
     pane,
     panes,
   ]);
+  useEffect(() => here.current?.view.setReading(reading), [reading]);
   // Not in the effect above, which ends with the page gone already.
   useLayoutEffect(() => () => here.current?.leaving(), []);
   const imageMenu = useNoteImageMenu(path, () => here.current?.focus());

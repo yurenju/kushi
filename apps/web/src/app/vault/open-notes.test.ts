@@ -9,6 +9,8 @@ const path = (raw: string): NotePath => childPath(undefined, raw);
 const editorCounting = (inUse = () => true) => {
   let focused = 0;
   const inPane: NoteInPane = {
+    outline: () => ({ headings: [], current: undefined }),
+    showHeading: () => undefined,
     pane: 1,
     inUse,
     chooseTask: () => undefined,

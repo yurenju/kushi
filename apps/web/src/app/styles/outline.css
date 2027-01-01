@@ -1,0 +1,44 @@
+/* 大綱 (docs/design-system.md): a note's headings in a Bottom Sheet, those under others further in. */
+.outline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & .menu-item {
+    --depth: 0;
+
+    min-block-size: var(--touch-target);
+    padding-inline-start: calc(var(--page-margin) + var(--depth) * var(--space-4));
+
+    &[data-depth="1"] {
+      --depth: 1;
+    }
+
+    &[data-depth="2"] {
+      --depth: 2;
+    }
+
+    &[data-depth="3"] {
+      --depth: 3;
+    }
+
+    &[data-depth="4"] {
+      --depth: 4;
+    }
+
+    &[data-depth="5"] {
+      --depth: 5;
+    }
+
+    &[aria-current="location"] {
+      background: var(--label-raised);
+      font-weight: 600;
+    }
+  }
+}
+
+.outline-none {
+  margin: 0;
+  padding: var(--space-2) var(--page-margin) var(--space-4);
+  color: var(--ink-meta);
+}

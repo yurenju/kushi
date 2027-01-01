@@ -1,8 +1,6 @@
 import {
-  type Ref,
   type RefObject,
   useEffect,
-  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,10 +17,9 @@ import {
   type VaultEntry,
 } from "@kushi/core/core/vault/index.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
-import { ChevronRightIcon, FolderIcon, MoreIcon } from "../icons.tsx";
-import { ItemsMenuButton } from "../shell/menu-button.tsx";
+import { ChevronRightIcon, FolderIcon } from "../icons.tsx";
 import { focusOnPage, rowTo, useHeadingFocus } from "../shell/page-focus.ts";
-import { NewNoteButton } from "../shell/sidebar-entries.tsx";
+import { useOfferPageMenu } from "../shell/page-menu.ts";
 import { DeleteDialog } from "./delete-dialog.tsx";
 import { aboutFolder, type DeleteQuestion } from "./delete-question.ts";
 import { useDeleteEntry, useTrash } from "./deleting.ts";
@@ -60,58 +57,6 @@ export const FolderPageTitle = (props: { readonly name: string }) => {
     <h1 ref={heading} className="folder-page-title">
       {props.name}
     </h1>
-  );
-};
-
-/** What the folder page's ⋯, in the top bar, has the page do. */
-export type FolderPageHandle = {
-  readonly rename: () => void;
-  readonly newFolder: () => void;
-  readonly move: () => void;
-  /** Asks before deleting the folder. */
-  readonly deleteFolder: () => void;
-};
-
-/**
- * The folder page's ⋯: the menu of the folder shown (這個目錄的選單) as a
- * Bottom Sheet, with the items of its row's menu in the file tree, those of
- * the blank space for the root.
- */
-export const FolderPageMenu = (props: {
-  /** The folder shown; undefined for the root. */
-  readonly folder: NotePath | undefined;
-  readonly page: RefObject<FolderPageHandle | null>;
-  readonly buttonRef: RefObject<HTMLButtonElement | null>;
-  readonly onNewNote: () => void;
-}) => {
-  const { folder, page } = props;
-  const vault = useVault();
-  const off = renamingOffInMenu(useWhyRenamingOff()(folder));
-  const groups = menuGroups(
-    folder === undefined ? { kind: "root" } : { kind: "folder", path: folder },
-    {
-      newNote: props.onNewNote,
-      newCanvas: undefined,
-      newFolder: () => page.current?.newFolder(),
-      rename: () => page.current?.rename(),
-      move: () => page.current?.move(),
-      deleteEntry: () => page.current?.deleteFolder(),
-      // It is a folder.
-      convert: undefined,
-      renamingOff: off,
-    },
-  );
-  return (
-    <ItemsMenuButton
-      buttonRef={props.buttonRef}
-      className="top-bar-button"
-      label={t(folderMessages.menu)}
-      sheetLabel={t(folderMessages.menu)}
-      sheetTitle={folder === undefined ? vault.name : nameOf(folder)}
-      groups={groups.map((group) => group.map((item) => ({ ...item, run: item.choose })))}
-    >
-      <MoreIcon />
-    </ItemsMenuButton>
   );
 };
 
@@ -185,20 +130,20 @@ const NOTHING_LISTED: readonly VaultEntry[] = [];
 /**
  * The folder page (目錄頁, MobileShell in docs/design-system.md) of the
  * phone layout: what is right in `folder`, its folders and then its files in
- * the file tree's order. Its heading and ⋯ are in the top bar
- * (`FolderPageTitle`, `FolderPageMenu`); renaming, a new folder's name,
- * 搬移到… and 刪除 are here. Back from something in it, it is where it was
+ * the file tree's order. Its heading is in the top bar
+ * (`FolderPageTitle`); renaming, a new folder's name, 搬移到… and 刪除 are
+ * here, and in 更多 (`PhoneBar`), with the items of its row's menu in the file
+ * tree, those of the blank space for the root. Back from something in it, it is where it was
  * scrolled to, with the focus on that row. Another folder needs a new key.
  */
 export const FolderPage = (props: {
-  readonly ref: Ref<FolderPageHandle>;
   /** The folder shown; undefined for the root. */
   readonly folder: NotePath | undefined;
   readonly trail: RefObject<FolderTrail>;
   readonly onNewNote: () => void;
   /** The folder `path` was deleted, or found gone; called before the vault is listed again. */
   readonly onDeleted: (path: NotePath) => void;
-  /** ⋯, which gets the focus back from what it started. */
+  /** 更多, which gets the focus back from what it started. */
   readonly menuButton: RefObject<HTMLButtonElement | null>;
 }) => {
   const { folder, trail, menuButton } = props;
@@ -244,19 +189,33 @@ export const FolderPage = (props: {
 
   const focusMenu = () => menuButton.current?.focus({ preventScroll: true });
 
-  useImperativeHandle(props.ref, () => ({
-    rename: () => setNaming("folder"),
-    newFolder: () => {
-      // Its box is first in the list.
-      scroller.current?.scrollTo({ top: 0 });
-      setNaming("newFolder");
+  // A new folder's box is first in the list.
+  useLayoutEffect(() => {
+    if (naming === "newFolder") scroller.current?.scrollTo({ top: 0 });
+  }, [naming]);
+
+  const off = renamingOffInMenu(useWhyRenamingOff()(folder));
+  const groups = menuGroups(
+    folder === undefined ? { kind: "root" } : { kind: "folder", path: folder },
+    {
+      newNote: props.onNewNote,
+      newCanvas: undefined,
+      newFolder: () => setNaming("newFolder"),
+      rename: () => setNaming("folder"),
+      move: () => setMoving(folder),
+      deleteEntry: () => {
+        const listed = folder === undefined ? undefined : folderAt(tree ?? [], folder);
+        if (listed !== undefined) setQuestion(aboutFolder(listed));
+      },
+      // It is a folder.
+      convert: undefined,
+      renamingOff: off,
     },
-    move: () => setMoving(folder),
-    deleteFolder: () => {
-      const listed = folder === undefined ? undefined : folderAt(tree ?? [], folder);
-      if (listed !== undefined) setQuestion(aboutFolder(listed));
-    },
-  }));
+  );
+  useOfferPageMenu({
+    title: folder === undefined ? vault.name : nameOf(folder),
+    groups: groups.map((group) => group.map((item) => ({ ...item, run: item.choose }))),
+  });
 
   const endRenaming = (from: NotePath, name: string | undefined, refocus: boolean) => {
     setNaming(undefined);
@@ -345,7 +304,6 @@ export const FolderPage = (props: {
         </nav>
         {status !== undefined && <p className="note-list-status">{status}</p>}
       </div>
-      <NewNoteButton onNewNote={props.onNewNote} />
       <MoveEntryDialog moving={moving} onEnd={() => setMoving(undefined)} onClose={focusMenu} />
       {question !== undefined && (
         <DeleteDialog

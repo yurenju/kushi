@@ -73,10 +73,8 @@
 
   & > .sidebar-body {
     padding-inline: 0;
-    /* The last row can be scrolled clear of ＋, and of the keyboard while a folder is named. */
-    padding-block-end: calc(
-      var(--new-note-size) + 2 * var(--space-5) + var(--safe-bottom) + var(--rows-covered)
-    );
+    /* The last row can be scrolled clear of the buttons, and of the keyboard while a folder is named. */
+    padding-block-end: calc(var(--under-page) + var(--rows-covered));
     overscroll-behavior: contain;
   }
 
@@ -219,38 +217,6 @@
     inline-size: 52px;
     block-size: 52px;
     margin-inline-start: var(--space-3);
-  }
-}
-
-/* ＋: round, solid ink, over the end of a list of notes or of the tasks. */
-.add-button {
-  position: fixed;
-  inset-block-end: calc(var(--space-5) + var(--safe-bottom));
-  inset-inline-end: calc(var(--space-4) + var(--safe-right));
-  display: grid;
-  place-items: center;
-  inline-size: var(--new-note-size);
-  block-size: var(--new-note-size);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-full);
-  background: var(--ink);
-  box-shadow: var(--shadow-popover);
-  color: var(--paper);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--ink-quote);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-
-  & svg {
-    inline-size: 24px;
-    block-size: 24px;
   }
 }
 
@@ -483,11 +449,6 @@
 
 .version-sheet {
   padding: var(--space-2) var(--page-margin) 0;
-}
-
-/* Clear of ＋. */
-:root:has(.app-shell:is([data-page="list"], [data-page="folder"]), .task-page > .add-button) {
-  --above-corner: calc(var(--space-5) + var(--new-note-size) + var(--space-2) + var(--safe-bottom));
 }
 
 /* The window is too narrow for both side by side: notices go above the update bar. */

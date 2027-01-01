@@ -39,6 +39,10 @@
     "from": "Month",
     "text": "月"
   },
+  "browseFolders": {
+    "from": "Browse folders",
+    "text": "フォルダ一覧"
+  },
   "offlineAccess": {
     "from": "Offline access…",
     "text": "オフラインアクセス…"

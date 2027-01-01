@@ -69,7 +69,7 @@ const fakeClipboard = ({ refuses }: { readonly refuses: boolean }) => {
 };
 const publishedButton = () => page.getByRole("button", { name: "已發布" });
 const changedButton = () => page.getByRole("button", { name: "有修改還沒更新" });
-const menuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
+const menuButton = () => page.getByRole("button", { name: /^(這篇筆記的選單|更多)$/ });
 const menuItem = () => page.getByRole("menuitem", { name: "發布…" });
 const editor = () =>
   document.querySelector<HTMLElement>(".kushi-editor-text") ?? panic("no editor");
@@ -518,7 +518,7 @@ test("on a phone, all of it from the note's menu", async () => {
   expect([...publishing.repo().keys()]).toEqual([PLACE]);
   await expect.element(publishedButton()).not.toBeInTheDocument();
   await menuButton().click();
-  const sheet = page.getByRole("dialog", { name: "這篇筆記的選單" });
+  const sheet = page.getByRole("dialog", { name: "更多" });
   await says(sheet, ADDRESS);
   await expect.element(sheet.getByRole("menuitem", { name: "打開文章" })).toBeVisible();
   fakeClipboard({ refuses: false });

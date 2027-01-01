@@ -39,6 +39,10 @@
     "from": "Month",
     "text": "一個月"
   },
+  "browseFolders": {
+    "from": "Browse folders",
+    "text": "瀏覽目錄"
+  },
   "offlineAccess": {
     "from": "Offline access…",
     "text": "離線存取…"

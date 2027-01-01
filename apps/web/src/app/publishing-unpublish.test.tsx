@@ -53,7 +53,7 @@ const open = (server: FakeKushiServer, at = NOTE) => visit(server, `/n/${at}`);
 
 const question = () => page.getByRole("dialog", { name: "從 blog.example 拿掉「貓」？" });
 const unpublishButton = () => question().getByRole("button", { name: "取消發布", exact: true });
-const menuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
+const menuButton = () => page.getByRole("button", { name: /^(這篇筆記的選單|更多)$/ });
 const published = () => page.getByRole("button", { name: "已發布", exact: true });
 const inRepo = (publishing: FakePublishing) => [...publishing.repo().keys()].toSorted();
 

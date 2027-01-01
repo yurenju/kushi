@@ -20,10 +20,6 @@ export const folderMessages = defineMessages("folder", {
     about: "Heading of a phone’s page: the address names a folder that is not in the vault",
     en: "Folder not found",
   },
-  menu: {
-    about: "aria-label of the button ⋯ and its menu, for the folder a phone’s page shows",
-    en: "Folder menu",
-  },
   folderNamed: {
     about:
       "aria-label of a folder in the list, which looks different from a note. {name} is its name",

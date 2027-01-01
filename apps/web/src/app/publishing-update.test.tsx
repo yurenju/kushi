@@ -61,7 +61,7 @@ const state = (name: string) => page.getByRole("button", { name, exact: true });
 const screen = () => page.getByRole("dialog", { name: "更新網站上的文章", exact: true });
 const updateButton = () => screen().getByRole("button", { name: "更新", exact: true });
 const question = () => page.getByRole("dialog", { name: "要蓋掉 GitHub 上的「貓」嗎？" });
-const menuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
+const menuButton = () => page.getByRole("button", { name: /^(這篇筆記的選單|更多)$/ });
 const articleSeen = () => document.querySelector<HTMLElement>(".article-text")?.innerText.trim();
 
 /** Chooses to update from the note's ⋯, and presses 更新. */
@@ -341,7 +341,7 @@ test("on a phone, all of it from the note's menu", async () => {
   const { server, publishing } = await ready();
   await open(server);
   await menuButton().click();
-  const sheet = page.getByRole("dialog", { name: "這篇筆記的選單" });
+  const sheet = page.getByRole("dialog", { name: "更多" });
   await says(sheet, CHANGED);
   await says(sheet, "上次送出之後改過，網站上還是舊的。");
   await sheet.getByRole("menuitem", { name: UPDATE }).click();

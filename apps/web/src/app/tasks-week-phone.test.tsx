@@ -22,8 +22,6 @@ test("the week's days are one under the other; a row opens the task's page", asy
   await expect.poll(() => textsOf(".week-day-name")).toHaveLength(7);
   expect(taskTitles()).toEqual(["還書", "打包"]);
   expect(textsOf(".week-day .task-date")).toEqual(["過期"]);
-  // Each day has its own way to add one.
-  expect(page.getByRole("button", { name: "新增任務", exact: true }).query()).toBeNull();
   expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   await userEvent.click(page.getByRole("button", { name: "打包", exact: true }));
   await userEvent.click(page.getByRole("button", { name: "今天，「打包」的日期" }));

@@ -3,23 +3,19 @@ import type { ReactNode } from "react";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { taskShownIn, useOpening, usePaneItem } from "../panes/panes.tsx";
 import { PaneLink } from "../panes/pane-link.tsx";
-import { BackIcon, CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { BackIcon, FolderIcon } from "../icons.tsx";
 import { useTaskBack } from "../tasks/task-back.ts";
 import { FolderPageTitle } from "../vault/folder-page.tsx";
-import { useSaving } from "../vault/saving-context.ts";
 import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { NotePlace } from "./breadcrumb.tsx";
 import type { CommandActions } from "./commands.ts";
-import { TodayLink } from "./today.tsx";
+import { phoneBarMessages } from "./phone-bar.messages.ts";
 import { VaultMenu } from "./vault-menu.tsx";
 import { sidebarMessages } from "./sidebar.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/** The page the phone layout shows (MobileShell in docs/design-system.md), as `data-page` says it. */
-export type PhonePage = { readonly kind: "list" } | PhonePageInPane;
-
-/** One that is in a pane (窗格), as all but the list page are. */
+/** The page in a pane (窗格) the phone layout shows (MobileShell in docs/design-system.md), as its top bar needs it. */
 export type PhonePageInPane =
   | {
       readonly kind: "folder";
@@ -33,30 +29,18 @@ export type PhonePageInPane =
   /** A note's, or any other laid out as one. */
   | { readonly kind: "note" };
 
-/** The list page's top bar: the vault menu, the sync status, and the ways to the other pages. */
+/** The list page's top bar: the vault menu, the sync status, and the way to the folders. */
 export const ListTopBar = (props: {
   readonly actions: CommandActions;
   readonly filterFolder: NotePath | undefined;
-  readonly onSearch: () => void;
   readonly syncStatus: ReactNode;
 }) => {
   const vault = useVault();
-  const { clock } = useSaving();
   return (
     // Nothing is written on this page, so it never fades out.
     <header className="top-bar" data-immersed={false}>
       <VaultMenu vaultName={vault.name} actions={props.actions} />
       {props.syncStatus}
-      <TodayLink clock={clock} className="top-bar-button" aria-label={t(sidebarMessages.today)}>
-        <CalendarIcon />
-      </TodayLink>
-      <PaneLink
-        item={{ kind: "tasks" }}
-        className="top-bar-button"
-        aria-label={t(sidebarMessages.tasks)}
-      >
-        <TasksIcon />
-      </PaneLink>
       <PaneLink
         item={{ kind: "folder", path: props.filterFolder ?? "" }}
         className="top-bar-button"
@@ -64,18 +48,30 @@ export const ListTopBar = (props: {
       >
         <FolderIcon />
       </PaneLink>
-      <button
-        type="button"
-        className="top-bar-button"
-        aria-label={t(sidebarMessages.search)}
-        aria-haspopup="dialog"
-        onClick={props.onSearch}
-      >
-        <SearchIcon />
-      </button>
     </header>
   );
 };
+
+/** The whole top bar while a text is written in (編輯): that it is, and the way back to reading. */
+export const WritingTopBar = (props: { readonly onDone: () => void }) => (
+  <>
+    <p className="writing-now" role="status">
+      {t(phoneBarMessages.writing)}
+    </p>
+    <button
+      type="button"
+      className="top-bar-button writing-done"
+      onClick={({ currentTarget }) => {
+        const pane = currentTarget.closest(".pane");
+        props.onDone();
+        // The button goes; the text keeps the focus, for a screen reader and the keys that scroll.
+        pane?.querySelector<HTMLElement>("[data-reading]")?.focus({ preventScroll: true });
+      }}
+    >
+      {t(phoneBarMessages.done)}
+    </button>
+  </>
+);
 
 /**
  * The start of a pane's top bar in the phone layout, up to the sync status: ‹

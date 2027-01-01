@@ -1,9 +1,10 @@
-import type { MouseEvent, Ref } from "react";
+import type { Ref } from "react";
 import { shortcutLabel } from "@kushi/core/core/keyboard/index.ts";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { platform } from "../../editor/view/index.ts";
 import { BackIcon, CalendarIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { onceEvenDoubleClicked } from "./once-even-double-clicked.ts";
 import { TodayLink } from "./today.tsx";
 import { sidebarMessages } from "./sidebar.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -38,37 +39,11 @@ export const TasksEntry = () => (
   </PaneLink>
 );
 
-/**
- * Has a button do `run` once for a double click: its second press would
- * take the focus from the new note's name, and its second click would make
- * another note.
- */
-const onceEvenDoubleClicked = (run: () => void) => ({
-  onMouseDown: (event: MouseEvent) => {
-    if (event.detail > 1) event.preventDefault();
-  },
-  onClick: (event: MouseEvent) => {
-    if (event.detail <= 1) run();
-  },
-});
-
 /** ＋ 新增筆記 at the bottom of the sidebar: makes a note where `newNote` in vault-shell.tsx says. */
 export const NewNoteEntry = (props: { readonly onNewNote: () => void }) => (
   <button type="button" className="sidebar-entry" {...onceEvenDoubleClicked(props.onNewNote)}>
     <PlusIcon />
     {t(sidebarMessages.newNote)}
-  </button>
-);
-
-/** ＋ at the bottom right of a page of notes in the phone layout (MobileShell in docs/design-system.md). */
-export const NewNoteButton = (props: { readonly onNewNote: () => void }) => (
-  <button
-    type="button"
-    className="add-button new-note-button"
-    aria-label={t(sidebarMessages.newNote)}
-    {...onceEvenDoubleClicked(props.onNewNote)}
-  >
-    <PlusIcon />
   </button>
 );
 

@@ -1202,6 +1202,19 @@ export const showLineMarks = (
   markLines(root, CARET_LINE_ATTRIBUTE, new Set([elementOf(selection.focus.line)]));
 };
 
+/** Draws every line as rendered, wherever the selection is: what a note that is only read (閱讀) looks like. */
+export const hideSource = (root: HTMLElement): void => {
+  const none: ReadonlySet<Element> = new Set();
+  for (const mark of [SOURCE_ATTRIBUTE, CARET_LINE_ATTRIBUTE, CALLOUT_SOURCE_ATTRIBUTE]) {
+    markLines(root, mark, none);
+  }
+  for (const shown of root.querySelectorAll(`[${EXPANDED_ATTRIBUTE}]`)) {
+    shown.removeAttribute(EXPANDED_ATTRIBUTE);
+  }
+  for (const current of currentOf.get(root) ?? []) current.removeAttribute(CURRENT_ATTRIBUTE);
+  currentOf.delete(root);
+};
+
 /**
  * Scrolls the code block, the table or the source of an embedded note the selection's focus is in sideways,
  * just enough to show it, and the whole of the cell it is in if there is room,

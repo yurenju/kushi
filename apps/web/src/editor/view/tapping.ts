@@ -4,7 +4,7 @@ import type { WindowPoint } from "./drop-line.ts";
 const TAP_SLOP = 10;
 
 /** How long a finger may stay down and still be tapping: Android's long press starts here, iOS's later. */
-const TAP_MS = 400;
+export const TAP_MS = 400;
 
 /**
  * How recently the page scrolled for a finger put down on it to be stopping

@@ -4,7 +4,14 @@ import { cdp } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import { openAppOn, vaultOf } from "./tasks/testing.ts";
-import { emulateTouchScreen, showOnPhone, touchDrag, touchTap, unmountApps } from "./testing.tsx";
+import {
+  beginWriting,
+  emulateTouchScreen,
+  showOnPhone,
+  touchDrag,
+  touchTap,
+  unmountApps,
+} from "./testing.tsx";
 
 afterEach(unmountApps);
 
@@ -85,6 +92,7 @@ describe.runIf(inChromium).each([
 
   test("a mouse there still selects by rows in an item of several", async () => {
     await openByTouch();
+    await beginWriting();
     const { text, bottom } = placeOf(WRAPPED);
     await mouse.drag({ x: text + 60, y: bottom - 10 }, { x: text - 12, y: bottom - 10 });
     const selected = document.getSelection()?.toString().length ?? 0;
@@ -109,6 +117,7 @@ describe.runIf(inChromium).each([
 
   test("the text still takes the caret; at its start, the source shown is text to tap", async () => {
     await openByTouch();
+    await beginWriting();
     const { text, top, row } = placeOf(FIRST);
     await touchTap({ x: text + 3, y: top + row / 2 });
     await expect.poll(editorFocused).toBe(true);
@@ -127,6 +136,7 @@ describe.runIf(inChromium).each([
 
   test("a tap while an IME composes keeps what is composed, and checks it", async () => {
     await openByTouch();
+    await beginWriting();
     const { left, top } = line(0).getBoundingClientRect();
     await touchTap({ x: left + 200, y: top + 10 });
     await expect.poll(editorFocused).toBe(true);

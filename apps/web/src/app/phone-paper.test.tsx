@@ -2,7 +2,7 @@
 // where its pages start, what is small to look at and large to tap, and that
 // it fits a narrow window in every language.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type { Language } from "@kushi/core/lib/i18n/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium } from "../editor/view/testing.ts";
@@ -127,8 +127,8 @@ describe.runIf(inChromium)("small to look at, large to tap", () => {
     await showOnPhone(320, 640);
     await emulateTouchScreen();
     await showIn("en");
-    await open("/tasks", ".add-button");
-    await userEvent.click(first(".add-button"));
+    await open("/tasks", ".phone-bar");
+    await userEvent.click(page.getByRole("button", { name: "New task" }));
     await expect.poll(() => document.querySelector(".day-chip")).not.toBeNull();
     const chips = Array.from(document.querySelectorAll(".day-chip"));
     expect(new Set(chips.map((chip) => chip.getBoundingClientRect().top)).size).toBeGreaterThan(1);

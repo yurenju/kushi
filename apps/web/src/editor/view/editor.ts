@@ -15,6 +15,9 @@ import {
   foldableOn,
   type Foldable,
   foldAround,
+  headingAt,
+  headingsOf,
+  type NoteHeading,
   foldablesIn,
   foldHeadings,
   foldsAfter,
@@ -111,6 +114,7 @@ import {
   calloutToggledAt,
   CODE_COPY_CLASS,
   FIGURES_CLASS,
+  hideSource,
   renderChange,
   renderNote,
   revealFocusSideways,
@@ -165,6 +169,20 @@ export type EditorView = {
    * Made at once, or during a composition once it ends.
    */
   readonly setReadOnly: (readOnly: boolean) => void;
+  /**
+   * Has the note be read (閱讀), or written in again (編輯). Read, no press or
+   * key puts a caret in it or types, and no source shows; but its boxes
+   * are checked, its links opened and its sections folded as ever, which
+   * `setReadOnly` stops too. A word being composed is typed first. The page stays where it is.
+   */
+  readonly setReading: (reading: boolean) => void;
+  /**
+   * Begins writing in a note that was read: focuses it, at once, so that a phone
+   * brings its keyboard. The caret is where a tap at `point` of the window is for, or
+   * with none where it was, if that is in the upper half of what can be seen,
+   * or else on the first line in sight. Nothing scrolls for it.
+   */
+  readonly beginWriting: (point?: WindowPoint) => void;
   readonly focus: () => void;
   /** Puts the caret where a click at `point` of the window would, or with none or no text there at the end of the text, shown. */
   readonly placeCaretAt: (point: WindowPoint | undefined) => void;
@@ -195,6 +213,10 @@ export type EditorView = {
   readonly folding: () => Folding | undefined;
   /** Unfolds what hides `position`, for it to be looked at; the selection stays. Nothing happens while an input method composes. */
   readonly unfoldAt: (position: Position) => void;
+  /** Its headings, for an outline (大綱), and the one whose section is at the top of what can be seen, if any. */
+  readonly outline: () => NoteOutline;
+  /** Scrolls so that the heading on `line` is at the top of what can be seen, unfolding what hides it. */
+  readonly showHeading: (line: number) => void;
   /** Whether the note embedded on line `line` is drawn there. */
   readonly drawsNoteAt: (line: number) => boolean;
   /** Which of the note's tables are drawn as tables, and which were switched to their source. */
@@ -243,6 +265,17 @@ export type EditorView = {
    */
   readonly settled: () => Promise<void>;
   readonly destroy: () => void;
+};
+
+/** How far under the top of what can be seen a heading gone to is. */
+const HEADING_BELOW = 8;
+/** How much further a heading may be for its section to be the one read: about a row of it is in sight then. */
+const HEADING_SEEN = 30;
+
+/** See `EditorView.outline`. */
+export type NoteOutline = {
+  readonly headings: readonly NoteHeading[];
+  readonly current: NoteHeading | undefined;
 };
 
 /** The commands for the headings, list items and embedded notes (嵌入) of a note where any can fold (收合). Callouts stay as they are. */
@@ -633,7 +666,9 @@ export const mountEditor = (
       }
       return section?.kind === "callout" ? undefined : section;
     };
-    if (!sections && atCaret(folds) === undefined) return undefined;
+    // Read, it has no caret to be in one.
+    const hasSection = !reading && atCaret(folds) !== undefined;
+    if (!sections && !hasSection) return undefined;
     const toggleAtCaret = (now: NoteFolds) => {
       const section = atCaret(now);
       return section === undefined ? now : toggleFold(now, section.from);
@@ -645,9 +680,7 @@ export const mountEditor = (
             unfoldAll: () => void foldByCommand(unfoldSections),
           }
         : {}),
-      ...(atCaret(folds) === undefined
-        ? {}
-        : { foldSection: () => void foldByCommand(toggleAtCaret) }),
+      ...(hasSection ? { foldSection: () => void foldByCommand(toggleAtCaret) } : {}),
     };
   };
 
@@ -725,6 +758,10 @@ export const mountEditor = (
   /** Redraws the source that shows depending on where the selection is. */
   const showSource = () => {
     selectionSourceShown = true;
+    if (reading) {
+      hideSource(element);
+      return;
+    }
     // A table must not move under the pointer.
     if (!pressing) refreshTables();
     // Whatever put the caret into folded content, it has to be seen there.
@@ -843,7 +880,7 @@ export const mountEditor = (
 
   /** See `InputHandlers.onSymbolKey`. */
   const holdSelected = () => {
-    if (readOnly || composition !== undefined || held !== undefined) return;
+    if (!canWrite() || composition !== undefined || held !== undefined) return;
     const now = syncedState();
     const wrapped = wrappedRange(now);
     if (wrapped === undefined) return;
@@ -922,6 +959,9 @@ export const mountEditor = (
 
   /** See `EditorView.setReadOnly`. */
   let readOnly = false;
+  /** See `EditorView.setReading`. */
+  let reading = false;
+  const canWrite = () => !readOnly && !reading;
 
   /** `edit`, of `before`, but for what it says of tasks that something is asked about first (`NoteTasks.finishing`). */
   const askedFirst = (before: EditorState, edit: Edit): Edit => {
@@ -948,7 +988,7 @@ export const mountEditor = (
    * leaves it where it is.
    */
   const applyNow = (asked: EditIntent, range: Selection | undefined, byTap: boolean) => {
-    if (readOnly || destroyed) return;
+    if (readOnly || destroyed || (reading && asked._tag !== "ToggleTask")) return;
     selectHeld();
     const { shown } = tables;
     const synced = syncedState();
@@ -1044,16 +1084,80 @@ export const mountEditor = (
     }
     if (now === readOnly) return;
     readOnly = now;
+    showWhetherWritten();
+  };
+
+  const showWhetherWritten = () => {
+    const now = canWrite();
     // First, so that it keeps the focus as it stops being editable.
-    if (now) element.tabIndex = 0;
-    element.contentEditable = String(!now);
-    if (!now) element.removeAttribute("tabindex");
-    element.ariaReadOnly = now ? "true" : null;
+    if (!now) element.tabIndex = 0;
+    element.contentEditable = String(now);
+    if (now) element.removeAttribute("tabindex");
+    element.ariaReadOnly = now ? null : "true";
+    element.toggleAttribute("data-reading", reading && !readOnly);
+  };
+
+  const setReading = (now: boolean) => {
+    if (now === reading) return;
+    if (now) finishComposing();
+    const place = sight.place();
+    const isFocused = document.activeElement === element;
+    // A phone's keyboard goes with the focus.
+    if (now) element.blur();
+    reading = now;
+    // A caret on a table's delimiter row has it drawn as its source.
+    const drawnAsTables = tablesOf(state.note).filter((table) => !isSourceShown(sources, table));
+    if (now) {
+      state = setSelection(state, selectInTables(state.note, drawnAsTables, state.selection));
+      if (readDomSelection(element) !== undefined) document.getSelection()?.removeAllRanges();
+      if (selectionSourceShown) refreshTables();
+    }
+    showWhetherWritten();
+    if (selectionSourceShown) showSource();
+    // For a screen reader, and keys that scroll.
+    if (now && isFocused) element.focus({ preventScroll: true });
+    if (place !== undefined) sight.show(place);
+    caret.update();
+    suggestions.update();
+    tellLineLeft();
+  };
+
+  /** Whether line `index` can be seen, wholly, in the upper part of the typing area a keyboard leaves uncovered. */
+  const isInSight = (index: number): boolean => {
+    const line = lineElementsOf(element)[index];
+    const area = options.typingArea?.now() ?? { top: 0, bottom: window.innerHeight };
+    if (line === undefined || foldAround(folds, index) !== undefined) return false;
+    const { top, bottom } = line.getBoundingClientRect();
+    return top >= area.top && bottom <= (area.top + area.bottom) / 2;
+  };
+
+  /** Where writing begins with no place asked for: see `EditorView.beginWriting`. */
+  const writingPlace = (): Position => {
+    const { focus } = state.selection;
+    if (isInSight(focus.line)) return focus;
+    const top = sight.place()?.position ?? caretAt(0, 0).focus;
+    // Wholly in sight, or typing there would scroll it in.
+    const first = state.note.lines.findIndex((_, index) => index >= top.line && isInSight(index));
+    return first === -1 ? top : first === top.line ? top : caretAt(first, 0).focus;
+  };
+
+  const beginWriting = (point?: WindowPoint) => {
+    if (readOnly || destroyed) return;
+    const where = point === undefined ? undefined : besideText(element, point);
+    const found =
+      point === undefined || where === undefined || where === "below"
+        ? undefined
+        : pointInText(element, point, where)?.position;
+    const to = found ?? (where === "below" ? shownEnd() : writingPlace());
+    setReading(false);
+    pressedLast = true;
+    element.focus({ preventScroll: true });
+    select({ anchor: to, focus: to });
   };
 
   /** The line being typed on: the caret's, while the editor has the focus. */
   const typingLine = ({ selection } = state): number | undefined =>
-    element.contains(document.activeElement) ? selection.focus.line : undefined;
+    !reading && element.contains(document.activeElement) ? selection.focus.line : undefined;
 
   const lineLeftListeners = new Set<() => void>();
   let lastTypingLine: number | undefined;
@@ -1085,7 +1189,7 @@ export const mountEditor = (
   const moveInHistory = (move: HistoryMove) => shared.whenFree(() => moveInHistoryNow(move));
 
   const moveInHistoryNow = (move: HistoryMove) => {
-    if (composition !== undefined || readOnly || destroyed) return;
+    if (composition !== undefined || !canWrite() || destroyed) return;
     const edit = move === "undo" ? shared.undo() : shared.redo();
     if (edit === undefined) return;
     state = edit.state;
@@ -1301,7 +1405,7 @@ export const mountEditor = (
     const selection = readDomSelection(element);
     if (dom === null || selection === undefined || !stopsAtHangingText()) return false;
     // With no caret to move, the keys scroll.
-    if (readOnly) return false;
+    if (!canWrite()) return false;
     const { anchor, focus } = selection;
     const from = extend ? focus : leftFrom(move, selection);
     const next = from.line + (move === "up" ? -1 : 1);
@@ -1341,7 +1445,7 @@ export const mountEditor = (
   const tableKeys = createTableKeys(element);
   const moveInTables = (move: RowMove, extend: boolean): boolean => {
     // With no caret to move, the keys scroll.
-    if (readOnly || (tables.shown.length === 0 && options.notes === undefined)) return false;
+    if (!canWrite() || (tables.shown.length === 0 && options.notes === undefined)) return false;
     const { selection } = syncedState();
     const from = extend ? selection.focus : leftFrom(move, selection);
     const hides = (line: number) => foldAround(folds, line)?.from;
@@ -1413,7 +1517,7 @@ export const mountEditor = (
     const anchor = cellAt(note, tables.shown, selection.anchor);
     const focus = cellAt(note, tables.shown, selection.focus);
     if (isCollapsed(selection) || (anchor === undefined && focus === undefined)) return;
-    if (sameCell(anchor, focus) || readOnly) return;
+    if (sameCell(anchor, focus) || !canWrite()) return;
     const before = state;
     const edit = askedFirst(
       before,
@@ -1472,7 +1576,7 @@ export const mountEditor = (
   const placeNear = (point: WindowPoint): Position | undefined => positionNear(element, point);
 
   const showImagePlace = (point: WindowPoint | undefined): boolean => {
-    const position = point === undefined || readOnly ? undefined : placeNear(point);
+    const position = point === undefined || !canWrite() ? undefined : placeNear(point);
     if (position === undefined) dropLine.hide();
     else dropLine.show(imagePlaceAt(state.note, tables.shown, position));
     return position !== undefined;
@@ -1489,7 +1593,7 @@ export const mountEditor = (
     }
     // What the images are called is only settled as they go in.
     shared.whenFree(() => {
-      if (readOnly || destroyed) return;
+      if (!canWrite() || destroyed) return;
       const at = point === undefined ? undefined : placeNear(point);
       const range = at === undefined ? undefined : { anchor: at, focus: at };
       const target = range === undefined ? syncedState() : setSelection(state, range);
@@ -1519,12 +1623,12 @@ export const mountEditor = (
   const detachInput = attachInput(element, {
     onEditIntent: applyAndRender,
     onPasteImages: (files) => {
-      if (!readOnly) options.onPasteImages?.(files);
+      if (canWrite()) options.onPasteImages?.(files);
     },
     selectedText: () => selectedText(syncedState(), tables.shown),
     onSelectAll: () => select(selectAll(state).selection),
     indentsItems: () =>
-      document.activeElement === element && indentsItems(syncedState(), tables.shown),
+      canWrite() && document.activeElement === element && indentsItems(syncedState(), tables.shown),
     onChooseTask: () => {
       state = syncedState();
       return chooseTask();
@@ -1542,9 +1646,10 @@ export const mountEditor = (
     onMarkerPress: (position, extend, byFinger) => {
       // A task's box only checks or unchecks it: the caret stays where it is.
       if (taskBoxOf(state.note, position.line) !== undefined) {
-        toggleTask(position.line, byFinger);
+        toggleTask(position.line, byFinger || reading);
         return;
       }
+      if (reading) return;
       const { anchor } = syncedState().selection;
       element.focus({ preventScroll: true });
       select(extend ? { anchor, focus: position } : caretAt(position.line, position.column));
@@ -1627,7 +1732,7 @@ export const mountEditor = (
   const onOpenLink = options.onOpenLink === undefined ? undefined : openLink;
   const detachLinkOpening = attachLinkOpening(element, onOpenLink);
   const detachTapping = attachTapping(element, (target) => {
-    const open = onOpenLink === undefined ? undefined : linkTap(element, target, onOpenLink);
+    const open = linkTap(element, target, onOpenLink, reading);
     if (open !== undefined) return open;
     const load = imageLoadButtonAt(target);
     if (load !== undefined) return () => load.click();
@@ -1644,6 +1749,7 @@ export const mountEditor = (
     return title === undefined ? undefined : () => void pressFold(title);
   });
   const detachLinkPreview = attachLinkPreview(element, container, (urlEnd) => {
+    if (reading) return;
     element.focus();
     select({ anchor: urlEnd, focus: urlEnd });
   });
@@ -1667,7 +1773,7 @@ export const mountEditor = (
   // back) finds the selection where it was; a press places it where pressed.
   // `:active` alone does not tell them apart: Firefox sets it after the focus.
   const onFocus = () => {
-    if (mouseGoingDown || element.matches(":active")) caret.update();
+    if (reading || mouseGoingDown || element.matches(":active")) caret.update();
     else showSelection();
     tellLineLeft();
   };
@@ -1710,9 +1816,14 @@ export const mountEditor = (
     target instanceof Element ? target.closest(`.${CODE_COPY_CLASS}`) : null;
   // Pressing the copy button must not move the caret or take the focus.
   // Pressing an image area puts the caret at the end of the line above it.
+  let pressedByFinger = false;
+  const onPointerDown = (event: PointerEvent) => {
+    pressedByFinger = event.pointerType === "touch";
+  };
   const onMouseDown = (event: MouseEvent) => {
     mouseGoesDown();
     if (copyButtonOf(event.target) !== null) event.preventDefault();
+    if (reading) return;
     const embed = event.target instanceof Element ? embedPressed(element, event.target) : undefined;
     if (embed !== undefined) {
       pressEmbed(event, embed);
@@ -1797,7 +1908,7 @@ export const mountEditor = (
   /** Where the selection a press on blank space drags begins. */
   let draggedFrom: Position | undefined;
   const pressBlank = (point: WindowPoint, extend: boolean): boolean => {
-    if (readOnly) return false;
+    if (!canWrite()) return false;
     const place = () => {
       const anchor = extend ? syncedState().selection.anchor : undefined;
       mouseGoesDown();
@@ -1816,7 +1927,7 @@ export const mountEditor = (
     // The press ends it, as one on the text does.
     element.blur();
     void settled().then(() => {
-      if (destroyed || readOnly) return;
+      if (destroyed || !canWrite()) return;
       place();
       pressEnded();
     });
@@ -1861,6 +1972,14 @@ export const mountEditor = (
     return line === -1 ? undefined : line;
   };
   const onClick = (event: MouseEvent) => {
+    // A mouse opens a link that is read as a finger does (`attachTapping`, which knows a tap from resting on it), with no key held.
+    const opened =
+      reading && !pressedByFinger ? linkTap(element, event.target, onOpenLink, true) : undefined;
+    if (opened !== undefined && !event.defaultPrevented) {
+      event.preventDefault();
+      opened();
+      return;
+    }
     const pressed = noteEmbeds.pressedAt(event.target);
     if (pressed !== undefined) {
       pressed(isCommandShiftOnly(event));
@@ -1920,6 +2039,7 @@ export const mountEditor = (
     setFolds(unfoldFor(folds, caretAt(line, 0)));
     caret.update();
   };
+  element.addEventListener("pointerdown", onPointerDown);
   element.addEventListener("mousedown", onMouseDown);
   element.addEventListener("click", onClick);
   element.addEventListener("beforematch", onFound);
@@ -1936,11 +2056,14 @@ export const mountEditor = (
     },
     refreshTaskTags: () => refreshAroundText(),
     lineOfTaskTag,
-    canChooseTask: () => composition === undefined && tagAtCaret() !== undefined,
+    canChooseTask: () => !reading && composition === undefined && tagAtCaret() !== undefined,
     chooseTask,
     setReadOnly,
+    setReading,
+    beginWriting,
     focus: () => {
-      element.focus();
+      element.focus({ preventScroll: reading });
+      if (reading) return;
       select(state.selection);
     },
     placeCaretAt: (point) => {
@@ -1959,6 +2082,15 @@ export const mountEditor = (
     moved: () => suggestions.moved(),
     folds: () => folds,
     folding,
+    outline: () => {
+      const headings = headingsOf(state.note);
+      const top = sight.lineAt(HEADING_BELOW + HEADING_SEEN);
+      return { headings, current: top === undefined ? undefined : headingAt(headings, top) };
+    },
+    showHeading: (line) => {
+      view.unfoldAt({ line, column: 0 });
+      sight.show({ position: { line, column: 0 }, below: HEADING_BELOW });
+    },
     unfoldAt: ({ line, column }) => {
       if (composition !== undefined) return;
       setFolds(unfoldFor(folds, caretAt(line, column)));
@@ -1970,7 +2102,7 @@ export const mountEditor = (
     showPlace: sight.show,
     composing: () => composition !== undefined,
     endComposition: finishComposing,
-    showsSelectionSource: () => selectionSourceShown,
+    showsSelectionSource: () => selectionSourceShown && !reading,
     pressing: () => pressing,
     quietTitle,
     settled,
@@ -1996,6 +2128,7 @@ export const mountEditor = (
       element.removeEventListener("keyup", onKeyUp);
       element.removeEventListener("blur", onKeyUp);
       element.removeEventListener("scroll", onFocusChange, { capture: true });
+      element.removeEventListener("pointerdown", onPointerDown);
       element.removeEventListener("mousedown", onMouseDown);
       element.removeEventListener("click", onClick);
       element.removeEventListener("beforematch", onFound);

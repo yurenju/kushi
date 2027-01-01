@@ -52,7 +52,7 @@ const title = (name: string) => page.getByRole("heading", { level: 1, name, exac
 const browse = () => page.getByRole("link", { name: "瀏覽目錄" });
 const up = () => page.getByRole("button", { name: "回到上一層" });
 const toList = () => page.getByRole("button", { name: "回到清單" });
-const more = () => page.getByRole("button", { name: "這個目錄的選單" });
+const more = () => page.getByRole("button", { name: "更多" });
 const newNote = () => page.getByRole("button", { name: "新增筆記", exact: true });
 const nameBox = () => page.getByRole("textbox", { name: "新的名稱" });
 const rowsShown = () => textsOf(".folder-page-row");
@@ -102,7 +102,7 @@ describe("the folder page", () => {
     await expect.element(page.getByText("這裡是空的。")).toBeVisible();
   });
 
-  test("＋ makes the note in it, whatever the list is narrowed to", async () => {
+  test("新增 makes the note in it, whatever the list is narrowed to", async () => {
     const { vault, router } = await open();
     await userEvent.click(subfolderChip("閱讀"));
     await router.navigate({ to: "/f/$", params: { _splat: "projects/空的" } });
@@ -118,8 +118,10 @@ describe("the folder page", () => {
   test("one that is not there says so in a heading, and ‹ goes to the closest above it", async () => {
     const { router } = await open("/f/projects/沒有/更深");
     await expect.element(title("找不到目錄")).toHaveFocus();
-    expect(more().query()).toBeNull();
     expect(newNote().query()).toBeNull();
+    await userEvent.click(more());
+    expect(page.getByRole("menuitem", { name: "新增目錄" }).query()).toBeNull();
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(up());
     await expect.element(title("projects")).toBeVisible();
     expect(addressOf(router)).toBe("/f/projects");
@@ -138,7 +140,7 @@ describe("the folder page", () => {
     await open("/f/版本.md", ["版本.md/初稿.md"]);
     await expect.element(title("版本.md")).toBeVisible();
     await expect.element(row("初稿")).toBeVisible();
-    expect(page.getByRole("button", { name: "這篇筆記的選單" }).query()).toBeNull();
+    await expect.element(newNote()).toBeVisible();
   });
 
   test("names the address bar has to encode open too", async () => {
@@ -278,7 +280,7 @@ describe("back to a page whose note or folder was moved meanwhile", () => {
   });
 });
 
-describe("⋯", () => {
+describe("更多", () => {
   test("has what the file tree's menu of a folder has; at the top of the vault, of the blank space", async () => {
     await open("/f/projects");
     await userEvent.click(more());
@@ -290,12 +292,19 @@ describe("⋯", () => {
           Array.from(item.childNodes).find(({ nodeType }) => nodeType === Node.TEXT_NODE)
             ?.textContent,
       );
-    expect(items()).toEqual(["新增筆記", "新增目錄", "改名", "搬移到…", "刪除"]);
+    expect(items().slice(0, 6)).toEqual([
+      "新增筆記",
+      "新增目錄",
+      "改名",
+      "搬移到…",
+      "刪除",
+      "任務",
+    ]);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(up());
     await expect.element(title("筆記庫")).toBeVisible();
     await userEvent.click(more());
-    expect(items()).toEqual(["新增筆記", "新增目錄"]);
+    expect(items().slice(0, 3)).toEqual(["新增筆記", "新增目錄", "任務"]);
   });
 
   test("新增目錄 names the folder in the list first, and it is made there", async () => {
@@ -381,7 +390,7 @@ describe("⋯", () => {
   test("closes on the system's back, the folder staying", async () => {
     const { router } = await open("/f/projects");
     await userEvent.click(more());
-    await expect.element(page.getByRole("dialog", { name: "這個目錄的選單" })).toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "更多" })).toBeVisible();
     router.history.back();
     await expect.element(more()).toHaveFocus();
     expect(addressOf(router)).toBe("/f/projects");

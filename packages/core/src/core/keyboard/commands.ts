@@ -85,6 +85,8 @@ export const commands = {
   week: {},
   // 一個月, the month it is.
   month: {},
+  // The folders, on a page of their own: a phone's. A computer has the file tree (目錄樹).
+  browseFolders: {},
   // Of the open vault, or the app. The vault menu (筆記庫選單) has 活動紀錄 to 設定,
   // in this order; the rest are on the settings page too.
   offlineAccess: {},
@@ -122,7 +124,7 @@ export const commands = {
   unfoldAll: {},
   // The list item or the heading the caret is in.
   foldSection: {},
-  // Marks the words that come back in the note (重複的字詞), and run again no longer does. In no menu.
+  // Marks the words that come back in the note (重複的字詞), and run again no longer does. In no menu of a computer.
   repeatedWords: {},
   // The checkbox or task line the caret is on: opens the choice of a day (#500).
   lineTask: {

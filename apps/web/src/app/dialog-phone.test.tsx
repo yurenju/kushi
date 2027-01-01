@@ -25,7 +25,7 @@ const option = (name: string) => dialog().getByRole("option", { name });
 const boxOf = (target: { element: () => Element }) => target.element().getBoundingClientRect();
 
 const openMenu = async () => {
-  await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+  await userEvent.click(page.getByRole("button", { name: "更多" }));
   await userEvent.click(page.getByRole("menuitem", { name: "搬移到…" }));
   await expect.element(filter()).toHaveFocus();
 };
@@ -127,7 +127,7 @@ describe("it is closed, and nothing is moved, by", () => {
     router.history.back();
     await expect.poll(() => dialog().query()).toBeNull();
     expect(addressOf(router)).toBe("/n/想法.md");
-    await expect.element(page.getByRole("button", { name: "這篇筆記的選單" })).toHaveFocus();
+    await expect.element(page.getByRole("button", { name: "更多" })).toHaveFocus();
     // Only the sheet's own entry was taken: ⋯ and 搬移到… open again as before.
     await openMenu();
     await userEvent.keyboard("{Escape}");

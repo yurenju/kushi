@@ -102,7 +102,7 @@ describe("the list page", () => {
     expect(count.right).toBeLessThanOrEqual(390);
   });
 
-  test("＋ makes a note in the filter folder and opens it, its name to be typed", async () => {
+  test("新增 makes a note in the filter folder and opens it, its name to be typed", async () => {
     const { vault, router } = await openVaultOf(FILES);
     await userEvent.click(subfolderChip("projects"));
     await userEvent.click(newNote());
@@ -114,7 +114,7 @@ describe("the list page", () => {
     expect(filterPathShown()).toEqual(["全部", "projects"]);
   });
 
-  test("the last note can be scrolled clear of ＋", async () => {
+  test("the last note can be scrolled clear of the buttons", async () => {
     await openVaultOf(MANY.slice(0, 30));
     await scrollTo("筆記30號");
     listScroller().scrollTop = listScroller().scrollHeight;
@@ -123,7 +123,7 @@ describe("the list page", () => {
 });
 
 describe("the note page", () => {
-  test("a note picked opens across the whole screen, with ‹, its folder and ⋯ above it", async () => {
+  test("a note picked opens across the whole screen, with ‹ and its folder above it", async () => {
     const { router } = await openVaultOf(FILES);
     await userEvent.click(row("打包清單"));
     await expect.element(noteName("打包清單")).toBeVisible();
@@ -132,7 +132,7 @@ describe("the note page", () => {
     await expect
       .element(page.getByRole("button", { name: "打開搬家的選單" }))
       .toHaveTextContent("projects / 搬家");
-    await expect.element(page.getByRole("button", { name: "這篇筆記的選單" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "更多" })).toBeVisible();
     expect(list().query()).toBeNull();
     expect(newNote().query()).toBeNull();
     expect(boxOf(page.getByRole("main"))).toMatchObject({ left: 0, right: 390 });
@@ -218,11 +218,11 @@ describe("‹ and the system's back", () => {
     expect(indexIn(router)).toBe(0);
   });
 
-  test("‹ after ⋯ was opened and closed goes to the list, not past it", async () => {
+  test("‹ after 更多 was opened and closed goes to the list, not past it", async () => {
     const { router } = await openVaultOf(FILES, "/n/閱讀/小說.md");
     await userEvent.click(back());
     await userEvent.click(row("想法"));
-    await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
     await userEvent.keyboard("{Escape}");
     await userEvent.click(back());
     await expect.poll(() => addressOf(router)).toBe("/");
@@ -279,7 +279,7 @@ describe("the focus on a new page", () => {
     await userEvent.click(page.getByRole("button", { name: "打開日記的選單" }));
     await userEvent.click(page.getByRole("menuitem", { name: "乙" }));
     await expect.element(noteName("乙")).toHaveFocus();
-    page.getByRole("button", { name: "這篇筆記的選單" }).element().focus();
+    page.getByRole("button", { name: "更多" }).element().focus();
     router.history.back();
     await expect.element(noteName("甲")).toHaveFocus();
   });
@@ -306,7 +306,7 @@ test("the window's corner has neither 深色 nor 版本, which the settings page
 });
 
 describe("notices", () => {
-  test("keep clear of ＋", async () => {
+  test("keep clear of the buttons", async () => {
     const { vault } = await openVaultOf(FILES, "/n/想法.md");
     await expect.element(noteName("想法")).toBeVisible();
     await userEvent.click(page.getByRole("main").getByText("原本的"));

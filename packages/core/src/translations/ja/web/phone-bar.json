@@ -1,0 +1,54 @@
+{
+  "label": {
+    "from": "Main buttons",
+    "text": "メインのボタン"
+  },
+  "findCard": {
+    "from": "Find card",
+    "text": "カード検索"
+  },
+  "add": {
+    "from": "New",
+    "text": "新規"
+  },
+  "more": {
+    "from": "More",
+    "text": "その他"
+  },
+  "goTo": {
+    "from": "Go to",
+    "text": "移動先"
+  },
+  "edit": {
+    "from": "Edit",
+    "text": "編集"
+  },
+  "nothingToEdit": {
+    "from": "There is no text to edit here right now",
+    "text": "今ここに編集できるテキストはありません"
+  },
+  "noCards": {
+    "from": "There are no cards to find",
+    "text": "カードがまだありません"
+  },
+  "writing": {
+    "from": "Editing",
+    "text": "編集中"
+  },
+  "done": {
+    "from": "Done",
+    "text": "完了"
+  },
+  "outline": {
+    "from": "Outline",
+    "text": "目次"
+  },
+  "noHeadings": {
+    "from": "This note has no headings",
+    "text": "このノートに見出しはありません"
+  },
+  "untitledHeading": {
+    "from": "Empty heading",
+    "text": "空の見出し"
+  }
+}

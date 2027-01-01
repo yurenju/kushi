@@ -1,13 +1,15 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { removeTask } from "@kushi/core/workflows/tasks/remove-task.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePageMenuSlot } from "../panes/page-menu-slot.ts";
 import { useOpening } from "../panes/panes.tsx";
 import { useLeaving } from "../shell/leaving.ts";
+import { useOfferPageMenu } from "../shell/page-menu.ts";
 import { focusOnPage, useHeadingFocus } from "../shell/page-focus.ts";
+import { usePageText } from "../shell/reading.ts";
 import { sayDeleted } from "./delete-task.ts";
 import { FolderNotice } from "./folder-notice.tsx";
 import { focusNewSubtask } from "./subtask-list.tsx";
@@ -15,7 +17,7 @@ import { useTaskBack } from "./task-back.ts";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { focusOnTasks } from "./task-focus.ts";
 import { TaskHead, TaskSubtasks } from "./task-head.tsx";
-import { MenuOfTask } from "./task-menu.tsx";
+import { MenuOfTask, menuOfTask } from "./task-menu.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { taskNoticesIn } from "./task-notices.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -129,6 +131,9 @@ const TaskOnPage = (props: {
   const description = useRef<TaskDescriptionHandle>(null);
   const editable = list.onSetStatus !== undefined;
   const edited = editing.taskId === task.id;
+  useOfferPageMenu(
+    editable ? { title: taskName(task), groups: menuOfTask(task, list) } : undefined,
+  );
   useLeaving(page, edited, () => void editing.finish());
 
   const state = folders.stateOf(task);
@@ -178,6 +183,27 @@ const TaskOnPage = (props: {
     if (editing.keepTyped()) end();
   };
 
+  /** What the editor has now, once something was typed or checked in it. */
+  const [inEditor, setInEditor] = useState<string>();
+  const [drawn, setDrawn] = useState({ version: 0, text: task.description });
+  if (drawn.text !== task.description) {
+    const isThere = inEditor === task.description;
+    setDrawn({ version: drawn.version + (isThere ? 0 : 1), text: task.description });
+    if (!isThere) setInEditor(undefined);
+  }
+
+  const hasText = task.folder === null || task.description !== "";
+  const canWrite = hasText && editable && !beingLinked.has(task.id);
+  const { reading, end: endWriting } = usePageText({
+    canWrite,
+    startsWriting: () => store.halfEdited.has(task.id),
+    begin: (point) => description.current?.beginWriting(point),
+    end: () => {
+      description.current?.endWriting();
+      if (isBegun() && editing.keepTyped()) flushSync(() => editing.end(task, false));
+    },
+  });
+
   return (
     <div
       ref={page}
@@ -212,12 +238,12 @@ const TaskOnPage = (props: {
           />
         )}
       </div>
-      {(task.folder === null || task.description !== "") && (
+      {hasText && (
         <div ref={text} className="task-detail-text">
           <TaskDescription
             // The editor has the text once it is there: changed on another device, it is another
-            // one. While it is typed in, the task stays as it was.
-            key={task.description}
+            // one. While it is typed in, the task stays as it was, and becomes what the editor has.
+            key={drawn.version}
             ref={description}
             of={task.id}
             asPage
@@ -228,7 +254,10 @@ const TaskOnPage = (props: {
             }
             // Linked meanwhile, the page goes, and what is typed would go with it.
             readOnly={!editable || beingLinked.has(task.id)}
+            reading={reading}
             onType={(typed) => {
+              setInEditor(typed);
+              const wasBegun = isBegun();
               if (!isBegun()) {
                 // Only following a file that moved, as the task itself did.
                 const { file } = store.getSnapshot();
@@ -236,13 +265,18 @@ const TaskOnPage = (props: {
                 editing.start(task);
               }
               editing.onType({ description: typed });
+              // A box checked while it is read is all there is to it. Not within the editor's own doing.
+              if (reading && !wasBegun) queueMicrotask(() => void editing.finish());
             }}
             onFocus={() => {
               if (isBegun()) editing.onFocus("description");
               else if (editable) editing.start(task, undefined, "description");
             }}
             onUp={editTitle}
-            onEscape={keepAndEnd}
+            onEscape={() => {
+              endWriting();
+              keepAndEnd();
+            }}
             onOpenLink={() => editing.keepTyped()}
           />
         </div>

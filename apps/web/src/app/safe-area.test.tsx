@@ -33,12 +33,11 @@ describe("on a phone with a notch and a home bar", () => {
     showSafeAreas({ top: TOP, bottom: 34 });
   });
 
-  test("the list page's top bar, last row and ＋ do", async () => {
+  test("the list page's top bar, last row and buttons do", async () => {
     await openVaultOf(FILES);
     await expect.element(button("筆記庫")).toBeVisible();
     expect(boxOf(button("筆記庫")).top).toBeGreaterThanOrEqual(TOP);
-    expect(boxOf(button("搜尋")).top).toBeGreaterThanOrEqual(TOP);
-    expect(boxOf(button("新增筆記")).bottom).toBe(HOME_BAR - 24);
+    expect(boxOf(button("新增筆記")).bottom).toBe(HOME_BAR - 20);
     // The bar's paper goes up under the notch, and the list to the bottom.
     expect(boxOf(page.getByRole("banner")).top).toBe(0);
     expect(boxOf(page.getByRole("main")).bottom).toBe(844);
@@ -54,13 +53,13 @@ describe("on a phone with a notch and a home bar", () => {
     await expect.element(rows).toBeVisible();
     const root = document.documentElement;
     expect(root.scrollHeight).toBe(844);
-    expect(boxOf(button("新增筆記")).bottom).toBe(HOME_BAR - 24);
+    expect(boxOf(button("新增筆記")).bottom).toBe(HOME_BAR - 20);
     const scroller = document.querySelector(".folder-page > .sidebar-body") ?? panic("no rows");
     const last = rows.getByRole("link").last();
     scroller.scrollTop = scroller.scrollHeight;
     expect(boxOf(last).bottom).toBeLessThan(boxOf(button("新增筆記")).top);
 
-    await userEvent.click(button("這個目錄的選單"));
+    await userEvent.click(button("更多"));
     await userEvent.click(page.getByRole("menuitem", { name: "新增目錄" }));
     const name = page.getByRole("textbox", { name: "新的名稱" });
     await expect.element(name).toHaveFocus();
@@ -86,7 +85,7 @@ describe("on a phone with a notch and a home bar", () => {
     clock.advance(1000);
     const notices = page.getByRole("status", { name: "通知" });
     await expect.element(notices.getByText(/沒有存進去/)).toBeVisible();
-    expect(boxOf(notices).bottom).toBe(HOME_BAR - 16);
+    expect(boxOf(notices).bottom).toBe(HOME_BAR - 20 - 60 - 8);
     // The home bar is under the keyboard then: no room is left for it twice.
     await showKeyboard(420);
     expect(boxOf(notices).bottom).toBe(420 - 8);
@@ -99,7 +98,7 @@ describe("on a phone with a notch and a home bar", () => {
     bar.className = "update-bar";
     bar.textContent = "有新版本";
     document.body.append(bar);
-    expect(bar.getBoundingClientRect().bottom).toBe(HOME_BAR - 16);
+    expect(bar.getBoundingClientRect().bottom).toBe(HOME_BAR - 20 - 60 - 8);
     await userEvent.click(page.getByRole("main").getByText("原本的"));
     await showKeyboard(420);
     await expect.element(bar).not.toBeVisible();
@@ -109,14 +108,17 @@ describe("on a phone with a notch and a home bar", () => {
 
   test("a bottom sheet's last item does", async () => {
     await openVaultOf(FILES, "/n/筆記0.md");
-    await userEvent.click(button("這篇筆記的選單"));
+    await userEvent.click(button("更多"));
     expect(boxOf(page.getByRole("dialog")).bottom).toBe(844);
-    expect(boxOf(page.getByRole("menuitem").last()).bottom).toBeLessThanOrEqual(HOME_BAR);
+    const last = page.getByRole("menuitem").last();
+    last.element().scrollIntoView({ block: "end" });
+    document.querySelector(".bottom-sheet-body")?.scrollTo(0, 9999);
+    expect(boxOf(last).bottom).toBeLessThanOrEqual(HOME_BAR);
   });
 
   test("the search and a sheet as tall as one can be do", async () => {
     await openVaultOf(FILES, "/n/筆記0.md");
-    await userEvent.click(button("這篇筆記的選單"));
+    await userEvent.click(button("更多"));
     await userEvent.click(page.getByRole("menuitem", { name: "搬移到…" }));
     await expect.element(page.getByRole("combobox")).toHaveFocus();
     expect(boxOf(page.getByRole("dialog")).top).toBe(TOP + 48);

@@ -5,12 +5,15 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
 import { cleanNoteTitle, type TitleEdit } from "@kushi/core/editor/core/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { usePaneSelf } from "../panes/panes.tsx";
 import { useHeadingFocus } from "../shell/page-focus.ts";
+import { useIsReading } from "../shell/reading.ts";
 import { NameField, selectIn } from "./name-field.tsx";
 import { namingMessages } from "./naming.messages.ts";
 import type { NoteNameHandle } from "./note-name.tsx";
@@ -44,6 +47,9 @@ export const NoteTitle = (props: {
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const { openNotes } = useSaving();
   const pane = usePaneSelf();
+  /** Whether it was asked for, which has it typed in while the note is read (閱讀) too. */
+  const [isAsked, setAsked] = useState(false);
+  const isRead = useIsReading() && !isAsked;
   /** The title being typed: what it was, and what the note was last given to say. */
   const typing = useRef<
     { readonly edit: TitleEdit; readonly was: string; readonly said: string } | undefined
@@ -97,6 +103,7 @@ export const NoteTitle = (props: {
         of: "title",
         inUse: pane.inUse,
         edit: () => {
+          flushSync(() => setAsked(true));
           if (field.current === null) return;
           field.current.focus();
           selectIn(field.current, true);
@@ -133,8 +140,10 @@ export const NoteTitle = (props: {
           ref={field}
           path={path}
           label={t(namingMessages.noteTitle)}
+          onPressedOff={isRead ? () => {} : undefined}
           onTyped={onTyped}
           onEnd={(by) => {
+            if (by === "leaving") setAsked(false);
             over();
             if (by === "enter") toText();
           }}

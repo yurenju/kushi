@@ -77,6 +77,25 @@ export const PlusIcon = () => (
   </svg>
 );
 
+/** A pencil: 編輯, at the bottom of a phone (Icons in docs/design-system.md). */
+export const EditIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path
+      d="M10.8 2.7a1.6 1.6 0 0 1 2.3 0l.2.2a1.6 1.6 0 0 1 0 2.3L5.9 12.6l-3.2.7.7-3.2zM9.6 3.9l2.5 2.5"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Lines under one another, the lower ones further in: 大綱, at the bottom of a phone (Icons in docs/design-system.md). */
+export const OutlineIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M2.5 3.5h11M5 8h8.5M7.5 12.5h6" strokeWidth="1.3" strokeLinecap="round" />
+  </svg>
+);
+
 /** －, 14px, beside ＋ (Icons in docs/design-system.md). */
 export const MinusIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

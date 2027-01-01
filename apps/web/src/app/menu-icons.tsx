@@ -99,3 +99,32 @@ export const LinkFolderIcon = () => <Lines d="M2 12.5v-9h4L7.5 5.5H14v7zM8 7.25v
 
 /** A folder with a － in it: 取消連結目錄. */
 export const UnlinkFolderIcon = () => <Lines d="M2 12.5v-9h4L7.5 5.5H14v7zM6.25 9h3.5" />;
+
+/** Seven days side by side: 一週. */
+export const WeekIcon = () => <Lines d="M2 4.5h12v7H2zM6 4.5v7M10 4.5v7" />;
+
+/** The weeks of a month: 一個月. */
+export const MonthIcon = () => (
+  <Lines d="M2.5 3h11v10.5h-11zM2.5 6.5h11M2.5 10h11M6.2 6.5v7M9.8 6.5v7" />
+);
+
+/** A task's box and ＋: 新增任務. */
+export const NewTaskIcon = () => (
+  <Lines d="M13.5 7V2.5h-11v11H7M5.5 7.5 7 9l3-3.5M11.5 9.5V14M9.25 11.75h4.5" />
+);
+
+/** Lines of text, a word of two of them marked: 標出重複的字詞. */
+export const RepeatedWordsIcon = () => (
+  <Lines d="M2.5 3h11M2.5 13h11M2.5 6h4v4h-4zM9.5 6h4v4h-4z" />
+);
+
+/** ›_, as where commands are typed: 命令面板. */
+export const CommandsIcon = () => <Lines d="M3 4.5 6.5 8 3 11.5M8 12h5" />;
+
+/** Half of it dark: 深色. */
+export const ThemeIcon = () => <Lines d="M8 2.5a5.5 5.5 0 1 0 0 11zM8 2.5a5.5 5.5 0 1 1 0 11z" />;
+
+/** An i in a circle: 版本. */
+export const VersionIcon = () => (
+  <Lines d="M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0zM8 7.5V11M8 5v.1" />
+);

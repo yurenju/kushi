@@ -25,7 +25,7 @@
   }
 
   /* Neither is for someone typing; both are back once the keyboard goes. */
-  & .add-button,
+  & .phone-bar,
   & .update-bar {
     visibility: hidden;
   }

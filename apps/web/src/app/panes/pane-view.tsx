@@ -1,10 +1,5 @@
-import { type ReactNode, Suspense, useCallback, useRef, useState } from "react";
-import {
-  isCanvas,
-  isNote,
-  nameOf as fileNameOf,
-  type NotePath,
-} from "@kushi/core/core/vault/index.ts";
+import { type ReactNode, Suspense, useCallback, useRef } from "react";
+import { isCanvas, isNote } from "@kushi/core/core/vault/index.ts";
 import { type NodeId, type Pane, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { AddButton } from "../canvas/add-button.tsx";
@@ -22,10 +17,10 @@ import { withShortcut } from "../shell/with-shortcut.ts";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { OfferTextContext, type PageText, ReadingContext } from "../shell/reading.ts";
 import { DayViews } from "../vault/day-views.tsx";
 import { WordCount } from "../vault/word-count.tsx";
 import { PaneContent } from "./pane-content.tsx";
-import { PageMenuSlotProvider } from "./page-menu-slot.ts";
 import { usePaneNames } from "./pane-name.ts";
 import { PaneScrollProvider, useScrollKeys, useScrollOf } from "./pane-scroll.ts";
 import { panesMessages } from "./panes.messages.ts";
@@ -56,7 +51,7 @@ export const HiddenPanes = (props: {
   );
 };
 
-/** ⋯ of a page that is no file: 向右分割; none where that is not there, in the phone layout. */
+/** ⋯ of a page that is no file: 向右分割; none where that is not there. */
 const PageMenu = (props: { readonly actions: CommandActions }) =>
   props.actions.splitRight !== undefined && (
     <MenuButton
@@ -71,14 +66,13 @@ const PageMenu = (props: { readonly actions: CommandActions }) =>
   );
 
 /** ⋯ of a canvas (白板): what a note's has, but for 列印…. */
-const CanvasMenu = (props: { readonly canvas: NotePath; readonly actions: CommandActions }) => (
+const CanvasMenu = (props: { readonly actions: CommandActions }) => (
   <MenuButton
     commands={[["splitRight"], ["renameNote", "moveNote"], ["deleteNote"]]}
     actions={props.actions}
     className="top-bar-button"
     label={t(panesMessages.canvasMenu)}
     sheetLabel={t(panesMessages.canvasMenu)}
-    sheetTitle={fileNameOf(props.canvas)}
   >
     <MoreIcon />
   </MenuButton>
@@ -108,7 +102,13 @@ export const PaneView = (props: {
   readonly actions: CommandActions;
   /** Takes the commands the page in it offers of its own: 找卡片 on a canvas (白板). */
   readonly onOffer: (pane: NodeId, actions: CommandActions) => void;
-  /** Typing goes on: the top bar fades out. */
+  /** Takes the text of the page in it, for the shell to begin and end writing in it. */
+  readonly onOfferText: (pane: NodeId, text: PageText | undefined) => void;
+  /** Whether that is read now (閱讀), not written in. */
+  readonly reading: boolean;
+  /** What is around the text, and in its margin, is out of the way of reading it. */
+  readonly away: boolean;
+  /** Typing goes on, or that is so: the top bar fades out. */
   readonly immersed: boolean;
   /** Brings the top bar back, for the focus moving into it. */
   readonly onReveal: () => void;
@@ -116,18 +116,15 @@ export const PaneView = (props: {
   readonly where: ReactNode;
   /** What is of no pane, in the one top bar that has it: the sync status, the panes hidden. */
   readonly apart: ReactNode;
-  /** The folder page's ⋯. */
-  readonly menu: ReactNode;
   /** The folder page (目錄頁), for a pane that shows a folder in the phone layout. */
   readonly folderPage: ReactNode;
   /** ✕; left out for the only pane. */
   readonly onClose?: (() => void) | undefined;
 }) => {
-  const { pane, used, shown, total, actions, onOffer } = props;
+  const { pane, used, shown, total, actions, onOffer, onOfferText } = props;
   const element = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const topBar = useRef<HTMLElement>(null);
-  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const scroll = useScrollOf(element, page, topBar, shown);
   useScrollKeys(element, used);
   useTopBarLetsGo(topBar);
@@ -140,6 +137,10 @@ export const PaneView = (props: {
   const offer = useCallback(
     (offered: CommandActions) => onOffer(pane.id, offered),
     [onOffer, pane.id],
+  );
+  const offerText = useCallback(
+    (text: PageText | undefined) => onOfferText(pane.id, text),
+    [onOfferText, pane.id],
   );
   // A page has one main landmark and one banner, those of the pane in use; the others are in their region.
   const landmark = (role: "banner" | "main") => ({ role: used ? role : "presentation" });
@@ -155,6 +156,7 @@ export const PaneView = (props: {
           }
           data-used={used}
           data-first={props.first}
+          data-away={props.away || undefined}
         >
           <header
             ref={topBar}
@@ -167,23 +169,24 @@ export const PaneView = (props: {
             {props.where}
             {!phone && <DayViews />}
             <PaneProvider value={undefined}>{props.apart}</PaneProvider>
-            {props.menu}
-            <AddButton actions={actions} />
-            {findCard !== undefined && <FindCardButton onFind={findCard} />}
-            {!phone && props.published !== undefined && (
-              <PublishedButton of={props.published} actions={actions} />
+            {/* A phone has all of it at the bottom (`PhoneBar`). */}
+            {!phone && (
+              <>
+                <AddButton actions={actions} />
+                {findCard !== undefined && <FindCardButton onFind={findCard} />}
+                {props.published !== undefined && (
+                  <PublishedButton of={props.published} actions={actions} />
+                )}
+                {file !== undefined && isNote(file) && <NoteMenu actions={actions} />}
+                {file !== undefined && isCanvas(file) && <CanvasMenu actions={actions} />}
+                {(item.kind === "day" ||
+                  item.kind === "week" ||
+                  item.kind === "month" ||
+                  item.kind === "tasks" ||
+                  item.kind === "settings" ||
+                  item.kind === "activity") && <PageMenu actions={actions} />}
+              </>
             )}
-            {file !== undefined && isNote(file) && (
-              <NoteMenu note={file} actions={actions} published={props.published} />
-            )}
-            {file !== undefined && isCanvas(file) && <CanvasMenu canvas={file} actions={actions} />}
-            {(item.kind === "day" ||
-              item.kind === "week" ||
-              item.kind === "month" ||
-              item.kind === "tasks" ||
-              item.kind === "settings" ||
-              item.kind === "activity") && <PageMenu actions={actions} />}
-            <span ref={setMenuSlot} className="page-menu-slot" />
             {props.onClose !== undefined && (
               <button
                 type="button"
@@ -202,11 +205,13 @@ export const PaneView = (props: {
             <CommandActionsContext value={actions}>
               <OfferCommandsContext value={offer}>
                 {/* Opened beside, a page may still be loading: only its own pane waits for it. */}
-                <Suspense fallback={null}>
-                  <PageMenuSlotProvider value={menuSlot}>
-                    {!props.waits && <PaneContent folderPage={props.folderPage} />}
-                  </PageMenuSlotProvider>
-                </Suspense>
+                <OfferTextContext value={offerText}>
+                  <ReadingContext value={props.reading}>
+                    <Suspense fallback={null}>
+                      {!props.waits && <PaneContent folderPage={props.folderPage} />}
+                    </Suspense>
+                  </ReadingContext>
+                </OfferTextContext>
               </OfferCommandsContext>
             </CommandActionsContext>
           </main>

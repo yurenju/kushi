@@ -15,10 +15,6 @@
     "from": "Folder not found",
     "text": "フォルダが見つかりません"
   },
-  "menu": {
-    "from": "Folder menu",
-    "text": "このフォルダのメニュー"
-  },
   "folderNamed": {
     "from": "{name}, folder",
     "text": "{name}、フォルダ"

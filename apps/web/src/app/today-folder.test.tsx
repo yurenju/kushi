@@ -171,6 +171,8 @@ describe("on a phone", () => {
     expect(textsOf(".folder-page-title")).toEqual(["2026-12-23"]);
     // The keyboard is not brought up over the tasks.
     await expect.poll(() => document.activeElement?.className).toBe("note-name");
+    // The hint can be there a moment before the editor is.
+    await expect.poll(() => document.querySelector(".kushi-editor-text")).not.toBeNull();
     await userEvent.click(page.elementLocator(editor()));
     await typeOn("早安");
     clock.advance(1000);

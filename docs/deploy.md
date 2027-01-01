@@ -194,7 +194,9 @@ scripts/setup-cloudflare.sh storage
 API token 的權限：Developer Platform 底下的 Workers（舊版介面的 Workers Scripts: Edit 已標為 Legacy），Workers KV Storage: Edit、Workers R2 Storage: Edit（帳號層級），另加 Account Settings: Read，範圍只限 Kushi 用的帳號。Workers 這一項分兩個階段：
 
 - **第一次部署用 Admin**：Cloudflare 規定建立新 Worker 要 Workers Admin，Editor 會在上傳資源時被擋（`No access to the specified resource`）。
-- **之後降回 Editor**：Worker 建好後，把 token 改成 Editor，範圍只限 `kushi` 這個 Worker：先在「Entire Account」的 policy 取消 Workers，再加一個 policy，範圍選「Specified Workers」和 `kushi`，勾 Editor。在清單上會顯示成「Individual Workers Editor」，顯示「Workers Editor」表示還能改所有的 Worker。`wrangler deploy` 已用 Editor 實測過。
+- **之後降回 Editor**：Worker 建好後，把 token 改成 Editor，範圍只限 `kushi` 這個 Worker：先在「Entire Account」的 policy 取消 Workers，再加一個 policy，範圍選「Specified Workers」和 `kushi`，勾 Editor。在清單上會顯示成「Individual Workers Editor」，顯示「Workers Editor」表示還能改所有的 Worker。
+
+只限一個 Worker 的 token 看不到網域，要再加一個範圍是 `yurenju.me` 這個 zone 的 policy，勾 Workers Routes: Edit（[Cloudflare 的說明](https://developers.cloudflare.com/workers/authorization/workers/)）。少了它，Worker 會上傳成功，但設定 `kushi.yurenju.me` 那一步失敗：`The zone "kushi.yurenju.me" does not exist on your account. [code: 10084]`。
 
 wizard 會先問 Worker 存不存在：換 token 時直接給 Editor；新帳號先給 Admin，部署完再提醒你降回。
 

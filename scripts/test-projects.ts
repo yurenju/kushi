@@ -41,13 +41,23 @@ export const SERVER_TESTS = ["apps/server/src/**/*.test.ts"];
  * one test file to the next; a later file then may get a history dropdown
  * under that field, and the click outside it that closes it loses its
  * mousedown, so 登入 never submits (#174). The app's own `autocomplete` stays.
+ *
+ * `chromiumPath` (KUSHI_CHROMIUM_PATH) starts a Chromium that is already on
+ * the machine, where Playwright's own cannot be downloaded: Kushi's cloud
+ * environment does not allow the host it comes from (docs/security.md).
  */
 export const browserLaunchOptions = (
   browserName: "chromium" | "firefox",
   platform: NodeJS.Platform,
   arch: NodeJS.Architecture,
-): { readonly channel?: string; readonly firefoxUserPrefs?: Record<string, boolean> } => {
+  chromiumPath = "",
+): {
+  readonly channel?: string;
+  readonly executablePath?: string;
+  readonly firefoxUserPrefs?: Record<string, boolean>;
+} => {
   if (browserName === "firefox") return { firefoxUserPrefs: { "browser.formfill.enable": false } };
+  if (chromiumPath !== "") return { executablePath: chromiumPath };
   return platform === "win32" && arch === "arm64" ? { channel: "msedge" } : {};
 };
 

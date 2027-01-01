@@ -51,6 +51,8 @@ KUSHI_EXPECT_RED=1 pnpm exec vitest run --project browser <測試檔> -t "<測�
 
 `pnpm check` 只在 Chromium 上跑瀏覽器測試。CI 另有一個 `firefox` job，在 Firefox 上再跑一次（分給 6 台機器，見下面的「CI 怎麼分機器」），因為除了本機模式，編輯器和 PWA 外殼在 Firefox 上也要能用。兩個瀏覽器一起跑會讓 `pnpm check` 慢上好幾倍，所以本機的 `pnpm check` 不跑 Firefox，只在 push 之前把自己新增或改過的瀏覽器測試檔拿到 Firefox 上跑一次。瀏覽器由環境變數 `KUSHI_TEST_BROWSER` 決定（`chromium` 或 `firefox`，預設 `chromium`），設定在 `vitest.config.ts`。
 
+Chromium 預設用 Playwright 裝的那一個。裝不起來的地方，把 `KUSHI_CHROMIUM_PATH` 設成機器上已經有的 Chromium 執行檔，測試就用它跑；版本跟 repo 指定的不同，所以以 CI 的結果為準。
+
 先裝一次 Firefox，再設環境變數，指定要跑的測試檔（不指定就是整套，本機要好幾分鐘）：
 
 ```bash

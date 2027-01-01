@@ -14,6 +14,20 @@ export const editorMessages = defineMessages("editor", {
     about: "In place of an image. {file} is its file’s name",
     en: "Can’t load {file}",
   },
+  webImage: {
+    about:
+      "In place of an image on another website, which is not loaded until the button after it is pressed. {host} is the site’s domain, such as example.com",
+    en: "Image from {host}",
+  },
+  loadWebImage: {
+    about: "Button after “Image from {host}”: loads the image and shows it there",
+    en: "Load",
+  },
+  loadWebImageFrom: {
+    about:
+      "aria-label of the button that loads an image on another website. {host} is the site’s domain",
+    en: "Load image from {host}",
+  },
   openEmbedded: {
     about:
       "aria-label of the button on the title of a note embedded in another: opens that note. {note} is its name",

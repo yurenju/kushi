@@ -185,6 +185,11 @@
   font: var(--note-body);
   color: var(--ink);
   pointer-events: none;
+
+  /* An image from the web is seen only once it is asked for. */
+  & .kushi-figure-load {
+    pointer-events: auto;
+  }
 }
 
 .form-file {

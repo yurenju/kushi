@@ -11,6 +11,18 @@
     "from": "Can’t load {file}",
     "text": "{file} を読み込めません"
   },
+  "webImage": {
+    "from": "Image from {host}",
+    "text": "{host} の画像"
+  },
+  "loadWebImage": {
+    "from": "Load",
+    "text": "読み込む"
+  },
+  "loadWebImageFrom": {
+    "from": "Load image from {host}",
+    "text": "{host} の画像を読み込む"
+  },
   "openEmbedded": {
     "from": "Open {note}",
     "text": "「{note}」を開く"

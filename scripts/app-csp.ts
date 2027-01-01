@@ -33,6 +33,7 @@ export const cspHeaders = (indexHtml: string): string => {
     // Vite puts small font files into the CSS as data: URLs.
     ["font-src", "'self'", "data:"],
     // Attachments are blob: URLs; a note can embed any image on the web.
+    // The app asks for one only once the person does (editor/view/embed-images.ts).
     // Safari does not turn http: images into https: ones, as the others do.
     ["img-src", "'self'", "blob:", "data:", "http:", "https:"],
     // Anyone's Kushi server. Not http:, so not one on localhost either.

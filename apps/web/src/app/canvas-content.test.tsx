@@ -244,6 +244,48 @@ describe("a note on a card", () => {
   });
 });
 
+test("an image from the web on a card waits to be loaded, and pressing it there loads it, moving nothing", async () => {
+  const url = `${new URL("../editor/view/test-images/web-50x40.png", import.meta.url).href}?${crypto.randomUUID()}`;
+  await open(vaultWith([file("a", 0, "甲.md")], { "甲.md": `![](${url})` }), AT_START);
+  await cardsLoaded("a");
+  expect(performance.getEntriesByName(url)).toEqual([]);
+  const before = canvasSnapshot();
+  await userEvent.click(textOf("a")?.querySelector("button") ?? panic("nothing to press"));
+  await expect.poll(() => textOf("a")?.querySelector("img")?.naturalWidth).toBe(50);
+  const { view, selected, unsaved } = canvasSnapshot();
+  expect({ view, selected, unsaved }).toEqual({
+    view: before.view,
+    selected: before.selected,
+    unsaved: before.unsaved,
+  });
+});
+
+test("dragged by the button of an image from the web, a card moves and nothing is loaded; pressed, it ends what is written elsewhere", async () => {
+  const url = `${new URL("../editor/view/test-images/web-50x40.png", import.meta.url).href}?${crypto.randomUUID()}`;
+  const text = { id: "t", type: "text", x: 400, y: 0, width: 300, height: 200, text: "字" };
+  const note = file("a", 0, "甲.md", { height: 400 });
+  await open(vaultWith([note, text], { "甲.md": `![](${url})` }), AT_START);
+  await cardsLoaded("a", "t");
+  const button = () => textOf("a")?.querySelector("button") ?? panic("nothing to press");
+  const at = () => middleOfRect(button().getBoundingClientRect());
+  const { x, y } = at();
+  await mouse.down(x, y);
+  await mouse.move(x, y + 60, 4);
+  await mouse.up(x, y + 60);
+  await settled();
+  expect(at().y).toBeCloseTo(y + 60, 0);
+  // The card, not the view.
+  expect(canvasSnapshot().view).toEqual(AT_START);
+  expect(performance.getEntriesByName(url)).toEqual([]);
+  const words = middleOfRect(wordsOn("t", "字"));
+  await mouse.doubleClick(words.x, words.y);
+  await expect.poll(() => article("t").dataset["written"]).toBe("true");
+  const now = at();
+  await mouse.click(now.x, now.y);
+  await expect.poll(() => textOf("a")?.querySelector("img")?.naturalWidth).toBe(50);
+  expect(article("t").dataset["written"]).not.toBe("true");
+});
+
 test("a card of a section starts there and ends where it does; all of the note when it is gone", async () => {
   const text = "開頭\n\n# 一\n一的字\n\n## 細\n細的字\n\n# 二\n二的字 ^塊\n\n結尾 ^end-1";
   const part = (id: string, x: number, subpath: string) => file(id, x, "甲.md", { subpath });

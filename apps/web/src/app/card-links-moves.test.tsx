@@ -192,7 +192,7 @@ describe("on a Kushi server", () => {
     await settled();
     await frame();
     told.resolve();
-    await expect.poll(notices).toContain("已改名為「紅茶」。");
+    await expect.poll(notices).toContain("已改名為「葉」。");
     await save(app);
     await expect
       .poll(() => document.querySelector('[data-card="甲"]')?.textContent)
@@ -246,7 +246,7 @@ describe("on a Kushi server", () => {
       await write("甲", "");
       await compose("ㄅㄚ");
       held.resolve();
-      await expect.poll(notices).toContain("已改名為「葉」。");
+      await expect.poll(notices).toContain("已改名為「紅茶」。");
       expect(editor().composing()).toBe(true);
       await cdp().send("Input.insertText", { text: "八" });
       await expect.poll(() => editor().text()).toBe("看 [[紅茶|那篇]]八");

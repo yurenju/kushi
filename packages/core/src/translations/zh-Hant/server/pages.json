@@ -80,8 +80,8 @@
     "text": "最後一把 passkey 不能撤銷"
   },
   "revokeAbout": {
-    "from": "Revoking a passkey also signs out the browsers that signed in with it.",
-    "text": "撤銷 passkey 時，用它登入的瀏覽器也會一起登出。"
+    "from": "Revoking a passkey signs out every browser that signed in with it, even if it’s this one.",
+    "text": "撤銷 passkey 時，用它登入的瀏覽器都會登出，這個瀏覽器也一樣。"
   },
   "addPasskey": {
     "from": "Add a passkey",
@@ -145,7 +145,7 @@
   },
   "signedInBrowsersAbout": {
     "from": "A browser signed in here can open this page for up to 7 days. Signing out doesn’t affect authorized apps; revoke those above.",
-    "text": "在這裡登入的瀏覽器，7 天內都能開啟這一頁。登出不影響已授權的 app，那些要在上面撤銷。"
+    "text": "在這裡登入的瀏覽器，最長 7 天內都能開啟這一頁。登出不影響已授權的 app，那些要在上面撤銷。"
   },
   "logoutOthers": {
     "from": "Sign out all other browsers",

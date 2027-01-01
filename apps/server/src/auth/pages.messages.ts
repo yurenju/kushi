@@ -67,7 +67,7 @@ export const pagesMessages = defineMessages("pages", {
   },
   revokeAbout: {
     about: "Under the list of passkeys, in small type",
-    en: "Revoking a passkey also signs out the browsers that signed in with it.",
+    en: "Revoking a passkey signs out every browser that signed in with it, even if it’s this one.",
   },
   addPasskey: {
     about: "Button under the list: the browser makes one more passkey",

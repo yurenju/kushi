@@ -18,6 +18,8 @@ beforeEach(async () => {
   await reset();
 });
 
+const accountsObject = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts"));
+
 /** A browser on the server's own origin: it keeps the session cookie. */
 const browser = () => {
   let cookie = "";
@@ -40,6 +42,13 @@ const browser = () => {
   return {
     get: (path: string) => send("GET", path),
     post: (path: string, body?: unknown) => send("POST", path, body),
+    /** A POST whose body comes as the test writes it. */
+    postSlowly: (path: string, body: ReadableStream<Uint8Array>) =>
+      worker.default.fetch(`${ORIGIN}${path}`, {
+        method: "POST",
+        headers: { Origin: ORIGIN, Cookie: cookie, "Content-Type": "application/json" },
+        body,
+      }),
     delete: (path: string) => send("DELETE", path),
   };
 };
@@ -334,6 +343,16 @@ describe("browsers already signed in", () => {
     expect(await isSignedIn(elsewhere)).toBe(true);
   });
 
+  test("are signed out by revoking the passkey they themselves signed in with", async () => {
+    const passkey = await softwarePasskey(-7);
+    const owner = await setUpOwner(passkey);
+    await addPasskey(owner, await softwarePasskey(-35));
+
+    expect((await owner.delete(`/auth/passkeys/${passkey.id()}`)).status).toBe(200);
+
+    expect(await isSignedIn(owner)).toBe(false);
+  });
+
   test("stay signed in when a passkey cannot be revoked", async () => {
     const only = await softwarePasskey(-7);
     const owner = await setUpOwner(only);
@@ -348,9 +367,8 @@ describe("browsers already signed in", () => {
     const before = await setUpOwner(first);
     const second = await softwarePasskey(-35);
     await addPasskey(before, second);
-    await runInDurableObject(
-      env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts")),
-      (_accounts, state) => state.storage.sql.exec("UPDATE sessions SET passkey_id = NULL"),
+    await runInDurableObject(accountsObject(), (_accounts, state) =>
+      state.storage.sql.exec("UPDATE sessions SET passkey_id = NULL"),
     );
     const owner = await signedInWith(first);
 
@@ -372,6 +390,48 @@ describe("browsers already signed in", () => {
     expect(await isSignedIn(owner)).toBe(false);
     expect(await isSignedIn(elsewhere)).toBe(false);
     expect(await isSignedIn(rescuer)).toBe(true);
+  });
+
+  test("cannot finish adding a passkey once signed out, though they had begun to", async () => {
+    const lost = await softwarePasskey(-7);
+    const thief = await setUpOwner(lost);
+    const kept = await softwarePasskey(-35);
+    await addPasskey(thief, kept);
+    const owner = await signedInWith(kept);
+    const options = await json<CreationOptions>(await thief.post("/auth/passkeys/options"));
+    const response = await (await softwarePasskey(-8)).create(options, ORIGIN);
+    const body = new TransformStream<Uint8Array, Uint8Array>();
+    const adding = thief.postSlowly("/auth/passkeys/verify", body.readable);
+    const writer = body.writable.getWriter();
+    await writer.write(new TextEncoder().encode(" "));
+    // The server has let the request in, and waits for the rest of it.
+    await scheduler.wait(50);
+
+    expect((await owner.delete(`/auth/passkeys/${lost.id()}`)).status).toBe(200);
+    await writer.write(new TextEncoder().encode(JSON.stringify({ response })));
+    await writer.close();
+
+    const added = await adding;
+    expect(added.status).toBe(401);
+    const account = await json<AccountView>(await owner.get("/auth/account"));
+    expect(account.passkeys.map((passkey) => passkey.id)).toEqual([kept.id()]);
+  });
+
+  test("do not become one more when the passkey is revoked while it signs in", async () => {
+    const lost = await softwarePasskey(-7);
+    const owner = await setUpOwner(lost);
+    await addPasskey(owner, await softwarePasskey(-35));
+    const { id } = await json<AccountView>(await owner.get("/auth/account"));
+    const options = await json<RequestOptions>(await browser().post("/auth/login/options"));
+    const response = await lost.get(options, ORIGIN);
+
+    const signedIn = await runInDurableObject(accountsObject(), async (accounts) => {
+      const signingIn = accounts.login(response, { id: "kushi.test", origin: ORIGIN });
+      accounts.revokePasskey(id, lost.id());
+      return signingIn;
+    });
+
+    expect(signedIn).toEqual({ _tag: "UnknownPasskey" });
   });
 
   test("are signed out by one of them, which stays signed in", async () => {

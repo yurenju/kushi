@@ -83,7 +83,10 @@ export type RegistrationOptions =
   | { readonly _tag: "Options"; readonly purpose: CodePurpose; readonly options: OptionsJSON }
   | InvalidCode;
 export type Registered = SignedIn | InvalidCode | VerificationFailed;
-export type PasskeyAdded = { readonly _tag: "PasskeyAdded" } | VerificationFailed;
+/** The session that asked has ended since it was let in. */
+export type SignedOut = { readonly _tag: "SignedOut" };
+export type PasskeyAdded = { readonly _tag: "PasskeyAdded" } | SignedOut | VerificationFailed;
+export type OthersSignedOut = { readonly _tag: "OthersSignedOut" } | SignedOut;
 export type SignIn = SignedIn | UnknownPasskey | VerificationFailed;
 export type Renamed =
   | { readonly _tag: "Renamed" }
@@ -440,8 +443,10 @@ export class AccountObject extends DurableObject {
     return JSON.stringify(options);
   }
 
+  /** Finishes adding a passkey, for the account `session` is signed in to. */
   async addPasskey(
     accountId: string,
+    session: string,
     response: RegistrationResponseJSON,
     rp: RelyingParty,
   ): Promise<PasskeyAdded> {
@@ -451,6 +456,10 @@ export class AccountObject extends DurableObject {
       (challenge) => challenge.purpose === "add" && challenge.account_id === accountId,
     );
     if (result._tag === "VerificationFailed") return result;
+    const sessionHash = await sha256Hex(session);
+    // Checked again with nothing in between: a browser signed out while it
+    // sent this must not leave a passkey to come back with.
+    if (!this.sessionIsOn(sessionHash, accountId)) return { _tag: "SignedOut" };
     this.insertPasskey(accountId, result.row);
     return { _tag: "PasskeyAdded" };
   }
@@ -536,6 +545,20 @@ export class AccountObject extends DurableObject {
     );
   }
 
+  /** Synchronous, so it can be checked again right before acting for the session. */
+  private sessionIsOn(tokenHash: string, accountId: string): boolean {
+    return (
+      this.sql
+        .exec(
+          "SELECT 1 FROM sessions WHERE token_hash = ? AND account_id = ? AND expires_at >= ?",
+          tokenHash,
+          accountId,
+          Date.now(),
+        )
+        .toArray().length > 0
+    );
+  }
+
   /** The account a session token signs in, if the session is still on. */
   async sessionAccount(token: string): Promise<Account | undefined> {
     const tokenHash = await sha256Hex(token);
@@ -553,12 +576,15 @@ export class AccountObject extends DurableObject {
   }
 
   /** Ends the account's sessions but the one of `token`. */
-  async endOtherSessions(accountId: string, token: string): Promise<void> {
+  async endOtherSessions(accountId: string, token: string): Promise<OthersSignedOut> {
+    const tokenHash = await sha256Hex(token);
+    if (!this.sessionIsOn(tokenHash, accountId)) return { _tag: "SignedOut" };
     this.sql.exec(
       "DELETE FROM sessions WHERE account_id = ? AND token_hash != ?",
       accountId,
-      await sha256Hex(token),
+      tokenHash,
     );
+    return { _tag: "OthersSignedOut" };
   }
 
   // The account ----------------------------------------------------------

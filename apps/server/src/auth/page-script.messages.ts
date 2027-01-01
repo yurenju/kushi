@@ -27,6 +27,10 @@ export const pageScriptMessages = defineMessages("page-script", {
     about: "Problem, as the page that registers the first passkey opens: its address was cut short",
     en: "This address is missing its setup code. Use the full address you got when you deployed the server.",
   },
+  othersSignedOut: {
+    about: "Notice once every browser but this one has been signed out of the account page",
+    en: "All other browsers are signed out.",
+  },
   accountRenamed: {
     about: "Notice once it is done. {name} is the account's new name",
     en: "The account name is now “{name}”.",

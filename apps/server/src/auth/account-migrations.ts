@@ -147,4 +147,9 @@ export const ACCOUNT_MIGRATIONS: readonly Migration[] = [
       )
     `);
   },
+  (sql) => {
+    // The passkey each session signed in with, so that revoking it ends them.
+    // NULL: signed in before this step.
+    sql.exec("ALTER TABLE sessions ADD COLUMN passkey_id TEXT");
+  },
 ];

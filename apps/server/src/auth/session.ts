@@ -18,7 +18,8 @@ export const relyingParty = (request: Request): RelyingParty => {
 const COOKIE = "__Host-kushi-session";
 const SESSION_MAX_AGE_S = 7 * 24 * 60 * 60;
 
-const sessionToken = (request: Request): string | undefined => {
+/** The session token the request came with, whether or not it still signs in. */
+export const sessionToken = (request: Request): string | undefined => {
   const header = request.headers.get("Cookie") ?? "";
   for (const part of header.split(";")) {
     const [name, ...value] = part.trim().split("=");

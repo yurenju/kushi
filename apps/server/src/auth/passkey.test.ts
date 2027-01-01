@@ -2,7 +2,7 @@
 // signing in, and the account. The passkeys are software keys made here
 // with ./testing.ts; the server has no test-only path.
 import { exports as worker, env } from "cloudflare:workers";
-import { reset } from "cloudflare:test";
+import { reset, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, test } from "vitest";
 import { softwarePasskey, type Claim, type KeyAlgorithm, type SoftwarePasskey } from "./testing.ts";
 
@@ -17,6 +17,8 @@ const RECOVERY_CODE = env.RECOVERY_CODE ?? "";
 beforeEach(async () => {
   await reset();
 });
+
+const accountsObject = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("accounts"));
 
 /** A browser on the server's own origin: it keeps the session cookie. */
 const browser = () => {
@@ -40,6 +42,13 @@ const browser = () => {
   return {
     get: (path: string) => send("GET", path),
     post: (path: string, body?: unknown) => send("POST", path, body),
+    /** A POST whose body comes as the test writes it. */
+    postSlowly: (path: string, body: ReadableStream<Uint8Array>) =>
+      worker.default.fetch(`${ORIGIN}${path}`, {
+        method: "POST",
+        headers: { Origin: ORIGIN, Cookie: cookie, "Content-Type": "application/json" },
+        body,
+      }),
     delete: (path: string) => send("DELETE", path),
   };
 };
@@ -80,6 +89,24 @@ const setUpOwner = async (passkey: SoftwarePasskey): Promise<Browser> => {
   const owner = browser();
   expect((await registerWithCode(owner, SETUP_CODE, passkey)).status).toBe(200);
   return owner;
+};
+
+/** Adds `passkey` to the account `b` is signed in to. */
+const addPasskey = async (b: Browser, passkey: SoftwarePasskey): Promise<void> => {
+  const options = await json<CreationOptions>(await b.post("/auth/passkeys/options"));
+  const response = await passkey.create(options, ORIGIN);
+  expect((await b.post("/auth/passkeys/verify", { response })).status).toBe(200);
+};
+
+const signedInWith = async (passkey: SoftwarePasskey): Promise<Browser> => {
+  const b = browser();
+  expect((await signIn(b, passkey)).status).toBe(200);
+  return b;
+};
+
+const isSignedIn = async (b: Browser): Promise<boolean> => {
+  const { status } = await b.get("/auth/account");
+  return status === 200;
 };
 
 describe("setting up the owner", () => {
@@ -286,16 +313,139 @@ describe("the account", () => {
 
   test("revokes a passkey, which then no longer signs in, but never the last one", async () => {
     const first = await softwarePasskey(-7);
-    const owner = await setUpOwner(first);
     const second = await softwarePasskey(-35);
-    const options = await json<CreationOptions>(await owner.post("/auth/passkeys/options"));
-    await owner.post("/auth/passkeys/verify", { response: await second.create(options, ORIGIN) });
+    await addPasskey(await setUpOwner(first), second);
+    const owner = await signedInWith(second);
 
     expect((await owner.delete(`/auth/passkeys/${first.id()}`)).status).toBe(200);
 
     expect((await signIn(browser(), first)).status).toBe(404);
     expect((await owner.delete(`/auth/passkeys/${second.id()}`)).status).toBe(409);
     expect((await signIn(browser(), second)).status).toBe(200);
+  });
+});
+
+describe("browsers already signed in", () => {
+  test("are signed out when the passkey they signed in with is revoked, and no others", async () => {
+    const lost = await softwarePasskey(-7);
+    const registeredWithIt = await setUpOwner(lost);
+    const kept = await softwarePasskey(-35);
+    await addPasskey(registeredWithIt, kept);
+    const signedInWithIt = await signedInWith(lost);
+    const owner = await signedInWith(kept);
+    const elsewhere = await signedInWith(kept);
+
+    expect((await owner.delete(`/auth/passkeys/${lost.id()}`)).status).toBe(200);
+
+    expect(await isSignedIn(registeredWithIt)).toBe(false);
+    expect(await isSignedIn(signedInWithIt)).toBe(false);
+    expect(await isSignedIn(owner)).toBe(true);
+    expect(await isSignedIn(elsewhere)).toBe(true);
+  });
+
+  test("are signed out by revoking the passkey they themselves signed in with", async () => {
+    const passkey = await softwarePasskey(-7);
+    const owner = await setUpOwner(passkey);
+    await addPasskey(owner, await softwarePasskey(-35));
+
+    expect((await owner.delete(`/auth/passkeys/${passkey.id()}`)).status).toBe(200);
+
+    expect(await isSignedIn(owner)).toBe(false);
+  });
+
+  test("stay signed in when a passkey cannot be revoked", async () => {
+    const only = await softwarePasskey(-7);
+    const owner = await setUpOwner(only);
+
+    expect((await owner.delete(`/auth/passkeys/${only.id()}`)).status).toBe(409);
+
+    expect(await isSignedIn(owner)).toBe(true);
+  });
+
+  test("are signed out by any revoking when they signed in before the server kept which passkey it was", async () => {
+    const first = await softwarePasskey(-7);
+    const before = await setUpOwner(first);
+    const second = await softwarePasskey(-35);
+    await addPasskey(before, second);
+    await runInDurableObject(accountsObject(), (_accounts, state) =>
+      state.storage.sql.exec("UPDATE sessions SET passkey_id = NULL"),
+    );
+    const owner = await signedInWith(first);
+
+    expect((await owner.delete(`/auth/passkeys/${second.id()}`)).status).toBe(200);
+
+    expect(await isSignedIn(before)).toBe(false);
+    expect(await isSignedIn(owner)).toBe(true);
+  });
+
+  test("are all signed out by the recovery code, but for the one that used it", async () => {
+    const lost = await softwarePasskey(-7);
+    const owner = await setUpOwner(lost);
+    const elsewhere = await signedInWith(lost);
+    const rescuer = browser();
+
+    const recovered = await registerWithCode(rescuer, RECOVERY_CODE, await softwarePasskey(-35));
+
+    expect(recovered.status).toBe(200);
+    expect(await isSignedIn(owner)).toBe(false);
+    expect(await isSignedIn(elsewhere)).toBe(false);
+    expect(await isSignedIn(rescuer)).toBe(true);
+  });
+
+  test("cannot finish adding a passkey once signed out, though they had begun to", async () => {
+    const lost = await softwarePasskey(-7);
+    const thief = await setUpOwner(lost);
+    const kept = await softwarePasskey(-35);
+    await addPasskey(thief, kept);
+    const owner = await signedInWith(kept);
+    const options = await json<CreationOptions>(await thief.post("/auth/passkeys/options"));
+    const response = await (await softwarePasskey(-8)).create(options, ORIGIN);
+    const body = new TransformStream<Uint8Array, Uint8Array>();
+    const adding = thief.postSlowly("/auth/passkeys/verify", body.readable);
+    const writer = body.writable.getWriter();
+    await writer.write(new TextEncoder().encode(" "));
+    // The server has let the request in, and waits for the rest of it.
+    await scheduler.wait(50);
+
+    expect((await owner.delete(`/auth/passkeys/${lost.id()}`)).status).toBe(200);
+    await writer.write(new TextEncoder().encode(JSON.stringify({ response })));
+    await writer.close();
+
+    const added = await adding;
+    expect(added.status).toBe(401);
+    const account = await json<AccountView>(await owner.get("/auth/account"));
+    expect(account.passkeys.map((passkey) => passkey.id)).toEqual([kept.id()]);
+  });
+
+  test("do not become one more when the passkey is revoked while it signs in", async () => {
+    const lost = await softwarePasskey(-7);
+    const owner = await setUpOwner(lost);
+    await addPasskey(owner, await softwarePasskey(-35));
+    const { id } = await json<AccountView>(await owner.get("/auth/account"));
+    const options = await json<RequestOptions>(await browser().post("/auth/login/options"));
+    const response = await lost.get(options, ORIGIN);
+
+    const signedIn = await runInDurableObject(accountsObject(), async (accounts) => {
+      const signingIn = accounts.login(response, { id: "kushi.test", origin: ORIGIN });
+      accounts.revokePasskey(id, lost.id());
+      return signingIn;
+    });
+
+    expect(signedIn).toEqual({ _tag: "UnknownPasskey" });
+  });
+
+  test("are signed out by one of them, which stays signed in", async () => {
+    const passkey = await softwarePasskey(-7);
+    const owner = await setUpOwner(passkey);
+    const elsewhere = await signedInWith(passkey);
+
+    expect((await owner.post("/auth/logout/others")).status).toBe(200);
+
+    expect(await isSignedIn(elsewhere)).toBe(false);
+    expect(await isSignedIn(owner)).toBe(true);
+    // Only a browser that is signed in can do it.
+    expect((await elsewhere.post("/auth/logout/others")).status).toBe(401);
+    expect(await isSignedIn(owner)).toBe(true);
   });
 });
 

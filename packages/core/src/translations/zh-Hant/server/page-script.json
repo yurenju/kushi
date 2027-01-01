@@ -23,6 +23,10 @@
     "from": "This address is missing its setup code. Use the full address you got when you deployed the server.",
     "text": "這個網址少了設定碼。請用部署時拿到的完整網址。"
   },
+  "othersSignedOut": {
+    "from": "All other browsers are signed out.",
+    "text": "其他瀏覽器都已登出。"
+  },
   "accountRenamed": {
     "from": "The account name is now “{name}”.",
     "text": "帳號名稱改成「{name}」。"

@@ -9,7 +9,14 @@ import type { Env } from "../env.ts";
 import { CALLBACK_PATH } from "../google/api.ts";
 import { googleRoute } from "../google/routes.ts";
 import { revokeGrant } from "../oauth/grants.ts";
-import { accounts, currentAccount, endSession, relyingParty, sessionCookie } from "./session.ts";
+import {
+  accounts,
+  currentAccount,
+  endSession,
+  relyingParty,
+  sessionCookie,
+  sessionToken,
+} from "./session.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { reply } from "../reply.ts";
@@ -187,6 +194,7 @@ const signedInRoute = async (
   }
   const rp = relyingParty(request);
   const store = accounts(env);
+  const session = sessionToken(request) ?? "";
 
   if (route === "GET /auth/account") return reply(200, await store.account(account.id));
   if (route === "POST /auth/account/name") {
@@ -199,15 +207,23 @@ const signedInRoute = async (
         problem(400, t(authRoutesMessages.accountNameLength, { max: MAX_NAME_LENGTH })),
     });
   }
+  if (route === "POST /auth/logout/others") {
+    const ended = await store.endOtherSessions(account.id, session);
+    return match(ended, {
+      OthersSignedOut: () => reply(200, {}),
+      SignedOut: () => problem(401, t(authRoutesMessages.signInFirst)),
+    });
+  }
   if (route === "POST /auth/passkeys/options") {
     return reply(200, options(await store.passkeyOptions(account.id, rp)));
   }
   if (route === "POST /auth/passkeys/verify") {
     const response = registrationResponse((await body(request))["response"]);
     if (response === undefined) return problem(400, t(authRoutesMessages.notRegistration));
-    const added = await store.addPasskey(account.id, response, rp);
+    const added = await store.addPasskey(account.id, session, response, rp);
     return match(added, {
       PasskeyAdded: () => reply(200, {}),
+      SignedOut: () => problem(401, t(authRoutesMessages.signInFirst)),
       VerificationFailed: ({ reason }) =>
         problem(400, t(authRoutesMessages.passkeyFailed, { reason })),
     });

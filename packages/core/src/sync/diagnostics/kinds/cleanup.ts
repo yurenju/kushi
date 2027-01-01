@@ -1,22 +1,26 @@
 import { field } from "../field.ts";
 
 /**
- * The server's daily cleanup (清理) looked for what no vault uses any more: it
- * only tells what it found, and deletes nothing. What it found is there when
- * it is `found`; the vaults it asked and how long it took always are.
+ * The server's daily cleanup (清理): each vault forgot what it keeps no longer,
+ * and the attachments no vault had used for 30 days were deleted from R2. What
+ * R2 had is there once it got through all of it.
  */
 export const cleanup = {
   /**
-   * `found`: it got through everything. `unfinished`: there was too much for
+   * `done`: it got through everything. `unfinished`: there was too much for
    * one go, and the next goes on from there. `stopped`: see `reason`.
    */
-  outcome: field.oneOf(["found", "unfinished", "stopped"]),
+  outcome: field.oneOf(["done", "unfinished", "stopped"]),
   /**
-   * Why it stopped, having changed nothing it knew: the accounts told of no
-   * vault, a vault (the event's `vault`) did not tell what it
-   * uses, or R2 did not list what it has.
+   * Why it stopped. Before it changed anything it knew of R2: the accounts
+   * told of no vault, a vault (the event's `vault`) did not tell what it uses,
+   * or R2 did not list what it has. After: what is due is so much of all there
+   * is that something else must be wrong, and none of it was deleted; or R2
+   * did not delete, and `deleted` is how far it got.
    */
-  reason: field.optional(field.oneOf(["noVaultList", "vaultFailed", "bucketFailed"])),
+  reason: field.optional(
+    field.oneOf(["noVaultList", "vaultFailed", "bucketFailed", "tooMany", "deleteFailed"]),
+  ),
   /** How many vaults told what they use. */
   vaults: field.number,
   /** How many attachments R2 has, and the size of all it has, thumbnails (縮圖) too, in bytes. */
@@ -25,12 +29,15 @@ export const cleanup = {
   /** How many of them no vault uses, and their size with their thumbnails'. */
   unused: field.optional(field.number),
   unusedBytes: field.optional(field.number),
-  /** How many of those no vault has used for 30 days, and their size. */
+  /** How many of those no vault has used for 30 days, and their size: what is to be deleted. */
   due: field.optional(field.number),
   dueBytes: field.optional(field.number),
-  /** How many history versions (歷史版本) are of files that have left the trash. */
+  /** How many of those were deleted, and their size. */
+  deleted: field.optional(field.number),
+  deletedBytes: field.optional(field.number),
+  /** How many history versions (歷史版本) were deleted, of files that left the trash. */
   versions: field.optional(field.number),
   durationMs: field.number,
-  /** Asking the vaults, then going through R2. */
-  steps: field.optional(field.steps(["vaults", "bucket"])),
+  /** Asking the vaults, going through R2, then deleting from it. */
+  steps: field.optional(field.steps(["vaults", "bucket", "delete"])),
 };

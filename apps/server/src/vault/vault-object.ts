@@ -142,6 +142,7 @@ import {
   type NewAttempt,
   publishingStore,
 } from "../publishing/store.ts";
+import { claimAttachment } from "../cleanup/claim.ts";
 import { sha256Hex } from "../sha256.ts";
 
 /**
@@ -263,7 +264,7 @@ const PASSES = `(text IS NULL OR (passing = 1 AND (path = ? OR ${A_CANVAS})))`;
  * that is gone from its path and from the trash; binds `keptSince`. What was
  * deleted before then has left the trash, also while `purge` has not run.
  */
-const LEFT_BEHIND = `(path NOT IN (SELECT path FROM files WHERE kind = 'file')
+const LEFT_BEHIND = `(NOT EXISTS (SELECT 1 FROM files WHERE files.path = history.path AND kind = 'file')
   AND path NOT IN (SELECT path FROM trash WHERE deleted_at >= ?))`;
 
 /** What a `delete` in the change log took away, as it is kept beside the event. */
@@ -529,6 +530,7 @@ export class VaultObject extends DurableObject {
       if (text._tag === "Ok") return { hash, text: text.value };
     }
     const bucket = this.env.ATTACHMENTS;
+    await claimAttachment(this.env, hash);
     if ((await bucket.head(hash)) === null) await bucket.put(hash, content);
     return { hash, text: null };
   }
@@ -574,6 +576,15 @@ export class VaultObject extends DurableObject {
     const over = this.sql
       .exec<{ hash: string | null }>("SELECT hash FROM files WHERE path = ?", path)
       .toArray()[0]?.hash;
+    if (over === undefined) {
+      // Of a file that was here and left the trash since `purge` last ran: with
+      // a file here again, its versions would be taken for this one's.
+      this.sql.exec(
+        `DELETE FROM history WHERE path = ? AND ${LEFT_BEHIND}`,
+        path,
+        keptSince(Date.now()),
+      );
+    }
     this.sql.exec(
       "INSERT OR REPLACE INTO files (path, kind, version, hash, text, modified_at, title) VALUES (?, 'file', ?, ?, ?, ?, ?)",
       path,
@@ -654,9 +665,11 @@ export class VaultObject extends DurableObject {
   /**
    * Forgets what is kept no longer: files in the trash for 30 days, the
    * versions of an attachment, a canvas or the task store saved 30 days ago, except
-   * the newest, and the changes and reports logged 90 days ago. A note's
-   * versions stay for good, also once it is renamed to something else.
-   * Attachments themselves stay in R2, which every vault shares by content.
+   * the newest, every version of a file that left the trash, and the changes and
+   * reports logged 90 days ago. Until then a note's versions stay, also once
+   * it is renamed to something else. Attachments themselves are in R2, which
+   * every vault shares by content: the daily cleanup deletes those
+   * (cleanup/cleanup-object.ts).
    */
   private purge(): void {
     this.forgetOldChanges();
@@ -669,42 +682,46 @@ export class VaultObject extends DurableObject {
       taskStorePath,
       since,
     );
+    this.sql.exec(`DELETE FROM history WHERE ${LEFT_BEHIND}`, since);
+  }
+
+  /**
+   * The vault's part of the daily cleanup (清理): forgets what is kept no
+   * longer, which would otherwise wait for someone to delete a file or look at
+   * the past. Gives how many history versions of files that left the trash went.
+   */
+  cleanUp(): number {
+    return this.ctx.storage.transactionSync(() => {
+      const { count } = this.sql
+        .exec<{ count: number }>(
+          `SELECT COUNT(*) AS count FROM history WHERE ${LEFT_BEHIND}`,
+          keptSince(Date.now()),
+        )
+        .one();
+      this.purge();
+      return count;
+    });
   }
 
   /**
    * The first `limit` of the attachments the vault uses, by their hashes after
-   * `after`, in order, and whether there are more: those at a path, in the trash, or in the
-   * history of a file that is at its path or in the trash. What `purge` takes
-   * away the next time it runs, and the versions left behind (`LEFT_BEHIND`),
-   * use nothing any more; `leftBehind` is how many of the latter there are, told with the last page.
-   * For the daily cleanup (清理), which asks; nothing here changes.
+   * `after`, in order, and whether there are more: those at a path, in the
+   * trash or in the history.
    */
-  attachmentsInUse(
-    after: string,
-    limit: number,
-  ): { hashes: ContentHash[]; more: boolean; leftBehind: number } {
-    const since = keptSince(Date.now());
+  attachmentsInUse(after: string, limit: number): { hashes: ContentHash[]; more: boolean } {
     const hashes = this.sql
       .exec<{ hash: string }>(
         `SELECT hash FROM (
            SELECT hash FROM files WHERE kind = 'file' AND text IS NULL
-           UNION SELECT hash FROM trash WHERE text IS NULL AND deleted_at >= ?
-           UNION SELECT hash FROM history WHERE text IS NULL AND NOT ${LEFT_BEHIND}
-             AND (saved_at >= ? OR seq IN (SELECT MAX(seq) FROM history GROUP BY path))
+           UNION SELECT hash FROM trash WHERE text IS NULL
+           UNION SELECT hash FROM history WHERE text IS NULL
          ) WHERE hash > ? ORDER BY hash LIMIT ?`,
-        since,
-        since,
-        since,
         after,
         limit + 1,
       )
       .toArray()
       .map(({ hash }) => hash);
-    if (hashes.length > limit) return { hashes: hashes.slice(0, limit), more: true, leftBehind: 0 };
-    const { count } = this.sql
-      .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM history WHERE ${LEFT_BEHIND}`, since)
-      .one();
-    return { hashes, more: false, leftBehind: count };
+    return { hashes: hashes.slice(0, limit), more: hashes.length > limit };
   }
 
   /** The version `id` of the file at `path`, when there is such a file and version. */
@@ -1047,9 +1064,10 @@ export class VaultObject extends DurableObject {
       const place = this.placeFor(path);
       if (place._tag === "Err") return refused(place.error.error, { path });
       this.addFolders(place.value, device);
-      this.sql.exec("DELETE FROM trash WHERE seq = ?", trashed.seq);
       this.publishing.restored(trashed.seq, path);
       const written = this.storeFile(path, trashed.hash, trashed.text, device, true);
+      // Only now: in neither place, the file would leave its history behind.
+      this.sql.exec("DELETE FROM trash WHERE seq = ?", trashed.seq);
       this.log({ type: "create", entry: { kind: "file", path, ...written } }, device);
       return done({ path, ...written });
     });
@@ -1770,7 +1788,10 @@ export class VaultObject extends DurableObject {
       await this.readCanvases(tried.unread, large, hasRoom);
       for (const { hash, content } of tried.unstored) {
         const put = await fromPromise(
-          () => this.env.ATTACHMENTS.put(hash, content, { sha256: hash }),
+          async () => {
+            await claimAttachment(this.env, hash);
+            return this.env.ATTACHMENTS.put(hash, content, { sha256: hash });
+          },
           () => undefined,
         );
         (put._tag === "Ok" ? stored : refusedByR2).add(hash);
@@ -1896,6 +1917,8 @@ export class VaultObject extends DurableObject {
       );
       if (unstored.length > 0) return { _tag: "R2", unread: [], texts: [], unstored };
       this.addFolders(place.value, device);
+      // Where it goes, as in `storeFile`.
+      this.sql.exec(`DELETE FROM history WHERE ${LEFT_BEHIND}`, keptSince(Date.now()));
       this.moveRows(from, to);
       // Renamed to a note, or from one: only a note's links are in the index.
       if (row.kind === "file" && isNote(from) !== isNote(to)) {

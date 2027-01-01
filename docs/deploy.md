@@ -104,7 +104,7 @@ Worker 的設定在根目錄的 `wrangler.jsonc`，程式碼在 `apps/server/src
 - 同一份 CSP 也打開 Trusted Types：把字串指定給 `innerHTML`、`eval` 這類會執行的地方，瀏覽器會擋下；Worker 和 service worker 的網址只收 app 自己網域上的（`apps/web/src/lib/trusted-types.ts`）。`/sw.js` 例外：Workbox 產生的程式用字串呼叫 `importScripts`，一起打開的話新版永遠裝不起來。開發用的伺服器沒有 CSP，改到 Worker、service worker 或加了會寫 HTML 的套件時，要在正式的 build 上試，也要試從舊版更新。
 - 每個筆記庫一個 SQLite 的 Durable Object（`VaultObject`）。`wrangler.jsonc` 的 `migrations` 只宣告 Durable Object 的類別；資料表的 migration 在 `apps/server/src/vault/migrations.ts`，物件啟動時自動執行，只能往後加，不能改已經部署過的那幾步。
 - 帳號、passkey 與登入的 session 放在另一個 SQLite 的 Durable Object（`AccountObject`，整台伺服器一個），資料表的 migration 在 `apps/server/src/auth/account-migrations.ts`。
-- 每天的清理由 `wrangler.jsonc` 的 `triggers`（Cron Trigger）叫起來，做的事和它記得的東西在第三個 Durable Object（`CleanupObject`，整台伺服器一個）。部署時自動設定，自架也一樣，不用多做什麼。它記下的結果見 [agents/diagnostics.md](agents/diagnostics.md) 的「每天的清理」。
+- 每天的清理由 `wrangler.jsonc` 的 `triggers`（Cron Trigger）叫起來，做的事和它記得的東西在第三個 Durable Object（`CleanupObject`，整台伺服器一個）。部署時自動設定，自架也一樣，不用多做什麼。它刪了什麼見 [agents/diagnostics.md](agents/diagnostics.md) 的「每天的清理」。
 - 註冊碼（registration code）是 Worker 的 secret：`SETUP_CODE` 是「建立擁有者」碼（`/setup#<碼>`，伺服器還沒有擁有者時能用一次），`RECOVERY_CODE` 是「救回」碼（在擁有者的帳號上加一把 passkey，用一次就失效，每次救回都寫入新的）。用 `wrangler secret put` 寫入；在本機用 `wrangler dev --env-file <檔案>` 給。
 - ML-DSA 的 passkey 要 `webcrypto_modern_algorithms` 這個 compatibility flag（見 [ADR 0012](adr/0012-passkey-only-login-with-the-server-as-its-own-oauth-server.md)）。
 - `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET` 也是 Worker 的 secret，是這台伺服器自己的 Google OAuth client，用來讀 Google Calendar 的行程（見上面「Google Calendar」）。正式版用 `scripts/setup-cloudflare.sh google-calendar` 寫入，步驟和自架的相同。少了任何一個，就當作沒有這個功能。

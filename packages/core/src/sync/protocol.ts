@@ -680,7 +680,8 @@ export interface ServerVault {
   /**
    * The history of the file at `path`, newest first: the newest holds its
    * current content. A note's versions are kept for good, an attachment's
-   * older ones for 30 days. A file keeps its history when it moves.
+   * older ones for 30 days. A file keeps its history when it moves, and
+   * in the trash; when it leaves the trash, its history goes too.
    * FileNotFound: no file is there.
    */
   readonly history: (

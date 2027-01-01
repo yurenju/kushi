@@ -12,6 +12,7 @@ import { type ErrorBody, HASH_HEADER } from "@kushi/core/sync/http-server-vault.
 import { isKeptAsText, mayKeepText } from "@kushi/core/sync/kept-text.ts";
 import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "@kushi/core/sync/limits.ts";
 import type { ContentHash, Written } from "@kushi/core/sync/protocol.ts";
+import { claimAttachment } from "../cleanup/claim.ts";
 import type { Env } from "../env.ts";
 import { sha256Hex } from "../sha256.ts";
 import type { Outcome, StoredContent, VaultObject } from "../vault/vault-object.ts";
@@ -120,6 +121,7 @@ export const storeUpload = async (
       : vault.write(path, content, landing.expected, actor);
   }
   const bucket = env.ATTACHMENTS;
+  await claimAttachment(env, hash);
   if ((await bucket.head(hash)) === null) await bucket.put(hash, content, { sha256: hash });
   return landAttachment(vault, path, hash, landing, actor);
 };
@@ -158,6 +160,7 @@ const streamAttachment = async (
 ): Promise<Outcome<null>> => {
   const bucket = env.ATTACHMENTS;
   const mismatch = refused({ error: "hash_mismatch" });
+  await claimAttachment(env, hash);
   if ((await bucket.head(hash)) !== null) {
     return (await digestOf(body)).hash === hash ? { _tag: "Ok", value: null } : mismatch;
   }

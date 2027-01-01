@@ -128,20 +128,26 @@ app 和 MCP client 每次換 token 是一個 `route=token` 的請求。授權 30
 
 ### 每天的清理
 
-伺服器每天 19:30 UTC（台灣 03:30）找出沒有人用的附件，和離開垃圾桶的檔案留下的歷史版本，記一筆 `Cleanup`。現在只列出來，什麼都不刪（#708）。
+伺服器每天 19:30 UTC（台灣 03:30）刪掉過了期限的歷史版本和沒有人用的附件，記一筆 `Cleanup`。規則見 [ADR 0029](../adr/0029-unused-attachments-are-found-by-a-daily-comparison-then-deleted.md)。
 
 ```bash
 pnpm diagnostics --from 1d --kind Cleanup
 ```
 
-- `outcome`：`found` 是全部看完了，只有這一筆有下面的數量。`unfinished` 是附件太多，這次沒看完，一分鐘後自動接著看，再記一筆。`stopped` 是中途停下來，已經記下的「從什麼時候開始沒有人用」都不變，明天從頭再試。
-- `reason`：`stopped` 的原因。`noVaultList` 是問不到有哪些筆記庫，或一個都沒有，`vaultFailed` 是有一個筆記庫沒有回答（`vault` 是它的 ID），`bucketFailed` 是 R2 沒有列出內容。
+- `outcome`：`done` 是全部做完了。`unfinished` 是附件太多，這次沒看完，一分鐘後自動接著看，再記一筆。`stopped` 是中途停下來，明天從頭再試。
+- `reason`：`stopped` 的原因。
+  - `noVaultList`：問不到有哪些筆記庫，或一個都沒有。
+  - `vaultFailed`：有一個筆記庫沒有回答，`vault` 是它的 ID。
+  - `bucketFailed`：R2 沒有列出內容。這三種都沒有刪附件，「從什麼時候開始沒有人用」也不變。
+  - `tooMany`：要刪的超過 10 個，又超過全部附件的一半，所以一個都沒刪。先查是不是有筆記庫不見了（`vaults` 比實際少）。確定真的要刪，才改 `apps/server/src/cleanup/cleanup-object.ts` 的界線。
+  - `deleteFailed`：R2 刪到一半失敗，`deleted` 是已經刪掉的，剩下的明天再刪。R2 設了 bucket lock 時也會這樣。
 - `vaults`：問了幾個筆記庫。
-- `attachments`、`bytes`：R2 裡全部的附件有幾個，和全部內容的大小，包括縮圖。
-- `unused`、`unusedBytes`：沒有任何筆記庫用到的附件有幾個、共多大（連同縮圖）。已經離開垃圾桶的檔案和過期的舊版本不算有人用，即使資料庫裡的紀錄還沒清掉。
-- `due`、`dueBytes`：其中連續 30 天沒有人用的，也就是會刪掉的。30 天從清理第一次看到它沒人用開始算。
-- `versions`：離開垃圾桶的檔案留下幾筆歷史版本。同一個路徑現在有檔案，或垃圾桶裡還有從那裡刪除的檔案時，那裡的不算。
-- `steps`：`vaults` 是問筆記庫，`bucket` 是列出 R2。
+- `versions`：刪掉幾筆歷史版本，都是離開垃圾桶的檔案的。筆記庫平常有人刪檔案或看歷史版本時也會清，那些不算在裡面。
+- `attachments`、`bytes`：刪之前，R2 裡全部的附件有幾個，和全部內容的大小，包括縮圖。
+- `unused`、`unusedBytes`：其中沒有任何筆記庫用到的有幾個、共多大（連同縮圖）。
+- `due`、`dueBytes`：沒有人用的裡面，連續 30 天都是這樣、這次要刪的。30 天從清理第一次看到它沒人用開始算，中間有人上傳同樣的內容就重新算。
+- `deleted`、`deletedBytes`：實際刪掉的。
+- `steps`：`vaults` 是問筆記庫，`bucket` 是列出 R2，`delete` 是刪附件。
 - 某一天一筆都沒有，就是排程沒有跑，或清理遇到沒接住的例外：到 Cloudflare 的 Observability 分頁看那個時間。
 
 ### Google Calendar 的行程

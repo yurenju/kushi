@@ -1,5 +1,5 @@
-// The daily cleanup (清理): has each vault forget what it keeps no longer, and
-// deletes from R2 the attachments no vault has used for 30 days (ADR 0029).
+// The daily cleanup (清理): deletes from R2 the attachments no vault has used
+// for 30 days, and has each vault forget what it keeps no longer (ADR 0029).
 // R2 is shared by every vault, by content, so no vault can tell this alone:
 // each is asked what it uses, and what R2 has is held against that, all of it
 // again each day, so a mistake is not kept. What is deleted cannot be brought
@@ -31,6 +31,8 @@ const DELETED_AT_ONCE = 1000;
 const MANY = 10;
 /** How long after a go that did not get through everything the next one starts. */
 const NEXT_GO_MS = 60_000;
+/** How long R2 may still do a delete it did not answer: far longer than any request lasts. */
+const IN_DOUBT_MS = 60 * 60 * 1000;
 
 /** The cleanup's schema; append only, as a vault's (`VAULT_MIGRATIONS`). */
 const CLEANUP_MIGRATIONS: readonly Migration[] = [
@@ -52,27 +54,25 @@ const CLEANUP_MIGRATIONS: readonly Migration[] = [
     );
     sql.exec("CREATE TABLE found (hash TEXT PRIMARY KEY, size INTEGER NOT NULL) WITHOUT ROWID");
   },
+  (sql) => {
+    // What R2 was asked to delete and has not said it did: a request that
+    // failed, or that a restart cut off, may still come through.
+    sql.exec(
+      "CREATE TABLE in_doubt (hash TEXT PRIMARY KEY, asked_at INTEGER NOT NULL) WITHOUT ROWID",
+    );
+  },
 ];
 
 type Way = { after: string; attachments: number; bytes: number };
 
-/**
- * What the vaults use together, or which of them did not tell; no `vault` when there is none to ask.
- * `versions` of the history went in those that told.
- */
+/** What the vaults use together, or which of them did not tell; no `vault` when there is none to ask. */
 type InUse =
   | {
       readonly _tag: "Told";
       readonly hashes: ReadonlySet<ContentHash>;
-      readonly versions: number;
-      readonly vaults: number;
+      readonly vaults: readonly string[];
     }
-  | {
-      readonly _tag: "Untold";
-      readonly vault?: string;
-      readonly versions: number;
-      readonly vaults: number;
-    };
+  | { readonly _tag: "Untold"; readonly vault?: string; readonly vaults: number };
 
 /** The hash of the attachment the object at `key` in R2 is, or is the thumbnail of. */
 const attachmentOf = (key: string): ContentHash | undefined =>
@@ -111,19 +111,14 @@ export class CleanupObject extends DurableObject {
     operation.step("vaults");
     // Each go asks again: what was not used in the one before may be by now.
     const inUse = await this.inUse(hashes);
-    const { vaults, versions } = inUse;
     if (inUse._tag === "Untold") {
       this.startOver();
       const reason = inUse.vault === undefined ? "noVaultList" : "vaultFailed";
-      operation.end({
-        outcome: "stopped",
-        reason,
-        vaults,
-        versions,
-        vault: diagnosticId(inUse.vault),
-      });
+      const vault = diagnosticId(inUse.vault);
+      operation.end({ outcome: "stopped", reason, vaults: inUse.vaults, vault });
       return;
     }
+    const vaults = inUse.vaults.length;
     operation.step("bucket");
     for (let page = 0; page < pages; page += 1) {
       const { after } = this.way();
@@ -133,28 +128,41 @@ export class CleanupObject extends DurableObject {
       );
       if (listed._tag === "Err") {
         this.startOver();
-        operation.end({ outcome: "stopped", reason: "bucketFailed", vaults, versions });
+        operation.end({ outcome: "stopped", reason: "bucketFailed", vaults });
         return;
       }
       this.pass(listed.value.objects, inUse.hashes);
       if (!listed.value.truncated) {
-        const counts = { ...this.conclude(inUse.hashes), vaults, versions };
+        const counts = { ...this.conclude(inUse.hashes), vaults };
         if (counts.due > MANY && counts.due > counts.attachments / 2) {
           operation.end({ outcome: "stopped", reason: "tooMany", ...counts });
           return;
         }
         operation.step("delete");
+        // Only now that nothing speaks against deleting: this is for good too.
+        const { versions, failed: vault } = await this.cleanVaults(inUse.vaults);
+        if (vault !== undefined) {
+          operation.end({
+            outcome: "stopped",
+            reason: "vaultFailed",
+            vault: diagnosticId(vault),
+            ...counts,
+            versions,
+          });
+          return;
+        }
         const { failed, ...deleted } = await this.deleteDue();
         operation.end({
           ...(failed ? { outcome: "stopped", reason: "deleteFailed" } : { outcome: "done" }),
           ...counts,
           ...deleted,
+          versions,
         });
         return;
       }
     }
     await this.ctx.storage.setAlarm(Date.now() + NEXT_GO_MS);
-    operation.end({ outcome: "unfinished", vaults, versions });
+    operation.end({ outcome: "unfinished", vaults });
   }
 
   /** What R2 is deleting right now, and when that is over. */
@@ -164,11 +172,33 @@ export class CleanupObject extends DurableObject {
 
   /**
    * A vault is about to use the attachment `hash` (`claimAttachment`): it is
-   * not unused any more, and if it was being deleted, it is gone when this ends.
+   * not unused any more, and if it is being deleted, this waits for that. Gives
+   * whether it may still go from R2, though it is there: then it is to be
+   * written again.
    */
-  async claim(hash: ContentHash): Promise<void> {
+  async claim(hash: ContentHash): Promise<boolean> {
     while (this.deleting?.hashes.has(hash) === true) await this.deleting.over;
     this.sql.exec("DELETE FROM unused WHERE hash = ?", hash);
+    return this.sql.exec("SELECT 1 FROM in_doubt WHERE hash = ?", hash).toArray().length > 0;
+  }
+
+  /**
+   * Has every vault forget what it keeps no longer. Gives how many history
+   * versions went, and the vault that failed, if one did.
+   */
+  private async cleanVaults(
+    vaults: readonly string[],
+  ): Promise<{ versions: number; failed?: string }> {
+    let versions = 0;
+    for (const id of vaults) {
+      const cleaned = await fromPromise(
+        () => this.env.VAULT.get(this.env.VAULT.idFromName(id)).cleanUp(),
+        () => undefined,
+      );
+      if (cleaned._tag === "Err") return { versions, failed: id };
+      versions += cleaned.value;
+    }
+    return { versions };
   }
 
   /**
@@ -178,7 +208,9 @@ export class CleanupObject extends DurableObject {
   private async deleteDue() {
     const gone = { deleted: 0, deletedBytes: 0 };
     const bucket = this.env.ATTACHMENTS;
-    const until = keptSince(Date.now());
+    const now = Date.now();
+    const until = keptSince(now);
+    this.sql.exec("DELETE FROM in_doubt WHERE asked_at < ?", now - IN_DOUBT_MS);
     const kinds = await fromPromise(
       () => bucket.list({ prefix: THUMBNAILS, delimiter: "/" }),
       () => undefined,
@@ -194,6 +226,9 @@ export class CleanupObject extends DurableObject {
         )
         .toArray();
       if (due.length === 0) return { ...gone, failed: false };
+      for (const { hash } of due) {
+        this.sql.exec("INSERT OR REPLACE INTO in_doubt (hash, asked_at) VALUES (?, ?)", hash, now);
+      }
       const deleting = fromPromise(
         () => bucket.delete(due.flatMap(({ hash }) => places.map((place) => place + hash))),
         () => undefined,
@@ -204,6 +239,7 @@ export class CleanupObject extends DurableObject {
       // What is still there is due the next day too.
       if (deleted._tag === "Err") return { ...gone, failed: true };
       for (const { hash, size } of due) {
+        this.sql.exec("DELETE FROM in_doubt WHERE hash = ?", hash);
         this.sql.exec("DELETE FROM unused WHERE hash = ?", hash);
         gone.deleted += 1;
         gone.deletedBytes += size;
@@ -212,7 +248,7 @@ export class CleanupObject extends DurableObject {
   }
 
   /**
-   * Has every vault forget what it keeps no longer, then asks it which attachments it uses, `limit` at a time; one that
+   * Asks every vault which attachments it uses, `limit` at a time; one that
    * does not tell ends it. So does a server with no vault at all: more likely
    * its accounts are lost, and then everything would look unused.
    */
@@ -222,18 +258,11 @@ export class CleanupObject extends DurableObject {
       () => undefined,
     );
     if (listed._tag === "Err" || listed.value.length === 0) {
-      return { _tag: "Untold", vaults: 0, versions: 0 };
+      return { _tag: "Untold", vaults: 0 };
     }
     const hashes = new Set<ContentHash>();
-    let versions = 0;
     for (const [told, id] of listed.value.entries()) {
       const vault = this.env.VAULT.get(this.env.VAULT.idFromName(id));
-      const cleaned = await fromPromise(
-        () => vault.cleanUp(),
-        () => undefined,
-      );
-      if (cleaned._tag === "Err") return { _tag: "Untold", vault: id, vaults: told, versions };
-      versions += cleaned.value;
       let after: string | undefined = "";
       while (after !== undefined) {
         const from: string = after;
@@ -241,12 +270,12 @@ export class CleanupObject extends DurableObject {
           () => vault.attachmentsInUse(from, limit),
           () => undefined,
         );
-        if (page._tag === "Err") return { _tag: "Untold", vault: id, vaults: told, versions };
+        if (page._tag === "Err") return { _tag: "Untold", vault: id, vaults: told };
         for (const hash of page.value.hashes) hashes.add(hash);
         after = page.value.more ? page.value.hashes.at(-1) : undefined;
       }
     }
-    return { _tag: "Told", hashes, versions, vaults: listed.value.length };
+    return { _tag: "Told", hashes, vaults: listed.value };
   }
 
   /** Forgets the way under way: the next go starts from the first object again. */

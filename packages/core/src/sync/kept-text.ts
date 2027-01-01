@@ -19,7 +19,7 @@ export const mayKeepText = (path: string, limits: SizeLimits, size?: number): bo
  * Whether `content` at `path` is kept as text in the vault: UTF-8, in a file
  * that may be. The task store is written again with every task ticked, and a
  * canvas with every few seconds of drawing on it, so in R2 each write would
- * stay for good. Over a note's limit, which is what a row
+ * stay for months. Over a note's limit, which is what a row
  * holds, it goes to R2 all the same; a note that large is refused before
  * (`exceededLimit`).
  */

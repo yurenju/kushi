@@ -1034,6 +1034,20 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       expect(await versionTexts(server, "a.md")).toEqual(["三", "二", "一"]);
     });
 
+    test("a file in the trash keeps its history when a folder made at its path moves", async () => {
+      const server = await open({ files: {} });
+      unwrap(await server.create(notePath("a.md"), bytes("一")));
+      unwrap(await server.deleteFile(notePath("a.md"), await versionAt(server, "a.md")));
+      unwrap(await server.createFolder(notePath("a.md")));
+      unwrap(await server.move(notePath("a.md"), notePath("b.md"), { links: "keep" }));
+      await later(DAY);
+
+      const [trashed] = unwrap(await server.trash());
+      unwrap(await server.restoreTrashed(trashed?.id ?? panic("nothing in the trash")));
+
+      expect(await versionTexts(server, "a.md")).toEqual(["一", "一"]);
+    });
+
     test("a file in the trash keeps its history where it was when the folder it was in moves", async () => {
       const server = await open({ files: { "旅行/b.md": "留著" } });
       unwrap(await server.create(notePath("旅行/a.md"), bytes("一")));

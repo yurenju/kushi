@@ -137,9 +137,9 @@ pnpm diagnostics --from 1d --kind Cleanup
 - `outcome`：`done` 是全部做完了。`unfinished` 是附件太多，這次沒看完，一分鐘後自動接著看，再記一筆。`stopped` 是中途停下來，明天從頭再試。
 - `reason`：`stopped` 的原因。
   - `noVaultList`：問不到有哪些筆記庫，或一個都沒有。
-  - `vaultFailed`：有一個筆記庫沒有回答，`vault` 是它的 ID。
-  - `bucketFailed`：R2 沒有列出內容。這三種都沒有刪附件，「從什麼時候開始沒有人用」也不變。
-  - `tooMany`：要刪的超過 10 個，又超過全部附件的一半，所以一個都沒刪。先查是不是有筆記庫不見了（`vaults` 比實際少）。確定真的要刪，才改 `apps/server/src/cleanup/cleanup-object.ts` 的界線。
+  - `vaultFailed`：有一個筆記庫沒有回答，`vault` 是它的 ID。有 `versions` 時，是已經開始刪歷史版本才失敗，附件還沒開始刪；沒有就是什麼都沒刪。
+  - `bucketFailed`：R2 沒有列出內容。「從什麼時候開始沒有人用」不變。
+  - `tooMany`：要刪的超過 10 個，又超過全部附件的一半，所以什麼都沒刪。先查是不是有筆記庫不見了（`vaults` 比實際少）。確定真的要刪，才改 `apps/server/src/cleanup/cleanup-object.ts` 的界線。
   - `deleteFailed`：R2 刪到一半失敗，`deleted` 是已經刪掉的，剩下的明天再刪。R2 設了 bucket lock 時也會這樣。
 - `vaults`：問了幾個筆記庫。
 - `versions`：刪掉幾筆歷史版本，都是離開垃圾桶的檔案的。筆記庫平常有人刪檔案或看歷史版本時也會清，那些不算在裡面。
@@ -147,7 +147,7 @@ pnpm diagnostics --from 1d --kind Cleanup
 - `unused`、`unusedBytes`：其中沒有任何筆記庫用到的有幾個、共多大（連同縮圖）。
 - `due`、`dueBytes`：沒有人用的裡面，連續 30 天都是這樣、這次要刪的。30 天從清理第一次看到它沒人用開始算，中間有人上傳同樣的內容就重新算。
 - `deleted`、`deletedBytes`：實際刪掉的。
-- `steps`：`vaults` 是問筆記庫，`bucket` 是列出 R2，`delete` 是刪附件。
+- `steps`：`vaults` 是問筆記庫，`bucket` 是列出 R2，`delete` 是刪歷史版本和附件。
 - 某一天一筆都沒有，就是排程沒有跑，或清理遇到沒接住的例外：到 Cloudflare 的 Observability 分頁看那個時間。
 
 ### Google Calendar 的行程

@@ -12,11 +12,11 @@ export const cleanup = {
    */
   outcome: field.oneOf(["done", "unfinished", "stopped"]),
   /**
-   * Why it stopped. Before it changed anything it knew of R2: the accounts
-   * told of no vault, a vault (the event's `vault`) did not tell what it uses,
-   * or R2 did not list what it has. After: what is due is so much of all there
-   * is that something else must be wrong, and none of it was deleted; or R2
-   * did not delete, and `deleted` is how far it got.
+   * Why it stopped. With nothing deleted: the accounts told of no vault, a
+   * vault (the event's `vault`) did not tell what it uses, R2 did not list what
+   * it has, or so much of all there is was due that something else must be
+   * wrong. On the way: a vault did not forget what it keeps no longer (there is
+   * `versions` then), or R2 did not delete, and `deleted` is how far it got.
    */
   reason: field.optional(
     field.oneOf(["noVaultList", "vaultFailed", "bucketFailed", "tooMany", "deleteFailed"]),
@@ -38,6 +38,6 @@ export const cleanup = {
   /** How many history versions (歷史版本) were deleted, of files that left the trash. */
   versions: field.optional(field.number),
   durationMs: field.number,
-  /** Asking the vaults, going through R2, then deleting from it. */
+  /** Asking the vaults, going through R2, then deleting from both. */
   steps: field.optional(field.steps(["vaults", "bucket", "delete"])),
 };

@@ -529,9 +529,9 @@ export class VaultObject extends DurableObject {
       const text = decodeUtf8(content);
       if (text._tag === "Ok") return { hash, text: text.value };
     }
-    const bucket = this.env.ATTACHMENTS;
-    await claimAttachment(this.env, hash);
-    if ((await bucket.head(hash)) === null) await bucket.put(hash, content);
+    if (!(await claimAttachment(this.env, hash))) {
+      await this.env.ATTACHMENTS.put(hash, content, { sha256: hash });
+    }
     return { hash, text: null };
   }
 
@@ -705,17 +705,24 @@ export class VaultObject extends DurableObject {
 
   /**
    * The first `limit` of the attachments the vault uses, by their hashes after
-   * `after`, in order, and whether there are more: those at a path, in the
-   * trash or in the history.
+   * `after`, in order, and whether there are more: those at a path, in the trash, or in the
+   * history of a file that is at its path or in the trash. What `purge` takes
+   * away the next time it runs uses nothing any more.
+   * For the daily cleanup (清理), which asks; nothing here changes.
    */
   attachmentsInUse(after: string, limit: number): { hashes: ContentHash[]; more: boolean } {
+    const since = keptSince(Date.now());
     const hashes = this.sql
       .exec<{ hash: string }>(
         `SELECT hash FROM (
            SELECT hash FROM files WHERE kind = 'file' AND text IS NULL
-           UNION SELECT hash FROM trash WHERE text IS NULL
-           UNION SELECT hash FROM history WHERE text IS NULL
+           UNION SELECT hash FROM trash WHERE text IS NULL AND deleted_at >= ?
+           UNION SELECT hash FROM history WHERE text IS NULL AND NOT ${LEFT_BEHIND}
+             AND (saved_at >= ? OR seq IN (SELECT MAX(seq) FROM history GROUP BY path))
          ) WHERE hash > ? ORDER BY hash LIMIT ?`,
+        since,
+        since,
+        since,
         after,
         limit + 1,
       )
@@ -861,7 +868,7 @@ export class VaultObject extends DurableObject {
     // Everything inside sorts between "<from>/" and "<from>0" ('0' follows '/').
     for (const [table, column, only = ""] of [
       // Before the files, by which it tells which to move.
-      ["history", "path", "AND path IN (SELECT path FROM files)"],
+      ["history", "path", "AND path IN (SELECT path FROM files WHERE kind = 'file')"],
       ["files", "path"],
       ["links", "source"],
       ["publishing_attempts", "note"],
@@ -1789,8 +1796,8 @@ export class VaultObject extends DurableObject {
       for (const { hash, content } of tried.unstored) {
         const put = await fromPromise(
           async () => {
-            await claimAttachment(this.env, hash);
-            return this.env.ATTACHMENTS.put(hash, content, { sha256: hash });
+            if (await claimAttachment(this.env, hash)) return;
+            await this.env.ATTACHMENTS.put(hash, content, { sha256: hash });
           },
           () => undefined,
         );
@@ -1917,7 +1924,7 @@ export class VaultObject extends DurableObject {
       );
       if (unstored.length > 0) return { _tag: "R2", unread: [], texts: [], unstored };
       this.addFolders(place.value, device);
-      // Where it goes, as in `storeFile`.
+      // As in `storeFile`, for all the paths it may go to.
       this.sql.exec(`DELETE FROM history WHERE ${LEFT_BEHIND}`, keptSince(Date.now()));
       this.moveRows(from, to);
       // Renamed to a note, or from one: only a note's links are in the index.

@@ -494,6 +494,44 @@ test("when a vault does not answer, what is due stays", async () => {
   expect(await stored()).toEqual([hash]);
 });
 
+test.each(["vaultFailed", "bucketFailed"])(
+  "stopped by %s, no history is gone either",
+  async (reason) => {
+    const [one, other] = [await newVault(), await newVault()];
+    await put(one.vault, "note.md", "text");
+    await remove(one.vault, "note.md");
+    later(31 * DAY);
+    if (reason === "bucketFailed") {
+      vi.spyOn(env.ATTACHMENTS, "list").mockRejectedValue(new Error("R2 is down"));
+    } else {
+      await runInDurableObject(other.vault, (_vault, { storage }) => {
+        storage.sql.exec("DROP TABLE trash");
+      });
+    }
+
+    expect(await clean()).toMatchObject({ outcome: "stopped", reason });
+
+    const versions = await runInDurableObject(one.vault, (_vault, { storage: { sql } }) =>
+      sql.exec("SELECT path FROM history").toArray(),
+    );
+    expect(versions).toEqual([{ path: "note.md" }]);
+  },
+);
+
+test("R2 deleting late what it said it did not, the same content uploaded meanwhile was written again", async () => {
+  const { id, vault } = await newVault();
+  const hash = await makeDue(vault);
+  token = await freshToken();
+  vi.spyOn(env.ATTACHMENTS, "delete").mockRejectedValueOnce(new Error("R2 took too long"));
+  expect(await clean()).toMatchObject({ reason: "deleteFailed" });
+  const before = await env.ATTACHMENTS.head(hash);
+
+  await upload(id, "again.png", true);
+
+  expect((await env.ATTACHMENTS.head(hash))?.version).not.toBe(before?.version);
+  expect(await download(id, "again.png")).toBe(PICTURE);
+});
+
 test("too much for one go, it goes on by itself where it was, and tells of all at the end", async () => {
   const { vault } = await newVault();
   for (const name of ["a", "b", "c", "d", "e"]) await put(vault, `${name}.png`, name);

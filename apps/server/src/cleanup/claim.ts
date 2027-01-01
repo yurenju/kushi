@@ -7,9 +7,12 @@ import type { Env } from "../env.ts";
 export const cleanupObject = (env: Env) => env.CLEANUP.get(env.CLEANUP.idFromName("cleanup"));
 
 /**
- * Tells the cleanup that a vault is about to use the attachment `hash`. Only
- * after this is what R2 says of it to be relied on: when it is there then, it
- * stays for 30 days at least, long after the vault has recorded it.
+ * Tells the cleanup that a vault is about to use the attachment `hash`, and
+ * gives whether R2 has it; if not, it is to be put there. Only after this can
+ * R2 be relied on: what it has then stays for 30 days at least, long after the
+ * vault has recorded it.
  */
-export const claimAttachment = (env: Env, hash: ContentHash): Promise<void> =>
-  cleanupObject(env).claim(hash);
+export const claimAttachment = async (env: Env, hash: ContentHash): Promise<boolean> => {
+  const mayStillGo = await cleanupObject(env).claim(hash);
+  return !mayStillGo && (await env.ATTACHMENTS.head(hash)) !== null;
+};

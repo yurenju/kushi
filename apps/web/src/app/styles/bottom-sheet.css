@@ -105,6 +105,12 @@
     font: var(--ui-body);
   }
 
+  & .menu-heading {
+    padding: var(--space-3) var(--page-margin) var(--space-1);
+    font: var(--ui-group);
+    color: var(--ink);
+  }
+
   /* From where the names start, not from edge to edge. */
   & .menu-separator {
     margin-inline: var(--page-margin);

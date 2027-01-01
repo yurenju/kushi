@@ -42,7 +42,9 @@ const expectSeenAt = (element: Element, place: ReturnType<typeof look>) => {
   expect(seen.left).toBeCloseTo(place.left, 0);
   expect(seen.top).toBeCloseTo(place.top, 0);
 };
-const noteMenuButton = () => find('button[aria-label="這篇筆記的選單"]');
+/** ⋯, or on a phone 更多. */
+const noteMenuButton = () =>
+  find('button[aria-label="這篇筆記的選單"], .phone-bar > button:last-of-type');
 const item = (name: string) =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
     (each) => each.closest("[data-leaving]") === null && each.textContent.startsWith(name),
@@ -245,12 +247,12 @@ describe("a Bottom Sheet", () => {
     holdMotion(0.5);
     const { top } = { top: 844 - sheet.offsetHeight };
     await mouse.down(200, top + 10);
-    await mouse.move(200, top + 160);
-    expect(look(sheet).top).toBeCloseTo(top + 150, 0);
-    await mouse.up(200, top + 160);
+    await mouse.move(200, top + 310);
+    expect(look(sheet).top).toBeCloseTo(top + 300, 0);
+    await mouse.up(200, top + 310);
     await expect.poll(() => isThere(".bottom-sheet[open]")).toBe(false);
     holdMotion(0);
-    expect(look(leaving()).top).toBeCloseTo(top + 150, 0);
+    expect(look(leaving()).top).toBeCloseTo(top + 300, 0);
     await gone();
   });
 

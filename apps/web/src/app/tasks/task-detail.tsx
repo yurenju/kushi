@@ -1,12 +1,13 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
-import type { Task } from "@kushi/core/core/tasks/index.ts";
+import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
 import { removeTask } from "@kushi/core/workflows/tasks/remove-task.ts";
 import { useNotices } from "../notice/notices.ts";
 import { usePageMenuSlot } from "../panes/page-menu-slot.ts";
 import { useOpening } from "../panes/panes.tsx";
 import { useLeaving } from "../shell/leaving.ts";
+import { useOfferPageMenu } from "../shell/page-menu.ts";
 import { focusOnPage, useHeadingFocus } from "../shell/page-focus.ts";
 import { sayDeleted } from "./delete-task.ts";
 import { FolderNotice } from "./folder-notice.tsx";
@@ -15,7 +16,7 @@ import { useTaskBack } from "./task-back.ts";
 import { TaskDescription, type TaskDescriptionHandle } from "./task-description.tsx";
 import { focusOnTasks } from "./task-focus.ts";
 import { TaskHead, TaskSubtasks } from "./task-head.tsx";
-import { MenuOfTask } from "./task-menu.tsx";
+import { MenuOfTask, menuOfTask } from "./task-menu.tsx";
 import type { TaskListProps } from "./task-row.tsx";
 import { taskNoticesIn } from "./task-notices.ts";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -129,6 +130,9 @@ const TaskOnPage = (props: {
   const description = useRef<TaskDescriptionHandle>(null);
   const editable = list.onSetStatus !== undefined;
   const edited = editing.taskId === task.id;
+  useOfferPageMenu(
+    editable ? { title: taskName(task), groups: menuOfTask(task, list) } : undefined,
+  );
   useLeaving(page, edited, () => void editing.finish());
 
   const state = folders.stateOf(task);

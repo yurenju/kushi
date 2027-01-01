@@ -224,7 +224,8 @@
   --small-control: 34px;
   --small-control-reach: calc((var(--touch-target) - var(--small-control)) / 2);
   --compact-width: 720px;
-  --new-note-size: 56px;
+  /* The buttons at the bottom of a phone's page: an icon and a word under it. */
+  --phone-bar-height: 60px;
   /* What a phone's notch, rounded corners and home bar take of the window's
      edges, over which the page goes too (viewport-fit=cover in index.html). */
   --safe-top: env(safe-area-inset-top, 0px);

@@ -211,7 +211,9 @@ describe("a tap on one", () => {
 
   test("the system's back goes up one at a time, then to the list, then leaves it", async () => {
     const app = await openTasks(balcony(), "/");
-    await userEvent.click(page.getByRole("banner").getByRole("link", { name: "任務" }));
+    await userEvent.click(
+      page.getByRole("navigation", { name: "主要按鈕" }).getByRole("link", { name: "任務" }),
+    );
     await open();
     await open("把東西買齊");
     await open("量長寬");
@@ -245,7 +247,7 @@ describe("a tap on one", () => {
     await openTasks(balcony());
     await open();
     await open("把東西買齊");
-    await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
     await userEvent.click(page.getByRole("menuitem", { name: "刪除" }));
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
     await expect.element(page.getByText("已刪除「把東西買齊」和底下 3 個任務")).toBeVisible();

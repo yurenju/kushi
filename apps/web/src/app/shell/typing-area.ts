@@ -4,9 +4,9 @@ import { inPhoneLayout } from "./phone-layout.ts";
 import { onTouchScreen } from "./touch-screen.ts";
 import { onVisibleAreaChange, zoomedIn } from "./visible-area.ts";
 
-/** What floats over the bottom of the note in `pane`: notices and the update bar, and what is of 重複的字詞 there. */
+/** What floats over the bottom of the note in `pane`: notices, the update bar and a phone's buttons, and what is of 重複的字詞 there. */
 const floating = (pane: HTMLElement | null): readonly Element[] => [
-  ...document.querySelectorAll(".notice-area, .update-bar"),
+  ...document.querySelectorAll(".notice-area, .update-bar, .phone-bar"),
   ...(pane?.parentElement?.querySelectorAll(":scope > :is(.repeated-words-bar, .word-step)") ?? []),
 ];
 

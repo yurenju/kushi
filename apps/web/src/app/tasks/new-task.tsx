@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { type Day, type Tag, withTag, writtenTag } from "@kushi/core/core/tasks/index.ts";
-import { PlusIcon } from "../icons.tsx";
+import { useOfferCommands } from "../shell/commands.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { AddTaskSheet } from "./add-task-sheet.tsx";
 import { TaskInput } from "./task-input.tsx";
@@ -17,8 +17,8 @@ export type TaskDraft = { readonly title: string; readonly day: Day | null };
 export const NO_DRAFT: TaskDraft = { title: "", day: null };
 
 /**
- * Adding tasks on the task page: a box at its top or, in the phone layout, ＋
- * at the bottom right and its Bottom Sheet. What is typed is kept above both,
+ * Adding tasks on the task page: a box at its top or, in the phone layout,
+ * 新增 at the bottom (`PhoneBar`) and its Bottom Sheet. What is typed is kept above both,
  * by the page, so it stays as the window crosses 720px and when the sheet is
  * closed; only leaving the page, or adding it, lets go of it.
  */
@@ -36,7 +36,10 @@ export const NewTask = (props: {
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Whether the box takes over from a sheet that was open, and the focus with it. */
   const [takesOver, setTakesOver] = useState(false);
-  const plus = useRef<HTMLButtonElement>(null);
+  // Over what 新增任務 does elsewhere: here it has the tag, and what was typed before.
+  useOfferCommands(
+    useMemo(() => (phone ? { newTask: () => setSheetOpen(true) } : undefined), [phone]),
+  );
 
   const [laidOutAsPhone, setLaidOutAsPhone] = useState(phone);
   if (phone !== laidOutAsPhone) {
@@ -64,17 +67,7 @@ export const NewTask = (props: {
   return (
     <>
       {notice}
-      <button
-        ref={plus}
-        type="button"
-        className="add-button"
-        aria-label={t(tasksMessages.addTask)}
-        aria-haspopup="dialog"
-        onClick={() => setSheetOpen(true)}
-      >
-        <PlusIcon />
-      </button>
-      {sheetOpen && <AddTaskSheet {...typed} opener={plus} onClose={() => setSheetOpen(false)} />}
+      {sheetOpen && <AddTaskSheet {...typed} onClose={() => setSheetOpen(false)} />}
     </>
   );
 };

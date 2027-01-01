@@ -326,22 +326,22 @@ describe("a phone", () => {
   test.each([
     {
       language: "en",
-      icons: ["Browse folders", "Search", "New note"],
+      icons: ["Browse folders", "New note"],
+      buttons: ["Today", "Tasks", "Search", "More"],
       back: "Up one folder",
-      menu: "Folder menu",
       contents: "Folder contents",
-      noteMenu: "Note menu",
+      more: "More",
       items: ["Rename", "Move to…"],
       breadcrumb: "Breadcrumb",
       folder: "Open the menu of “Work”",
     },
     {
       language: "ja",
-      icons: ["フォルダ一覧", "検索", "新規ノート"],
+      icons: ["フォルダ一覧", "新規ノート"],
+      buttons: ["今日", "タスク", "検索", "その他"],
       back: "上のフォルダに戻る",
-      menu: "このフォルダのメニュー",
       contents: "フォルダの内容",
-      noteMenu: "このノートのメニュー",
+      more: "その他",
       items: ["名前を変更", "移動…"],
       breadcrumb: "パンくずリスト",
       folder: "「Work」のメニューを開く",
@@ -353,17 +353,18 @@ describe("a phone", () => {
     for (const name of said.icons) {
       await expect.element(page.getByLabelText(name, { exact: true })).toBeVisible();
     }
+    expect(textsOf(".phone-bar-button").filter((_, index) => index !== 3)).toEqual(said.buttons);
     expect(await otherLanguageIn()).toEqual([]);
     await router.navigate({ to: "/f/$", params: { _splat: "Work" } });
     await expect.element(page.getByLabelText(said.back, { exact: true })).toBeVisible();
     await expect.element(page.getByLabelText(said.contents, { exact: true })).toBeVisible();
-    await userEvent.click(button(said.menu));
+    await userEvent.click(button(said.more));
     expect(await otherLanguageIn()).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await router.navigate({ to: "/n/$", params: { _splat: "Work/Plan.md" } });
     expect(addressOf(router)).toBe("/n/Work/Plan.md");
     await expect.element(button(said.folder)).toBeVisible();
-    await userEvent.click(button(said.noteMenu));
+    await userEvent.click(button(said.more));
     for (const name of said.items) await expect.element(item(name)).toBeVisible();
     expect(await otherLanguageIn()).toEqual([]);
     await showOnComputer();

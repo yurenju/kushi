@@ -344,11 +344,11 @@ describe("in the phone layout", () => {
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
-  test("the note's ⋯ is of the task by its title", async () => {
+  test("更多 is of the task by its title", async () => {
     await showOnPhone();
     await openMainNote();
-    await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
-    const sheet = page.getByRole("dialog", { name: "這篇筆記的選單" });
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
+    const sheet = page.getByRole("dialog", { name: "更多" });
     await expect.element(sheet.getByText("陽台種菜", { exact: true })).toBeVisible();
     await expect.element(sheet.getByText("README")).not.toBeInTheDocument();
   });

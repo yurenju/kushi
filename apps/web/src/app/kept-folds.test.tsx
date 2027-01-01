@@ -274,7 +274,7 @@ describe("the commands", () => {
   test("on a phone they are in the menu from the bottom", async () => {
     await showOnPhone();
     await openAppOn(notes(), "/n/甲.md");
-    await userEvent.click(menu());
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
     await userEvent.click(inMenu("全部收合"));
     await expect.poll(() => folded()).toEqual(["旅行", "交通", "租車", "行李"]);
   });

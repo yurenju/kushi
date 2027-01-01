@@ -63,7 +63,17 @@ export const TaskMenu = (props: {
   </ItemsMenuButton>
 );
 
-/** The ⋯ of the task a page is of, doing what the rows there do. */
+/** What is in the menu of the task a page is of, doing what the rows there do. */
+export const menuOfTask = (task: Task, list: Omit<TaskListProps, "onGoTo">) =>
+  taskActions(task, {
+    onSetStatus: (status) => list.onSetStatus?.(task, status),
+    onMove: () => list.onMove(task),
+    onLink: () => list.folders.onLink(task),
+    onUnlink: () => list.folders.onUnlink(task),
+    onDelete: () => list.onDelete(task),
+  });
+
+/** The ⋯ of the task a page is of (`menuOfTask`). */
 export const MenuOfTask = (props: {
   readonly className?: string;
   readonly task: Task;

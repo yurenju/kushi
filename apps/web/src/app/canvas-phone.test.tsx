@@ -97,7 +97,7 @@ describe.runIf(inChromium)("on a phone", () => {
     // From where it is, and back.
     await touchDrag(to, { x: to.x, y: to.y + 40 });
     await expect.poll(() => body()?.scrollTop).toBeCloseTo(50 / view.zoom, 0);
-    const under = toClient({ x: 150, y: 400 });
+    const under = toClient({ x: 150, y: 340 });
     await touchDrag(under, { x: under.x, y: under.y - 60 });
     await expect.poll(() => canvasSnapshot().view.y).toBeCloseTo(view.y + 60 / view.zoom, 0);
     expect(body()?.scrollTop).toBeCloseTo(50 / view.zoom, 0);

@@ -625,6 +625,13 @@
   inset-block-end: calc(var(--space-4) + var(--safe-bottom));
   inset-inline-start: var(--space-4);
   display: flex;
+
+  /* Over the buttons. */
+  @media screen and (width < 720px) {
+    inset-block-end: var(--above-corner);
+    inset-inline-start: var(--page-margin);
+  }
+
   align-items: center;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);

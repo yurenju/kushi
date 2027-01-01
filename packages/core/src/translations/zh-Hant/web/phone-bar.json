@@ -1,0 +1,22 @@
+{
+  "label": {
+    "from": "Main buttons",
+    "text": "主要按鈕"
+  },
+  "findCard": {
+    "from": "Find card",
+    "text": "找卡片"
+  },
+  "add": {
+    "from": "New",
+    "text": "新增"
+  },
+  "more": {
+    "from": "More",
+    "text": "更多"
+  },
+  "goTo": {
+    "from": "Go to",
+    "text": "前往"
+  }
+}

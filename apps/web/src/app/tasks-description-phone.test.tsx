@@ -104,7 +104,7 @@ describe("title and description are kept in one change before", () => {
     }
     if (how === "標成已取消") {
       stopTyping();
-      await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+      await userEvent.click(page.getByRole("button", { name: "更多" }));
       await userEvent.click(page.getByRole("menuitem", { name: "標成已取消" }));
     }
     await expect.element(titleBox()).not.toBeInTheDocument();

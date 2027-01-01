@@ -1,0 +1,30 @@
+import type { PhonePage } from "./phone-page.ts";
+
+/** A button at the bottom of the phone layout (底部按鈕). */
+export type BarButton =
+  | "today"
+  | "tasks"
+  | "outline"
+  | "findCard"
+  | "search"
+  | "newNote"
+  | "newTask"
+  | "edit"
+  | "more";
+
+const BUTTONS: Readonly<Record<PhonePage, readonly BarButton[]>> = {
+  list: ["today", "tasks", "search", "newNote", "more"],
+  folder: ["today", "tasks", "search", "newNote", "more"],
+  tasks: ["today", "tasks", "search", "newTask", "more"],
+  week: ["today", "tasks", "search", "newTask", "more"],
+  month: ["today", "tasks", "search", "newTask", "more"],
+  note: ["today", "tasks", "search", "more"],
+  mainNote: ["today", "tasks", "search", "more"],
+  day: ["today", "tasks", "search", "more"],
+  task: ["today", "tasks", "search", "more"],
+  canvas: ["today", "findCard", "search", "more"],
+  other: ["today", "tasks", "search", "more"],
+};
+
+/** The buttons of `page`, from the left. 搜尋 and 更多 are on every page, in that order. */
+export const barButtons = (page: PhonePage): readonly BarButton[] => BUTTONS[page];

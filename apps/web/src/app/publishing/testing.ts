@@ -47,7 +47,7 @@ export const publishingServer = (
 
 /** Chooses `item` in the open note's ⋯. */
 export const chooseInMenu = async (item: string): Promise<void> => {
-  await page.getByRole("button", { name: "這篇筆記的選單" }).click();
+  await page.getByRole("button", { name: /^(這篇筆記的選單|更多)$/ }).click();
   await page.getByRole("menuitem", { name: item }).click();
 };
 

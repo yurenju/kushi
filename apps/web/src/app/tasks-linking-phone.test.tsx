@@ -64,7 +64,7 @@ const heading = (name: string) => page.getByRole("heading", { name, level: 1 });
 const choose = async (title: string, action: string) => {
   await userEvent.click(taskRow(title));
   await expect.element(heading(title)).toBeVisible();
-  await userEvent.click(page.getByRole("button", { name: "這個任務的選單" }));
+  await userEvent.click(page.getByRole("button", { name: "更多" }));
   await userEvent.click(page.getByRole("menuitem", { name: action }));
 };
 const openLink = async () => {

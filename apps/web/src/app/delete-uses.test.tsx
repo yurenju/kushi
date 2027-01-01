@@ -276,7 +276,7 @@ describe("tasks, notes and canvases together", () => {
     await showOnPhone(320, 480);
     const vault = usedBy(7);
     await renderApp("/f/廚房", fakeVaultSource({ start: { _tag: "Ready", vault } }));
-    await userEvent.click(page.getByRole("button", { name: "這個目錄的選單" }));
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
     await userEvent.click(page.getByRole("menuitem", { name: /^刪除/u }));
     expect(await found()).toHaveLength(3);
     for (const name of ["刪除", "取消"] as const) {

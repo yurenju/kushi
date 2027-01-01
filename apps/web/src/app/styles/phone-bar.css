@@ -1,0 +1,89 @@
+/* 底部按鈕 (docs/design-system.md): the buttons that float over the bottom of
+   every page in the phone layout. */
+.phone-bar {
+  position: fixed;
+  inset-block-end: calc(var(--page-margin) + var(--safe-bottom));
+  inset-inline: calc(var(--page-margin) + var(--safe-left))
+    calc(var(--page-margin) + var(--safe-right));
+  z-index: 1;
+  box-sizing: border-box;
+  block-size: var(--phone-bar-height);
+  display: flex;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  user-select: none;
+  -webkit-user-select: none;
+
+  @media print {
+    display: none;
+  }
+}
+
+.phone-bar-button {
+  flex: 1;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  /* allow-px: the icon and its word are one thing. */
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  font: var(--ui-section);
+  color: var(--ink-quote);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &[aria-current="page"] {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  &[aria-disabled="true"] {
+    color: var(--ink-faint);
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  & svg {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+}
+
+/* What floats over the bottom of a page is above them: the list of 重複的字詞 first
+   (repeated-words.css), then notices. And a page can be scrolled clear of it all. */
+:root:has(.phone-bar) {
+  --above-buttons: calc(
+    var(--page-margin) + var(--phone-bar-height) + var(--space-2) + var(--safe-bottom)
+  );
+  --above-corner: var(--above-buttons);
+  --under-page: calc(var(--above-corner) + var(--space-3));
+
+  &:has(.pane-place:not([hidden]) > .repeated-words-bar) {
+    --above-corner: calc(var(--above-buttons) + var(--words-bar-height) + var(--space-2));
+  }
+
+  /* A canvas goes under them, and with a keyboard up keyboard.css has more room. */
+  &:not([data-keyboard="up"]) .app-main:not(:has(.canvas-pane)) {
+    padding-block-end: var(--under-page);
+  }
+}

@@ -1,0 +1,21 @@
+import { describe, expect, test } from "vitest";
+import { barButtons } from "./bar-buttons.ts";
+import type { PhonePage } from "./phone-page.ts";
+
+describe("the buttons at the bottom of a phone", () => {
+  test.each<[PhonePage, string]>([
+    ["list", "today tasks search newNote more"],
+    ["folder", "today tasks search newNote more"],
+    ["tasks", "today tasks search newTask more"],
+    ["week", "today tasks search newTask more"],
+    ["month", "today tasks search newTask more"],
+    ["note", "today tasks search more"],
+    ["mainNote", "today tasks search more"],
+    ["day", "today tasks search more"],
+    ["task", "today tasks search more"],
+    ["canvas", "today findCard search more"],
+    ["other", "today tasks search more"],
+  ])("of the page %s are %s", (page, buttons) => {
+    expect(barButtons(page).join(" ")).toBe(buttons);
+  });
+});

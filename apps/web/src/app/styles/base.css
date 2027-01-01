@@ -6,7 +6,7 @@ body {
 }
 
 /* What floats above the bottom-right corner (the update bar, notices) starts
-   this far up. The phone layout's ＋ is there too (phone.css). */
+   this far up. The phone layout's buttons are there too (phone-bar.css). */
 :root {
   --above-corner: calc(
     var(--space-2) + var(--control-height) + var(--space-2) + var(--safe-bottom)
@@ -25,7 +25,7 @@ body {
 }
 
 /* With a vault open both are on the settings page: the corner is empty where it does not say how long the note is. */
-:root:has(.app-shell):not(:has(.word-count)) {
+:root:has(.app-shell):not(:has(.word-count, .phone-bar)) {
   --above-corner: calc(var(--space-4) + var(--safe-bottom));
 }
 

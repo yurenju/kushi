@@ -1,6 +1,6 @@
-import { type RefObject, useRef } from "react";
+import { useRef } from "react";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
-import { BottomSheet } from "../shell/bottom-sheet.tsx";
+import { BottomSheet, useOpenedFrom } from "../shell/bottom-sheet.tsx";
 import { SheetDays } from "./day-chips.tsx";
 import { NewTaskForm } from "./new-task-form.tsx";
 import type { TaskDraft } from "./new-task.tsx";
@@ -20,15 +20,15 @@ export const AddTaskSheet = (props: {
   readonly onDraft: (draft: TaskDraft) => void;
   /** Adds the draft; false when it was not added. */
   readonly onAdd: () => boolean;
-  readonly opener: RefObject<HTMLElement | null>;
   readonly onClose: () => void;
 }) => {
   const { draft, onDraft, onAdd } = props;
+  const opener = useOpenedFrom();
   const box = useRef<HTMLInputElement>(null);
   return (
     <BottomSheet
       label={t(tasksMessages.addTask)}
-      opener={props.opener}
+      opener={opener}
       onClose={props.onClose}
       focusOn={() => box.current}
     >

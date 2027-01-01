@@ -26,7 +26,7 @@ const cornerText = () => corner()?.textContent;
 const opacity = () => getComputedStyle(corner() ?? panic("no word count")).opacity;
 const lineAt = (editor: HTMLElement, index: number) =>
   editor.querySelectorAll(".kushi-line")[index] ?? panic(`no line ${index}`);
-const noteMenuButton = () => page.getByRole("button", { name: "這篇筆記的選單" });
+const noteMenuButton = () => page.getByRole("button", { name: /^(這篇筆記的選單|更多)$/ });
 const menuSays = () => document.querySelector(".menu-about")?.textContent;
 
 /** Selects the note's second line with the keyboard. */

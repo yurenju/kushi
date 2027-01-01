@@ -205,8 +205,8 @@ test.each([
 });
 
 test.each([
-  ["en", "Menu for this task", ["Today", "Tomorrow", "Next Monday", "Choose a date…", "No date"]],
-  ["ja", "このタスクのメニュー", ["今日", "明日", "次の月曜日", "日付を選択…", "日付なし"]],
+  ["en", "More", ["Today", "Tomorrow", "Next Monday", "Choose a date…", "No date"]],
+  ["ja", "その他", ["今日", "明日", "次の月曜日", "日付を選択…", "日付なし"]],
 ] as const)("a task's page on a phone in %s", async (language, menu, days) => {
   await showOnPhone();
   await openIn(language);

@@ -1,4 +1,4 @@
-import { type ReactNode, Suspense, useCallback, useRef, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useRef } from "react";
 import {
   isCanvas,
   isNote,
@@ -25,7 +25,6 @@ import { usePhoneLayout } from "../shell/phone-layout.ts";
 import { DayViews } from "../vault/day-views.tsx";
 import { WordCount } from "../vault/word-count.tsx";
 import { PaneContent } from "./pane-content.tsx";
-import { PageMenuSlotProvider } from "./page-menu-slot.ts";
 import { usePaneNames } from "./pane-name.ts";
 import { PaneScrollProvider, useScrollKeys, useScrollOf } from "./pane-scroll.ts";
 import { panesMessages } from "./panes.messages.ts";
@@ -56,7 +55,7 @@ export const HiddenPanes = (props: {
   );
 };
 
-/** ⋯ of a page that is no file: 向右分割; none where that is not there, in the phone layout. */
+/** ⋯ of a page that is no file: 向右分割; none where that is not there. */
 const PageMenu = (props: { readonly actions: CommandActions }) =>
   props.actions.splitRight !== undefined && (
     <MenuButton
@@ -116,8 +115,6 @@ export const PaneView = (props: {
   readonly where: ReactNode;
   /** What is of no pane, in the one top bar that has it: the sync status, the panes hidden. */
   readonly apart: ReactNode;
-  /** The folder page's ⋯. */
-  readonly menu: ReactNode;
   /** The folder page (目錄頁), for a pane that shows a folder in the phone layout. */
   readonly folderPage: ReactNode;
   /** ✕; left out for the only pane. */
@@ -127,7 +124,6 @@ export const PaneView = (props: {
   const element = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const topBar = useRef<HTMLElement>(null);
-  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const scroll = useScrollOf(element, page, topBar, shown);
   useScrollKeys(element, used);
   useTopBarLetsGo(topBar);
@@ -167,23 +163,26 @@ export const PaneView = (props: {
             {props.where}
             {!phone && <DayViews />}
             <PaneProvider value={undefined}>{props.apart}</PaneProvider>
-            {props.menu}
-            <AddButton actions={actions} />
-            {findCard !== undefined && <FindCardButton onFind={findCard} />}
-            {!phone && props.published !== undefined && (
-              <PublishedButton of={props.published} actions={actions} />
+            {/* A phone has all of it at the bottom (`PhoneBar`). */}
+            {!phone && (
+              <>
+                <AddButton actions={actions} />
+                {findCard !== undefined && <FindCardButton onFind={findCard} />}
+                {props.published !== undefined && (
+                  <PublishedButton of={props.published} actions={actions} />
+                )}
+                {file !== undefined && isNote(file) && <NoteMenu note={file} actions={actions} />}
+                {file !== undefined && isCanvas(file) && (
+                  <CanvasMenu canvas={file} actions={actions} />
+                )}
+                {(item.kind === "day" ||
+                  item.kind === "week" ||
+                  item.kind === "month" ||
+                  item.kind === "tasks" ||
+                  item.kind === "settings" ||
+                  item.kind === "activity") && <PageMenu actions={actions} />}
+              </>
             )}
-            {file !== undefined && isNote(file) && (
-              <NoteMenu note={file} actions={actions} published={props.published} />
-            )}
-            {file !== undefined && isCanvas(file) && <CanvasMenu canvas={file} actions={actions} />}
-            {(item.kind === "day" ||
-              item.kind === "week" ||
-              item.kind === "month" ||
-              item.kind === "tasks" ||
-              item.kind === "settings" ||
-              item.kind === "activity") && <PageMenu actions={actions} />}
-            <span ref={setMenuSlot} className="page-menu-slot" />
             {props.onClose !== undefined && (
               <button
                 type="button"
@@ -203,9 +202,7 @@ export const PaneView = (props: {
               <OfferCommandsContext value={offer}>
                 {/* Opened beside, a page may still be loading: only its own pane waits for it. */}
                 <Suspense fallback={null}>
-                  <PageMenuSlotProvider value={menuSlot}>
-                    {!props.waits && <PaneContent folderPage={props.folderPage} />}
-                  </PageMenuSlotProvider>
+                  {!props.waits && <PaneContent folderPage={props.folderPage} />}
                 </Suspense>
               </OfferCommandsContext>
             </CommandActionsContext>

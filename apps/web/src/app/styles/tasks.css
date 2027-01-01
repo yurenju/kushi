@@ -12,9 +12,9 @@
     font: var(--note-name);
   }
 
-  /* compact-width: a phone's rows go from edge to edge, the last clear of ＋. */
+  /* compact-width: a phone's rows go from edge to edge, the last clear of the buttons (phone-bar.css). */
   @media screen and (width < 720px) {
-    padding: 0 0 calc(var(--new-note-size) + 2 * var(--space-5) + var(--safe-bottom));
+    padding: 0;
 
     /* The top bar has it; the page still opens with the focus on it. */
     & h1 {
@@ -1343,7 +1343,7 @@
 .task-detail {
   display: flex;
   flex-direction: column;
-  min-block-size: calc(100dvh - var(--bar-height) - var(--safe-bottom));
+  min-block-size: calc(100dvh - var(--bar-height) - var(--under-page, var(--safe-bottom)));
 
   /* As wide as the page: with auto margins it would be as wide as what is in it. */
   & > .daily-tasks {

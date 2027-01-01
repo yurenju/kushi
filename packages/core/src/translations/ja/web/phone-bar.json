@@ -1,0 +1,22 @@
+{
+  "label": {
+    "from": "Main buttons",
+    "text": "メインのボタン"
+  },
+  "findCard": {
+    "from": "Find card",
+    "text": "カード検索"
+  },
+  "add": {
+    "from": "New",
+    "text": "新規"
+  },
+  "more": {
+    "from": "More",
+    "text": "その他"
+  },
+  "goTo": {
+    "from": "Go to",
+    "text": "移動先"
+  }
+}

@@ -3,23 +3,33 @@ import { type CommandName, shortcutLabel } from "@kushi/core/core/keyboard/index
 import { platform } from "../../editor/view/index.ts";
 import {
   ActivityIcon,
+  CommandsIcon,
   DeleteIcon,
   FileIcon,
   FlagIcon,
   FoldAllIcon,
+  MonthIcon,
   MoveIcon,
+  NewNoteIcon,
+  NewTaskIcon,
+  OfflineIcon,
   PrintIcon,
   PublishIcon,
   RenameIcon,
+  RepeatedWordsIcon,
   SettingsIcon,
   SplitIcon,
   SwitchIcon,
+  ThemeIcon,
   UnfoldAllIcon,
   UnpublishIcon,
+  VersionIcon,
+  WeekIcon,
 } from "../menu-icons.tsx";
+import { CalendarIcon, FolderIcon, SearchIcon, TasksIcon } from "../icons.tsx";
 import { BottomSheet } from "./bottom-sheet.tsx";
 import type { CommandActions } from "./commands.ts";
-import { MenuList, type MenuListItem } from "./menu-list.tsx";
+import { MenuList, type MenuListGroup, type MenuListItem } from "./menu-list.tsx";
 import { useMenuButton } from "./use-menu-button.ts";
 import { useSheetButton } from "./use-sheet-button.ts";
 import { commandMenuTitle } from "./command-title.ts";
@@ -30,7 +40,7 @@ export type ActionItem = MenuListItem & { readonly run?: () => void };
 /** The commands in the danger colour, as deleting is in every menu. */
 const DANGEROUS: ReadonlySet<CommandName> = new Set<CommandName>(["deleteNote"]);
 
-/** The icons of the commands in the menus a phone has; a canvas (白板) is not added to there. */
+/** The icons of the commands a phone has; a canvas (白板) is not added to there. */
 const ICONS: Partial<Record<CommandName, ComponentType>> = {
   splitRight: SplitIcon,
   foldAll: FoldAllIcon,
@@ -48,6 +58,28 @@ const ICONS: Partial<Record<CommandName, ComponentType>> = {
   switchVault: SwitchIcon,
   markProblem: FlagIcon,
   settings: SettingsIcon,
+  commandPalette: CommandsIcon,
+  newNote: NewNoteIcon,
+  newTask: NewTaskIcon,
+  today: CalendarIcon,
+  tasks: TasksIcon,
+  week: WeekIcon,
+  month: MonthIcon,
+  browseFolders: FolderIcon,
+  offlineAccess: OfflineIcon,
+  toggleTheme: ThemeIcon,
+  version: VersionIcon,
+  repeatedWords: RepeatedWordsIcon,
+  foldSection: FoldAllIcon,
+  lineTask: NewTaskIcon,
+  findCard: SearchIcon,
+};
+
+/** What a Bottom Sheet has above its items: how things stand, and what can be done with it. */
+export type SheetTop = {
+  readonly title: string;
+  readonly lines: readonly string[];
+  readonly items: readonly ActionItem[];
 };
 
 /** What every menu button is given, whatever its items are. */
@@ -69,15 +101,51 @@ type MenuButtonLook = {
   /** What the menu says above everything else in it, in either layout; a separator is under it. */
   readonly about?: ReactNode;
   /** What the Bottom Sheet has above the items: how things stand, and what can be done with it. */
-  readonly sheetTop?:
-    | {
-        readonly title: string;
-        readonly lines: readonly string[];
-        readonly items: readonly ActionItem[];
-      }
-    | undefined;
+  readonly sheetTop?: SheetTop | undefined;
   /** What the button shows. */
   readonly children: ReactNode;
+};
+
+/** What a menu says above everything else in it. */
+const About = (props: { readonly children: ReactNode }) => (
+  <>
+    <p className="menu-about">{props.children}</p>
+    <hr className="menu-separator" aria-hidden="true" />
+  </>
+);
+
+/** A Menu as a Bottom Sheet has it: its items with their icons, under what it is `about` and how things stand. */
+export const SheetMenu = (props: {
+  readonly about?: ReactNode;
+  readonly top?: SheetTop | undefined;
+  readonly groups: readonly MenuListGroup<ActionItem>[];
+  readonly labelledBy: string;
+  /** Closes the sheet, before what was chosen is done. */
+  readonly close: () => void;
+}) => {
+  const { about, top } = props;
+  return (
+    <>
+      {about !== undefined && <About>{about}</About>}
+      {top !== undefined && (
+        <p className="sheet-top">
+          <strong>{top.title}</strong>
+          {top.lines.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </p>
+      )}
+      <MenuList
+        groups={[top?.items ?? [], ...props.groups]}
+        labelledBy={props.labelledBy}
+        onChoose={(item) => {
+          props.close();
+          item.run?.();
+        }}
+        withIcons
+      />
+    </>
+  );
 };
 
 /**
@@ -93,21 +161,6 @@ export const ItemsMenuButton = (
   const { open, close, buttonProps, menuProps } = useMenuButton();
   const { inSheet, sheetOpen, button, sheetButtonProps, sheetProps } = useSheetButton(
     props.buttonRef,
-  );
-  const top = inSheet ? props.sheetTop : undefined;
-  const about = props.about !== undefined && (
-    <>
-      <p className="menu-about">{props.about}</p>
-      <hr className="menu-separator" aria-hidden="true" />
-    </>
-  );
-  const items = (onChoose: (item: ActionItem) => void) => (
-    <MenuList
-      groups={[top?.items ?? [], ...props.groups]}
-      labelledBy={triggerId}
-      onChoose={onChoose}
-      withIcons={inSheet}
-    />
   );
   return (
     <>
@@ -126,21 +179,13 @@ export const ItemsMenuButton = (
         sheetOpen && (
           <BottomSheet {...sheetProps} label={props.sheetLabel} title={props.sheetTitle}>
             {(closeSheet) => (
-              <>
-                {about}
-                {top !== undefined && (
-                  <p className="sheet-top">
-                    <strong>{top.title}</strong>
-                    {top.lines.map((line) => (
-                      <span key={line}>{line}</span>
-                    ))}
-                  </p>
-                )}
-                {items((item) => {
-                  closeSheet();
-                  item.run?.();
-                })}
-              </>
+              <SheetMenu
+                about={props.about}
+                top={props.sheetTop}
+                groups={props.groups}
+                labelledBy={triggerId}
+                close={closeSheet}
+              />
             )}
           </BottomSheet>
         )
@@ -150,17 +195,40 @@ export const ItemsMenuButton = (
           className={props.menuClassName === undefined ? "menu" : `menu ${props.menuClassName}`}
         >
           {/* Found out only once it is open. */}
-          {open && about}
-          {items((item) => {
-            // First: closing gives the focus back to the button, and what the action opens may take it, as 向右分割 does.
-            close();
-            // Still inside the click: opening a folder needs the user's gesture.
-            item.run?.();
-          })}
+          {open && props.about !== undefined && <About>{props.about}</About>}
+          <MenuList
+            groups={props.groups}
+            labelledBy={triggerId}
+            onChoose={(item) => {
+              // First: closing gives the focus back to the button, and what the action opens may take it, as 向右分割 does.
+              close();
+              // Still inside the click: opening a folder needs the user's gesture.
+              item.run?.();
+            }}
+          />
         </div>
       )}
     </>
   );
+};
+
+/**
+ * The menu item for `command`: its menu title and shortcut, running its
+ * action. None where it is not there now; one that is off (`OffWithReason`)
+ * is listed off.
+ */
+export const commandItem = (command: CommandName, actions: CommandActions): ActionItem[] => {
+  const action = actions[command];
+  if (action === undefined) return [];
+  return [
+    {
+      label: commandMenuTitle(command),
+      icon: ICONS[command],
+      shortcut: shortcutLabel(command, platform()),
+      danger: DANGEROUS.has(command),
+      ...(typeof action === "function" ? { run: action } : { off: action.off }),
+    },
+  ];
 };
 
 /**
@@ -178,22 +246,6 @@ export const MenuButton = (
   },
 ) => {
   const { commands, actions, ...look } = props;
-
-  /** The item for `command`; none when it is not there now. */
-  const itemOf = (command: CommandName): ActionItem[] => {
-    const action = actions[command];
-    if (action === undefined) return [];
-    return [
-      {
-        label: commandMenuTitle(command),
-        icon: ICONS[command],
-        shortcut: shortcutLabel(command, platform()),
-        danger: DANGEROUS.has(command),
-        ...(typeof action === "function" ? { run: action } : { off: action.off }),
-      },
-    ];
-  };
-
-  const groups = commands.map((group) => group.flatMap((command) => itemOf(command)));
+  const groups = commands.map((group) => group.flatMap((command) => commandItem(command, actions)));
   return <ItemsMenuButton {...look} groups={groups} />;
 };

@@ -146,7 +146,7 @@ test("on its page on a phone, its description cannot be typed in while it is lin
   await userEvent.click(title("陽台種菜"));
   const text = page.getByRole("textbox", { name: "說明" });
   await expect.element(text).not.toHaveAttribute("aria-readonly", "true");
-  await userEvent.click(button("這個任務的選單"));
+  await userEvent.click(button("更多"));
   await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
   await make();
   await asked;

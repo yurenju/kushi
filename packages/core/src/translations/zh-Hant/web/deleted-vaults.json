@@ -1,0 +1,185 @@
+{
+  "deleteItem": {
+    "from": "Delete vault…",
+    "text": "刪除筆記庫…"
+  },
+  "removeItem": {
+    "from": "Remove from list",
+    "text": "從清單移除"
+  },
+  "removed": {
+    "from": "“{folder}” was removed from the list. The files on this computer weren’t changed.",
+    "text": "已從清單移除「{folder}」。電腦上的檔案沒有變。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "deleteOffline": {
+    "from": "Can’t delete a vault while offline.",
+    "text": "離線時不能刪除筆記庫。"
+  },
+  "title": {
+    "from": "Delete the vault “{vault}”?",
+    "text": "刪除筆記庫「{vault}」？"
+  },
+  "published": {
+    "from": {
+      "one": "{count} article is published on a website. It stays there after this, and Kushi can’t update it anymore. To take it down, unpublish it first.",
+      "other": "{count} articles are published on a website. They stay there after this, and Kushi can’t update them anymore. To take them down, unpublish them first."
+    },
+    "text": {
+      "other": "有 {count} 篇文章發布在網站上，刪除後會留在網站上，也不能再從 Kushi 更新。要拿掉的話，先取消發布。"
+    }
+  },
+  "looking": {
+    "from": "Checking what’s in this vault…",
+    "text": "正在查這個筆記庫裡有什麼…"
+  },
+  "countNotes": {
+    "from": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "text": {
+      "other": "{count} 篇筆記"
+    }
+  },
+  "countOtherFiles": {
+    "from": {
+      "one": "{count} other file",
+      "other": "{count} other files"
+    },
+    "text": {
+      "other": "{count} 個其他檔案"
+    }
+  },
+  "countTasks": {
+    "from": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
+    "text": {
+      "other": "{count} 個任務"
+    }
+  },
+  "whatGoes": {
+    "from": "This vault has {contents}. All of it disappears from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
+    "text": "裡面有 {contents}，會從每台裝置上消失。30 天內可以還原，之後永久刪除。"
+  },
+  "emptyGoes": {
+    "from": "This vault is empty. It disappears from every device. You can restore it within 30 days; after that it’s deleted for good.",
+    "text": "這個筆記庫是空的，會從每台裝置上消失。30 天內可以還原，之後永久刪除。"
+  },
+  "folderStays": {
+    "from": "The folder “{folder}” on this computer and its files stay. They only stop syncing.",
+    "text": "電腦上的「{folder}」目錄和裡面的檔案會留著，只停止同步。"
+  },
+  "typeName": {
+    "from": "Type “{vault}” to confirm",
+    "text": "輸入「{vault}」來確認"
+  },
+  "confirm": {
+    "from": "Delete vault",
+    "text": "刪除筆記庫"
+  },
+  "cannotReach": {
+    "from": "Can’t reach the server, so the vault can’t be deleted now.",
+    "text": "連不上伺服器，現在不能刪除筆記庫。"
+  },
+  "notDeleted": {
+    "from": "Couldn’t delete the vault. Try again.",
+    "text": "無法刪除筆記庫。請再試一次。"
+  },
+  "deleted": {
+    "from": "“{vault}” was deleted. You can restore it within 30 days.",
+    "text": "已刪除「{vault}」，30 天內可以還原。"
+  },
+  "recentlyDeleted": {
+    "from": {
+      "one": "Recently deleted vaults ({count})",
+      "other": "Recently deleted vaults ({count})"
+    },
+    "text": {
+      "other": "最近刪除的筆記庫（{count}）"
+    }
+  },
+  "daysLeft": {
+    "from": {
+      "one": "Deleted for good in {count} day",
+      "other": "Deleted for good in {count} days"
+    },
+    "text": {
+      "other": "{count} 天後永久刪除"
+    }
+  },
+  "lastDay": {
+    "from": "Deleted for good within a day",
+    "text": "一天內永久刪除"
+  },
+  "restore": {
+    "from": "Restore",
+    "text": "還原"
+  },
+  "restoreNamed": {
+    "from": "Restore “{vault}”",
+    "text": "還原「{vault}」"
+  },
+  "restoreOffline": {
+    "from": "Can’t restore a vault while offline.",
+    "text": "離線時不能還原筆記庫。"
+  },
+  "restored": {
+    "from": "“{vault}” was restored.",
+    "text": "已還原「{vault}」。"
+  },
+  "notRestored": {
+    "from": "Couldn’t restore “{vault}”. Try again.",
+    "text": "無法還原「{vault}」，請再試一次。"
+  },
+  "goneTitle": {
+    "from": "“{vault}” was deleted",
+    "text": "「{vault}」已經被刪除"
+  },
+  "goneTodayBy": {
+    "from": "It was deleted today at {time} on “{device}”. You can restore it within 30 days.",
+    "text": "今天 {time} 在「{device}」刪除的，30 天內可以還原。"
+  },
+  "goneToday": {
+    "from": "It was deleted today at {time}. You can restore it within 30 days.",
+    "text": "今天 {time} 刪除的，30 天內可以還原。"
+  },
+  "goneBy": {
+    "from": "It was deleted on {date} at {time} on “{device}”. You can restore it within 30 days.",
+    "text": "{date} {time} 在「{device}」刪除的，30 天內可以還原。"
+  },
+  "gone": {
+    "from": "It was deleted on {date} at {time}. You can restore it within 30 days.",
+    "text": "{date} {time} 刪除的，30 天內可以還原。"
+  },
+  "goneUnsent": {
+    "from": {
+      "one": "This device has changes to {count} note that haven’t reached the server. They’re sent by themselves once the vault is restored. If it isn’t, they disappear with it after 30 days.",
+      "other": "This device has changes to {count} notes that haven’t reached the server. They’re sent by themselves once the vault is restored. If it isn’t, they disappear with it after 30 days."
+    },
+    "text": {
+      "other": "這台裝置有 {count} 篇筆記的修改還沒送到伺服器。還原之後會自動送出；沒有還原的話，30 天後會一起消失。"
+    }
+  },
+  "goneFolder": {
+    "from": "The folder “{folder}” on this computer and its files are all still there. They just don’t sync anymore.",
+    "text": "電腦上的「{folder}」目錄和裡面的檔案都留著，只是不再同步。"
+  },
+  "backToList": {
+    "from": "Back to the vault list",
+    "text": "回到筆記庫清單"
+  },
+  "restoreVault": {
+    "from": "Restore vault",
+    "text": "還原筆記庫"
+  },
+  "goneNotWritten": {
+    "from": "“{vault}” was deleted, and some changes here couldn’t be saved. Copy them somewhere else before you leave.",
+    "text": "「{vault}」已經被刪除，而且這裡有修改存不下來。離開之前請先複製到別的地方。"
+  }
+}

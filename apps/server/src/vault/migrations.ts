@@ -314,6 +314,12 @@ export const VAULT_MIGRATIONS: readonly Migration[] = [
       sql.exec("UPDATE files SET title = ? WHERE path = ?", title, path);
     }
   },
+  // While a vault was deleted (最近刪除的筆記庫), none of its time ran: after it
+  // is restored, what was not yet forgotten from before `since` then stays so
+  // until `until`. One row, or none.
+  (sql) => {
+    sql.exec("CREATE TABLE restored (since INTEGER NOT NULL, until INTEGER NOT NULL)");
+  },
 ];
 
 // Workers do not allow `PRAGMA user_version`, so the version has a table.

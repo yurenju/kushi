@@ -4,6 +4,7 @@
 // client first gets a ticket through the API (POST /api/vaults/:id/live,
 // with its token, checked like any request) and shows that here. A ticket
 // lasts a minute and opens one connection.
+import { accounts } from "../auth/session.ts";
 import type { Env } from "../env.ts";
 
 /** The URL `apiPaths.live` in @kushi/core/sync/http-server-vault.ts makes. */
@@ -17,5 +18,9 @@ export const liveRoute = async (request: Request, env: Env): Promise<Response | 
     return new Response("A live connection is a WebSocket.", { status: 426 });
   }
   const vaultId = decodeURIComponent(route[1]);
+  // A ticket given right before the vault was deleted opens nothing any more.
+  if (!(await accounts(env).isVault(vaultId))) {
+    return new Response("No such vault.", { status: 403 });
+  }
   return env.VAULT.get(env.VAULT.idFromName(vaultId)).fetch(request);
 };

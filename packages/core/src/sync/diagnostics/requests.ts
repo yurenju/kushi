@@ -15,10 +15,12 @@ export const apiRouteOf = (path: string): (typeof API_ROUTES)[number] | "unknown
   if (path === "/api/vaults") return "vaults";
   if (path === EVENTS_PATH) return "events";
   if (!path.startsWith("/api/")) return undefined;
+  if (/^\/api\/vaults\/[^/]+$/.test(path)) return "vault";
   const name = /^\/api\/vaults\/[^/]+\/([^/]+)$/.exec(path)?.[1];
   return (
-    API_ROUTES.find((route) => route === name && route !== "vaults" && route !== "events") ??
-    "unknown"
+    API_ROUTES.find(
+      (route) => route === name && route !== "vaults" && route !== "vault" && route !== "events",
+    ) ?? "unknown"
   );
 };
 

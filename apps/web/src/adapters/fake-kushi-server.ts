@@ -2,6 +2,7 @@
 // vaults and the vaults themselves, in memory. It checks what a real server
 // checks of a sign-in (the PKCE verifier, the client, the redirect URI), so
 // a test that signs in proves the app sends what a server needs.
+import { browserOnSystem, deviceNameOf } from "@kushi/core/sync/device-name.ts";
 import { type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { err, panic, type Result } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
@@ -11,6 +12,7 @@ import {
   type SentEvent,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { EVENTS_PATH, type EventsBody } from "@kushi/core/sync/events-http.ts";
+import type { Deletion, VaultContents } from "@kushi/core/sync/server-vaults.ts";
 import type { HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
 import {
   API_VERSION,
@@ -73,8 +75,13 @@ export const fakeKushiServer = (options: {
 }) => {
   const origin = options.origin ?? "https://kushi.test";
   const vaults = new Map<string, { name: string; vault: MemoryServerVault }>();
+  /** The vaults deleted, with when and on which device; `purged` has those deleted for good. */
+  const deleted = new Map<string, Deletion & { name: string; vault: MemoryServerVault }>();
+  const purged = new Set<string>();
+  let made = 0;
   const addVault = (name: string, seed: MemoryServerSeed) => {
-    const id = `vault-${vaults.size + 1}`;
+    made += 1;
+    const id = `vault-${made}`;
     vaults.set(id, {
       name,
       vault: createMemoryServerVault(
@@ -95,6 +102,8 @@ export const fakeKushiServer = (options: {
   const batchReads: (readonly NotePath[])[] = [];
   /** Whether the server cannot be reached, as when the device is offline. */
   let offline = false;
+  /** Whether it is from before vaults could be deleted. */
+  let withoutDeleting = false;
   let apiVersion = options.apiVersion ?? API_VERSION;
   /** What waits for the server to answer again, while it holds every answer; undefined: it answers. */
   let unanswered: ((lost: boolean) => void)[] | undefined;
@@ -127,6 +136,8 @@ export const fakeKushiServer = (options: {
   let givesEvents: ((first: string, last: string) => EventsBody | "failed") | undefined;
   /** The days whose events were asked for, oldest first, as `2026-12-20 2026-12-26`. */
   const eventsAsked: string[] = [];
+  /** What it says a vault has in it, in place of what is counted. */
+  let contents: Partial<VaultContents> = {};
   /** What it does for publishing (發布); undefined: it is from before that. */
   let publishes: FakePublishing | undefined;
   let issued = 0;
@@ -174,6 +185,59 @@ export const fakeKushiServer = (options: {
     return response(200, newTokens());
   };
 
+  /** Deletes the vault `id`, as `by` did. */
+  const deleteVault = (id: string, by: string, at = new Date()) => {
+    const found = vaults.get(id);
+    if (found === undefined) return false;
+    vaults.delete(id);
+    deleted.set(id, { ...found, deletedAt: at.getTime(), by });
+    return true;
+  };
+
+  /** Restores the vault `id`, under another name where its own is taken; undefined when it is not deleted. */
+  const restoreVault = (id: string) => {
+    const found = deleted.get(id);
+    if (found === undefined) return undefined;
+    deleted.delete(id);
+    const taken = new Set([...vaults.values()].map(({ name }) => name));
+    let name = found.name;
+    for (let count = 2; taken.has(name); count += 1) name = `${found.name} ${count}`;
+    vaults.set(id, { name, vault: found.vault });
+    return { id, name };
+  };
+
+  /** What is asked of a vault as a whole. */
+  const wholeVault = async (asked: string, id: string): Promise<HttpResponse> => {
+    const gone = deleted.get(id);
+    const forbidden = () =>
+      response(403, {
+        error: "forbidden",
+        ...(gone === undefined ? {} : { deleted: { deletedAt: gone.deletedAt, by: gone.by } }),
+      });
+    if (asked === "DELETE") {
+      return deleteVault(id, "This device") ? response(204, undefined) : forbidden();
+    }
+    if (asked === "POST/restore") {
+      const vault = restoreVault(id);
+      return vault === undefined ? response(404, { error: "not_found" }) : response(200, vault);
+    }
+    const inner = vaults.get(id)?.vault;
+    if (asked !== "GET/contents") return response(405, { error: "method_not_allowed" });
+    if (inner === undefined) return forbidden();
+    const listed = await inner.list();
+    const files = (listed._tag === "Ok" ? listed.value.entries : []).filter(
+      ({ kind, path }) => kind === "file" && !path.startsWith("."),
+    );
+    const notes = files.filter(({ path }) => path.endsWith(".md")).length;
+    return response(200, {
+      notes,
+      otherFiles: files.length - notes,
+      tasks: 0,
+      published: 0,
+      ...contents,
+    });
+  };
+
   const fetch: AbortableFetch = async (url, init) => {
     // As the browser's fetch does with no network: the promise rejects.
     if ((unanswered !== undefined && (await lostInHold())) || offline)
@@ -199,6 +263,17 @@ export const fakeKushiServer = (options: {
       if (init.method === "GET") {
         return response(200, {
           vaults: [...vaults].map(([id, { name }]) => ({ id, name })),
+          ...(withoutDeleting
+            ? {}
+            : {
+                deleted: [...deleted].map(([id, { name, deletedAt, by }]) => ({
+                  id,
+                  name,
+                  deletedAt,
+                  by,
+                })),
+                purged: [...purged],
+              }),
         });
       }
       const name: unknown = JSON.parse(typeof init.body === "string" ? init.body : "{}");
@@ -222,6 +297,11 @@ export const fakeKushiServer = (options: {
       eventsAsked.push(`${first} ${last}`);
       const body = givesEvents(first, last);
       return body === "failed" ? response(503, { error: "unavailable" }) : response(200, body);
+    }
+    const whole = /^\/api\/vaults\/([^/]+?)(\/restore|\/contents)?$/.exec(pathname);
+    if (whole?.[1] !== undefined && !withoutDeleting) {
+      if (!signedIn(init.headers)) return response(401, { error: "invalid_token" });
+      return wholeVault(`${init.method}${whole[2] ?? ""}`, whole[1]);
     }
     const publishing = /^\/api\/vaults\/([^/]+)\/(publishing|github-token|publish|unpublish)$/.exec(
       pathname,
@@ -269,8 +349,9 @@ export const fakeKushiServer = (options: {
    * is recorded.
    */
   const openVault: OpenServerVault = ({ vault: id, accessToken }) => {
-    // One deleted meanwhile answers as one out of reach: the real one does not tell them apart.
-    const inner = vaults.get(id)?.vault ?? createMemoryServerVault({ files: {} });
+    // One deleted meanwhile is refused below, with when it was deleted.
+    const inner =
+      (vaults.get(id) ?? deleted.get(id))?.vault ?? createMemoryServerVault({ files: {} });
     const guarded =
       <A extends unknown[], T>(
         call: (...args: A) => Promise<T>,
@@ -287,7 +368,9 @@ export const fakeKushiServer = (options: {
           return err(new IncompatibleApiVersion(apiVersion, API_VERSION));
         }
         if (!accessTokens.has(given)) return err(new Unauthenticated());
-        return vaults.has(id) ? call(...args) : err(new Forbidden());
+        if (vaults.has(id)) return call(...args);
+        const gone = deleted.get(id);
+        return err(new Forbidden(gone && { deletedAt: gone.deletedAt, by: gone.by ?? "" }));
       };
     return {
       apiVersion: guarded(inner.apiVersion),
@@ -378,6 +461,39 @@ export const fakeKushiServer = (options: {
     /** The vault named `name` is deleted, or taken out of this account's reach. */
     removeVault: (name: string) => {
       for (const [id, entry] of vaults) if (entry.name === name) vaults.delete(id);
+    },
+    /** Another device deletes the vault named `name`, which can be restored: now, or `at`. */
+    deleteVault: (name: string, { at }: { readonly at?: Date } = {}) => {
+      for (const [id, entry] of vaults) {
+        if (entry.name === name)
+          deleteVault(
+            id,
+            deviceNameOf("Kushi", browserOnSystem({ browser: "Chrome", system: "Windows" })),
+            at,
+          );
+      }
+    },
+    /** Another device restores the deleted vault named `name`. */
+    restoreVault: (name: string) => {
+      for (const [id, entry] of deleted) if (entry.name === name) restoreVault(id);
+    },
+    /** 30 days pass: the vaults deleted are deleted for good. */
+    purgeVaults: () => {
+      for (const id of deleted.keys()) purged.add(id);
+      deleted.clear();
+    },
+    /** The names of its vaults, and of those deleted. */
+    vaultNames: () => ({
+      there: [...vaults.values()].map(({ name }) => name),
+      deleted: [...deleted.values()].map(({ name }) => name),
+    }),
+    /** From now on it says this of what a vault has in it, in place of what it counts. */
+    setContents: (given: Partial<VaultContents>) => {
+      contents = given;
+    },
+    /** It is from before vaults could be deleted. */
+    setWithoutDeleting: () => {
+      withoutDeleting = true;
     },
     /** The server errs (5xx) whenever it is asked to refresh a token (true), or no more (false). */
     failTokens: (on: boolean) => {

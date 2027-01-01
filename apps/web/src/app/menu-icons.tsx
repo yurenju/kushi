@@ -77,6 +77,7 @@ export const NewFolderIcon = () => (
 export const OpenIcon = () => <Lines d="M9 3h4v10H9M2.5 8H9M6.5 5.5 9 8l-2.5 2.5" />;
 
 /** Down onto this device: 離線存取…. */
+export const CloseIcon = () => <Lines d="m4 4 8 8M12 4l-8 8" />;
 export const OfflineIcon = () => <Lines d="M8 2.5v7M5 7l3 3 3-3M3 13h10" />;
 
 /** A task's box with a dash: 標成已取消. */

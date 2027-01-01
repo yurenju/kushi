@@ -2,6 +2,7 @@ import type { LocalCopyRecord } from "./local-copy-memory.ts";
 import type { Vault } from "@kushi/core/core/vault/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
+import type { DeletedVault, VaultContents } from "@kushi/core/sync/server-vaults.ts";
 import type { Capabilities, VaultAdapter } from "@kushi/core/sync/capabilities.ts";
 import type { BrowserOfflineAccess, LastingTrouble, OfflineAccess } from "./remote-vault.ts";
 
@@ -24,6 +25,8 @@ export type VaultStart =
        */
       readonly gone?: Promise<GoneVault>;
     }
+  /** The vault opened last was deleted from its server, and can be restored. */
+  | { readonly _tag: "Deleted"; readonly deleted: VaultDeletedElsewhere }
   | { readonly _tag: "List"; readonly list: VaultList };
 
 /** A vault opened as this device has it that its server turned out not to have. */
@@ -32,6 +35,18 @@ export type GoneVault = {
   readonly list: VaultList;
   /** The app left the vault: the next start does not open it again. */
   readonly left: () => void;
+};
+
+/** A vault deleted from its server, as the device that had it open tells of it. */
+export type VaultDeletedElsewhere = {
+  readonly vault: DeletedVault;
+  /**
+   * How many files have changes made here that the server never got: restored,
+   * the vault takes them; else they go with it.
+   */
+  readonly unsent: number;
+  /** The folder on this computer it synced to, by name: the files stay, and no longer sync. */
+  readonly folder?: string;
 };
 
 /** A folder on this computer the app remembers, by its name: the browser gives no path. */
@@ -53,6 +68,11 @@ export type ServerVaults =
       readonly _tag: "SignedIn";
       readonly server: string;
       readonly vaults: readonly ServerVaultRow[];
+      /**
+       * The recently deleted vaults (最近刪除的筆記庫), the last deleted first;
+       * undefined where the server is too old to delete any.
+       */
+      readonly deleted?: readonly DeletedVault[];
     }
   | { readonly _tag: "Trouble"; readonly server: string; readonly trouble: ServerTrouble };
 
@@ -118,6 +138,19 @@ export interface ServerSignIn {
   readonly choose: (vault: VaultSummary) => Promise<VaultAdapter>;
   /** Creates a vault named `name` on the server and opens it. */
   readonly create: (name: string) => AsyncResult<VaultAdapter, ServerRequestFailed>;
+  /** What `vault` has in it, to tell before it is deleted. */
+  readonly contents: (vault: VaultSummary) => AsyncResult<VaultContents, ServerRequestFailed>;
+  /** Deletes `vault` from the server, for every device; it can be restored for 30 days. */
+  readonly remove: (vault: VaultSummary) => AsyncResult<void, ServerRequestFailed>;
+  /**
+   * Restores a deleted `vault` as it was, and gives it: under another name
+   * where another vault has taken its own. One restored already is given as it is.
+   */
+  readonly restore: (vault: VaultSummary) => AsyncResult<VaultSummary, ServerRequestFailed>;
+  /** What to tell of `vault`, open here when it was deleted from the server; undefined when it is not. */
+  readonly deletedElsewhere: (vault: VaultSummary) => Promise<VaultDeletedElsewhere | undefined>;
+  /** The app left `vault`, deleted: the next start does not come back to it. */
+  readonly leave: (vault: string) => void;
   /** Whether this browser can sync a vault to a folder on the computer (同步到電腦上的目錄). */
   readonly canSyncToFolder: boolean;
   /**
@@ -181,6 +214,12 @@ export interface VaultSource {
    * where it must. Needs a user gesture.
    */
   readonly openFolder: (id: string) => Promise<ResumeOutcome>;
+  /**
+   * Takes the folder `id` off the list (從清單移除): nothing in it changes,
+   * and it is listed again once it is picked again. Gives what puts it back in
+   * its place; undefined when it could not be taken off.
+   */
+  readonly removeFolder: (id: string) => Promise<(() => Promise<void>) | undefined>;
   /** Connecting to a Kushi server, where this app offers it. */
   readonly server?: ServerSignIn;
 }

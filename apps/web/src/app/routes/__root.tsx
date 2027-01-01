@@ -20,7 +20,12 @@ import {
   placeOf,
   remoteOf,
 } from "../../adapters/remote-vault.ts";
-import type { GoneVault, VaultList, VaultStart } from "../../adapters/vault-source.ts";
+import type {
+  GoneVault,
+  VaultDeletedElsewhere,
+  VaultList,
+  VaultStart,
+} from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
 import { localDay } from "@kushi/core/core/tasks/index.ts";
@@ -90,6 +95,9 @@ import {
   type RecentNotesStore,
 } from "../vault/recent-notes.ts";
 import { SavingContext } from "../vault/saving-context.ts";
+import { deletedVaultsMessages } from "../vault/deleted-vaults.messages.ts";
+import { listChanges } from "../vault/list-changes.ts";
+import { VaultDeletedScreen } from "../vault/vault-deleted-screen.tsx";
 import { VaultListScreen } from "../vault/vault-list.tsx";
 import {
   createVaultListing,
@@ -134,11 +142,18 @@ type ListShown = {
   readonly before?: OpenVault | undefined;
 };
 
+/** A vault that was deleted from its server, and can be restored; `open` where it was open here until then. */
+type VaultDeleted = {
+  readonly _tag: "Deleted";
+  readonly deleted: VaultDeletedElsewhere;
+  readonly open?: OpenVault;
+};
+
 /** A vault open as this device has it, which the server turned out not to have. */
 type VaultGone = { readonly open: OpenVault; readonly gone: GoneVault };
 
 /** `Starting`: until the source has answered. */
-type VaultState = ListShown | OpenVault | { readonly _tag: "Starting" };
+type VaultState = ListShown | OpenVault | VaultDeleted | { readonly _tag: "Starting" };
 
 /** What an open vault takes from the router's context. */
 type VaultContext = Pick<AppRouterContext, "clock" | "thumbnailCache" | "diagnostics">;
@@ -187,6 +202,19 @@ const openVault = (
     matchedRecords: createMatchedRecords({ vaultName: vault.name, store: tasks, listing }),
     settings,
   };
+};
+
+/**
+ * Whether `vault`, open before the vault list, has gone from it: a vault on
+ * the server deleted, or a folder taken off `last`, which `list` is in place
+ * of. A folder goes by its name, as the vault has nothing else to go by.
+ */
+const isGoneFrom = (vault: Vault, list: VaultList, last: VaultList | undefined): boolean => {
+  const remote = remoteOf(vault);
+  if (remote !== undefined) return remote.deleted?.() !== undefined;
+  const isIn = (each: VaultList | undefined) =>
+    each?.folders.some(({ name }) => name === vault.name) ?? false;
+  return isIn(last) && !isIn(list);
 };
 
 /** Where the source starts: the vault opened last time, or the list. */
@@ -484,6 +512,62 @@ const Workspace = () => {
     };
   }, [gone, openedVault]);
 
+  /**
+   * The vault open was deleted from the server, on another device or in
+   * another tab: gives the screen that takes its place. What cannot be
+   * written here keeps it open, to be copied.
+   */
+  const vaultDeleted = useEffectEvent(
+    async (open: OpenVault, id: string, stillOpen: () => boolean, warn: () => void) => {
+      await open.autosaves.flush();
+      if (!open.autosaves.pending()) {
+        if (!stillOpen()) return undefined;
+        open.layouts.pause();
+        // Closes what is open: what was typed meanwhile is written then, and counted below.
+        await navigate({ to: "/" });
+        await open.autosaves.flush();
+      }
+      if (open.autosaves.pending()) {
+        warn();
+        return undefined;
+      }
+      const deleted = await vaultSource.server?.deletedElsewhere({ id, name: open.vault.name });
+      if (deleted === undefined) return undefined;
+      return { _tag: "Deleted", deleted, open } as const;
+    },
+  );
+  useEffect(() => {
+    const remote = ready && remoteOf(ready.vault);
+    const id = remote?.vaultId;
+    if (ready === undefined || id === undefined) return undefined;
+    let isOpen = true;
+    let leaving = false;
+    let warned = false;
+    /** Once: it is tried again whenever the server answers, and the person may have closed it. */
+    const warn = () => {
+      if (warned) return;
+      warned = true;
+      showClosableWarning(
+        ready.notices,
+        "vault-deleted",
+        t(deletedVaultsMessages.goneNotWritten, { vault: ready.vault.name }),
+      );
+    };
+    const look = async () => {
+      if (leaving || remote?.deleted?.() === undefined) return;
+      leaving = true;
+      const next = await vaultDeleted(ready, id, () => isOpen, warn);
+      leaving = false;
+      if (next !== undefined && isOpen) setState(next);
+    };
+    const unsubscribe = remote?.subscribe(() => void look());
+    void look();
+    return () => {
+      isOpen = false;
+      unsubscribe?.();
+    };
+  }, [ready]);
+
   useEffect(() => {
     let live = true;
     forgetInWindow();
@@ -511,15 +595,24 @@ const Workspace = () => {
   const server = vaultSource.server;
 
   /** Shows the list again, as it stands now, saying `problem` if anything went wrong. */
-  const showList = async (problem?: string) => {
+  const showList = async (problem?: string, when: "now" | "ifShown" = "now") => {
     const list = await vaultSource.list();
-    setState((last) => ({
-      _tag: "List",
-      list,
-      problem,
-      before: last._tag === "Ready" ? last : last._tag === "List" ? last.before : undefined,
-    }));
+    setState((last) => {
+      if (when === "ifShown" && last._tag !== "List") return last;
+      const lastList = last._tag === "List" ? last.list : undefined;
+      const open = last._tag === "Ready" ? last : last._tag === "List" ? last.before : undefined;
+      return {
+        _tag: "List",
+        list,
+        problem,
+        // Nothing to go back to once it was deleted from the list, or taken off it.
+        before: open && isGoneFrom(open.vault, list, lastList) ? undefined : open,
+      };
+    });
   };
+  const [listNotices] = useState(() => createNotices(clock));
+  // A vault opened while the server was asked stays.
+  const changes = listChanges(vaultSource, listNotices, () => showList(undefined, "ifShown"));
 
   // In the phone layout the list is over the vault open before, which back
   // returns to; a computer's back leaves the page, as it always has.
@@ -608,6 +701,7 @@ const Workspace = () => {
             list={state.list}
             problem={state.problem}
             onOpenFolder={(id) => void openFolder(state.list, id)}
+            onRemoveFolder={changes.removeFolder}
             onPickFolder={() => void open()}
             {...(server === undefined
               ? {}
@@ -640,12 +734,37 @@ const Workspace = () => {
                       if (phone && wasOpen?.vaultId === vault.id) wasOpen.setOfflineAccess(access);
                       void showList();
                     },
+                    onDelete: changes.remove,
+                    onRestore: changes.restore,
                     onRetry: () => void showList(),
                   },
                 })}
           />
           <PageCorner />
-          <CommandsNeedVault clock={clock} />
+          <CommandsNeedVault notices={listNotices} />
+        </>
+      );
+    case "Deleted":
+      return server === undefined ? null : (
+        <>
+          <VaultDeletedScreen
+            deleted={state.deleted}
+            now={new Date(clock.now())}
+            server={server}
+            list={vaultSource.list}
+            remote={state.open && remoteOf(state.open.vault)}
+            onOpen={(summary) =>
+              void server
+                .choose(summary)
+                .then(({ vault, capabilities }) => switchTo(vault, capabilities))
+            }
+            onList={() => {
+              server.leave(state.deleted.vault.id);
+              void showList();
+            }}
+          />
+          <PageCorner />
+          <CommandsNeedVault notices={listNotices} />
         </>
       );
     case "Ready":

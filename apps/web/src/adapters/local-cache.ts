@@ -286,7 +286,10 @@ const cachesIn = (database: string): InDatabase =>
 /** How the cache of the vault `vault` on `server` is named in the database. */
 export const cacheKeyOf = (server: string, vault: string): string => `${server} ${vault}`;
 
-/** The caches of every vault on one server, for signing out of it (登出). */
+/**
+ * The caches of every vault on one server, for signing out of it (登出), and
+ * for a vault deleted from it.
+ */
 export type ServerCaches = {
   /** The ID of each vault cached, and how many changes of it wait to be sent (待送). */
   readonly vaults: () => Promise<ReadonlyMap<string, number>>;
@@ -296,6 +299,10 @@ export type ServerCaches = {
    * one transaction, so that no change another tab makes goes untold.
    */
   readonly clear: (told: ReadonlyMap<string, number>) => Promise<ClearOutcome>;
+  /** How many files and folders of `vault` have changes waiting to be sent. */
+  readonly unsentIn: (vault: string) => Promise<number>;
+  /** Deletes the cache of `vault`, changes waiting included: it was deleted for good. Whether there was one. */
+  readonly remove: (vault: string) => Promise<boolean>;
 };
 
 /** What came of clearing: unless `Cleared`, nothing was deleted. */
@@ -348,6 +355,34 @@ export const serverCaches = (database: string, server: string): ServerCaches => 
           return { _tag: "Cleared", vaults: [...waiting.keys()] };
         },
         { _tag: "Refused" },
+      ),
+    unsentIn: (vault) =>
+      run(
+        [PENDING],
+        "readonly",
+        async (transaction) => {
+          const key = cacheKeyOf(server, vault);
+          const changes = parseChanges(await settled(transaction.objectStore(PENDING).get(key)));
+          return new Set(changes.map(({ path }) => path)).size;
+        },
+        0,
+      ),
+    remove: (vault) =>
+      run(
+        [LISTINGS, NOTES, PENDING, REPORTS],
+        "readwrite",
+        async (transaction) => {
+          if (!(await waitingIn(transaction)).has(vault)) return false;
+          const key = cacheKeyOf(server, vault);
+          for (const store of [LISTINGS, PENDING, REPORTS]) {
+            transaction.objectStore(store).delete(key);
+          }
+          // By the vault and one thing more: no text comes after an array.
+          const more = IDBKeyRange.bound([key], [key, []]);
+          for (const store of [NOTES, PENDING]) transaction.objectStore(store).delete(more);
+          return true;
+        },
+        false,
       ),
   };
 };

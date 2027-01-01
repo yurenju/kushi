@@ -14,7 +14,8 @@ import {
 } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { fromPromise, panic } from "@kushi/core/lib/result/index.ts";
-import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
+import { keptSince } from "@kushi/core/sync/history.ts";
+import type { DeletedVault, VaultSummary } from "@kushi/core/sync/server-vaults.ts";
 import { migrate } from "../vault/migrations.ts";
 import {
   acceptedAlgorithm,
@@ -103,6 +104,15 @@ export type VaultCreated =
   | { readonly _tag: "NameTaken" }
   | { readonly _tag: "InvalidName" };
 
+export type VaultRestored =
+  /** Under a new name when its own was taken. */
+  | { readonly _tag: "Restored"; readonly vault: VaultSummary }
+  /** It is not deleted, or too long ago. */
+  | { readonly _tag: "NotDeleted" };
+
+/** A vault whose data is there still: living, or deleted at `deletedAt`. */
+export type KeptVault = { readonly id: string; readonly deletedAt: number | null };
+
 export type KeyCreated =
   | { readonly _tag: "Created"; readonly key: string; readonly view: KeyView }
   | { readonly _tag: "InvalidName" }
@@ -145,6 +155,15 @@ export const MAX_NAME_LENGTH = 64;
 const validName = (name: string): string | undefined => {
   const trimmed = name.trim();
   return trimmed === "" || trimmed.length > MAX_NAME_LENGTH ? undefined : trimmed;
+};
+
+/** `name`, or the first of `name` with 2, 3, … after it that is not `taken`; cut short to make room. */
+const freeName = (name: string, taken: ReadonlySet<string>): string => {
+  for (let count = 1; ; count += 1) {
+    const ending = count === 1 ? "" : ` ${count}`;
+    const free = `${name.slice(0, MAX_NAME_LENGTH - ending.length).trimEnd()}${ending}`;
+    if (!taken.has(free)) return free;
+  }
 };
 
 /** What a challenge was handed out for, and what finishing it needs. */
@@ -654,7 +673,11 @@ export class AccountObject extends DurableObject {
     const trimmed = validName(name);
     if (trimmed === undefined) return { _tag: "InvalidName" };
     const taken = this.sql
-      .exec("SELECT 1 FROM vaults WHERE account_id = ? AND name = ?", accountId, trimmed)
+      .exec(
+        "SELECT 1 FROM vaults WHERE account_id = ? AND name = ? AND deleted_at IS NULL",
+        accountId,
+        trimmed,
+      )
       .toArray();
     if (taken.length > 0) return { _tag: "NameTaken" };
     const vault = { id: crypto.randomUUID(), name: trimmed };
@@ -668,22 +691,120 @@ export class AccountObject extends DurableObject {
     return { _tag: "Created", vault };
   }
 
-  /** The account's vaults, oldest first. */
+  /** The account's vaults, oldest first; no deleted ones. */
   vaults(accountId: string): VaultSummary[] {
     return this.sql
       .exec<VaultSummary>(
-        "SELECT id, name FROM vaults WHERE account_id = ? ORDER BY created_at, name",
+        "SELECT id, name FROM vaults WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at, name",
         accountId,
       )
       .toArray();
   }
 
-  /** The IDs of every account's vaults. */
-  everyVault(): string[] {
+  /**
+   * Deletes a vault of the account, for the device called `by`: it is as gone
+   * for everyone, and can be restored for 30 days. False when it is none of
+   * the account's, or deleted already.
+   */
+  deleteVault(accountId: string, id: string, by: string | undefined): boolean {
+    return (
+      this.sql.exec(
+        "UPDATE vaults SET deleted_at = ?, deleted_by = ? WHERE id = ? AND account_id = ? AND deleted_at IS NULL",
+        Date.now(),
+        by ?? null,
+        id,
+        accountId,
+      ).rowsWritten > 0
+    );
+  }
+
+  /** The account's recently deleted vaults (最近刪除的筆記庫), which can be restored: the last deleted first. */
+  deletedVaults(accountId: string): DeletedVault[] {
     return this.sql
-      .exec<{ id: string }>("SELECT id FROM vaults ORDER BY created_at, id")
+      .exec<{ id: string; name: string; deleted_at: number; deleted_by: string | null }>(
+        "SELECT id, name, deleted_at, deleted_by FROM vaults WHERE account_id = ? AND deleted_at > ? AND purged_at IS NULL ORDER BY deleted_at DESC, name",
+        accountId,
+        keptSince(Date.now()),
+      )
+      .toArray()
+      .map(({ id, name, deleted_at: deletedAt, deleted_by: by }) => ({
+        id,
+        name,
+        deletedAt,
+        ...(by === null ? {} : { by }),
+      }));
+  }
+
+  /** Restores a deleted vault of the account, with a number after its name when that is taken. */
+  restoreVault(accountId: string, id: string): VaultRestored {
+    const deleted = this.deletedVaults(accountId).find((vault) => vault.id === id);
+    if (deleted === undefined) return { _tag: "NotDeleted" };
+    const taken = new Set(this.vaults(accountId).map((vault) => vault.name));
+    const name = freeName(deleted.name, taken);
+    this.sql.exec(
+      "UPDATE vaults SET name = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?",
+      name,
+      id,
+    );
+    return { _tag: "Restored", vault: { id, name } };
+  }
+
+  /** The IDs of the account's vaults that are deleted for good. */
+  purgedVaults(accountId: string): string[] {
+    return this.sql
+      .exec<{ id: string }>(
+        "SELECT id FROM vaults WHERE account_id = ? AND purged_at IS NOT NULL",
+        accountId,
+      )
       .toArray()
       .map(({ id }) => id);
+  }
+
+  /** Every account's vaults whose data is there still; undefined when the server never had a vault. */
+  everyVault(): KeptVault[] | undefined {
+    const { count } = this.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM vaults")
+      .one();
+    if (count === 0) return undefined;
+    return this.sql
+      .exec<{ id: string; deleted_at: number | null }>(
+        "SELECT id, deleted_at FROM vaults WHERE purged_at IS NULL ORDER BY created_at, id",
+      )
+      .toArray()
+      .map(({ id, deleted_at: deletedAt }) => ({ id, deletedAt }));
+  }
+
+  /**
+   * The IDs of the vaults deleted 30 days ago or more whose data is there
+   * still. By the same clock as restoring, so that none of these can be restored any more.
+   */
+  expiredVaults(): string[] {
+    return this.sql
+      .exec<{ id: string }>(
+        "SELECT id FROM vaults WHERE deleted_at <= ? AND purged_at IS NULL ORDER BY deleted_at, id",
+        keptSince(Date.now()),
+      )
+      .toArray()
+      .map(({ id }) => id);
+  }
+
+  /** The vault `id`, deleted 30 days ago or more, has no data any more: only its ID stays. */
+  vaultPurged(id: string): void {
+    const now = Date.now();
+    this.sql.exec(
+      "UPDATE vaults SET purged_at = ?, name = '', deleted_by = NULL WHERE id = ? AND deleted_at <= ?",
+      now,
+      id,
+      keptSince(now),
+    );
+  }
+
+  /** Whether any account has the vault `id`, and it is not deleted. */
+  isVault(id: string): boolean {
+    return (
+      this.sql.exec("SELECT 1 FROM vaults WHERE id = ? AND deleted_at IS NULL", id).toArray()
+        .length > 0
+    );
   }
 
   // OAuth grants ---------------------------------------------------------

@@ -160,4 +160,29 @@ export const ACCOUNT_MIGRATIONS: readonly Migration[] = [
     sql.exec("ALTER TABLE grants ADD COLUMN started_at INTEGER");
     sql.exec("ALTER TABLE grants ADD COLUMN expires_at INTEGER");
   },
+  (sql) => {
+    // When a vault was deleted and by which device, in words; and when it was
+    // deleted for good (ADR 0030): what stays of it then is its ID, so that a
+    // device that kept something of it knows. A name is taken only by a vault
+    // not deleted, which takes a table without the old rule.
+    sql.exec("ALTER TABLE vaults RENAME TO vaults_before");
+    sql.exec(`
+      CREATE TABLE vaults (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts (id),
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        deleted_by TEXT,
+        purged_at INTEGER
+      )
+    `);
+    sql.exec(
+      "INSERT INTO vaults (id, account_id, name, created_at) SELECT id, account_id, name, created_at FROM vaults_before",
+    );
+    sql.exec("DROP TABLE vaults_before");
+    sql.exec(
+      "CREATE UNIQUE INDEX vaults_by_name ON vaults (account_id, name) WHERE deleted_at IS NULL",
+    );
+  },
 ];

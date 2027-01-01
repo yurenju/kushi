@@ -29,6 +29,7 @@ import {
 import { sha256Hex as sha256HexNow } from "@kushi/core/lib/sha256/index.ts";
 import {
   foldersAbove,
+  isInDotEntry,
   isNote,
   type NotePath,
   parseNotePath,
@@ -74,6 +75,7 @@ import {
   changesKeptSince,
   forgetsOldText,
   HISTORY_STEP_MS,
+  KEPT_MS,
   keptSince,
   startsNewVersion,
 } from "@kushi/core/sync/history.ts";
@@ -112,6 +114,7 @@ import {
   searchNotes,
   TRIGRAM_LENGTH,
 } from "@kushi/core/sync/search.ts";
+import type { VaultContents } from "@kushi/core/sync/server-vaults.ts";
 import { parsePathKey, type PathKey } from "@kushi/core/sync/diagnostics/index.ts";
 import { isKeptAsText } from "@kushi/core/sync/kept-text.ts";
 import { indexLinks, migrate, VAULT_MIGRATIONS } from "./migrations.ts";
@@ -261,7 +264,7 @@ const PASSES = `(text IS NULL OR (passing = 1 AND (path = ? OR ${A_CANVAS})))`;
 
 /**
  * The SQL condition on a row of `history` for a version left behind: of a file
- * that is gone from its path and from the trash; binds `keptSince`. What was
+ * that is gone from its path and from the trash; binds `since()`. What was
  * deleted before then has left the trash, also while `purge` has not run.
  */
 const LEFT_BEHIND = `(NOT EXISTS (SELECT 1 FROM files WHERE files.path = history.path AND kind = 'file')
@@ -338,8 +341,16 @@ const ticketOf = (stored: unknown): Ticket | undefined =>
 /** The tag a live connection is accepted with: the grant whose ticket opened it. */
 const grantTag = (grant: string): string => `grant:${grant}`;
 
-/** The WebSocket close code for a connection whose grant ended. */
+/** The WebSocket close code for a connection whose grant, or vault, ended. */
 const POLICY_VIOLATION = 1008;
+
+const closeSocket = (socket: WebSocket, reason: string): void => {
+  // A socket closed already throws, and there is nothing left to do.
+  tryCatch(
+    () => socket.close(POLICY_VIOLATION, reason),
+    () => undefined,
+  );
+};
 
 /** What a live connection keeps across hibernation: how far it has been given the log. */
 type LiveAttachment = { readonly cursor: string };
@@ -470,11 +481,7 @@ export class VaultObject extends DurableObject {
     const its = [...tickets].filter(([, stored]) => ticketOf(stored)?.grant === grant);
     if (its.length > 0) await this.ctx.storage.delete(its.map(([key]) => key));
     for (const socket of this.ctx.getWebSockets(grantTag(grant))) {
-      // A socket closed already throws, and there is nothing left to do.
-      tryCatch(
-        () => socket.close(POLICY_VIOLATION, "The grant was revoked."),
-        () => undefined,
-      );
+      closeSocket(socket, "The grant was revoked.");
     }
   }
 
@@ -579,11 +586,7 @@ export class VaultObject extends DurableObject {
     if (over === undefined) {
       // Of a file that was here and left the trash since `purge` last ran: with
       // a file here again, its versions would be taken for this one's.
-      this.sql.exec(
-        `DELETE FROM history WHERE path = ? AND ${LEFT_BEHIND}`,
-        path,
-        keptSince(Date.now()),
-      );
+      this.sql.exec(`DELETE FROM history WHERE path = ? AND ${LEFT_BEHIND}`, path, this.since());
     }
     this.sql.exec(
       "INSERT OR REPLACE INTO files (path, kind, version, hash, text, modified_at, title) VALUES (?, 'file', ?, ?, ?, ?, ?)",
@@ -645,7 +648,7 @@ export class VaultObject extends DurableObject {
         this.sql.exec(
           `DELETE FROM history WHERE path = ? AND saved_at < ? AND ${PASSES}`,
           path,
-          keptSince(now),
+          this.since(),
           taskStorePath,
         );
       }
@@ -663,6 +666,77 @@ export class VaultObject extends DurableObject {
   }
 
   /**
+   * From when on what the vault deleted, or wrote over, is kept: for 30 days
+   * (`keptSince`). The days stand still while the vault is deleted, from
+   * `deletedAt`, and for as long after it is restored everything there was
+   * then is kept: nobody could look at it, and nothing of it is to be gone.
+   */
+  private since(deletedAt?: number): number {
+    const at = deletedAt ?? Date.now();
+    const restored = this.sql
+      .exec<{ since: number; until: number }>("SELECT since, until FROM restored")
+      .toArray()[0];
+    const since = keptSince(at);
+    return restored !== undefined && at < restored.until ? Math.min(restored.since, since) : since;
+  }
+
+  /** The vault, deleted at `deletedAt`, is about to be restored. */
+  restoring(deletedAt: number): void {
+    const since = this.since(deletedAt);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM restored");
+      this.sql.exec(
+        "INSERT INTO restored (since, until) VALUES (?, ?)",
+        since,
+        Date.now() + KEPT_MS,
+      );
+    });
+  }
+
+  /** The vault was deleted: its live connections close, and no ticket opens another. */
+  async endConnections(): Promise<void> {
+    const tickets = await this.ctx.storage.list({ prefix: TICKET_PREFIX });
+    if (tickets.size > 0) await this.ctx.storage.delete([...tickets.keys()]);
+    for (const socket of this.ctx.getWebSockets()) {
+      closeSocket(socket, "The vault was deleted.");
+    }
+  }
+
+  /**
+   * Deletes all the vault holds, for good: only for a vault the account
+   * deleted 30 days ago. Its attachments stay in R2, which every vault shares,
+   * until the cleanup (清理) finds no vault uses them.
+   */
+  async destroy(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
+
+  /** What the vault has in it, as is told before it is deleted. */
+  async contents(): Promise<VaultContents> {
+    const paths = this.filePaths().filter((path) => !isInDotEntry(path));
+    const notes = paths.filter(isNote).length;
+    const row = this.row(taskStorePath);
+    const text =
+      row?.hash == null || row.text !== null
+        ? ok(row?.text ?? undefined)
+        : await tasksTextInR2(this.env.ATTACHMENTS, row.hash);
+    const file =
+      text._tag === "Err" || text.value === undefined ? undefined : parseTasksFile(text.value);
+    const tasks =
+      text._tag === "Ok" && file === undefined
+        ? 0
+        : file?._tag === "Ok"
+          ? file.value.tasks.filter((task) => !task.deleted).length
+          : undefined;
+    return {
+      notes,
+      otherFiles: paths.length - notes,
+      published: this.publishedNotes().length,
+      ...(tasks === undefined ? {} : { tasks }),
+    };
+  }
+
+  /**
    * Forgets what is kept no longer: files in the trash for 30 days, the
    * versions of an attachment, a canvas or the task store saved 30 days ago, except
    * the newest, every version of a file that left the trash, and the changes and
@@ -673,7 +747,7 @@ export class VaultObject extends DurableObject {
    */
   private purge(): void {
     this.forgetOldChanges();
-    const since = keptSince(Date.now());
+    const since = this.since();
     this.sql.exec("DELETE FROM trash WHERE deleted_at < ?", since);
     this.publishing.purge();
     this.sql.exec(
@@ -695,7 +769,7 @@ export class VaultObject extends DurableObject {
       const { count } = this.sql
         .exec<{ count: number }>(
           `SELECT COUNT(*) AS count FROM history WHERE ${LEFT_BEHIND}`,
-          keptSince(Date.now()),
+          this.since(),
         )
         .one();
       this.purge();
@@ -708,10 +782,15 @@ export class VaultObject extends DurableObject {
    * `after`, in order, and whether there are more: those at a path, in the trash, or in the
    * history of a file that is at its path or in the trash. What `purge` takes
    * away the next time it runs uses nothing any more.
-   * For the daily cleanup (清理), which asks; nothing here changes.
+   * For the daily cleanup (清理), which asks, and says when the vault was
+   * deleted, if it is; nothing here changes.
    */
-  attachmentsInUse(after: string, limit: number): { hashes: ContentHash[]; more: boolean } {
-    const since = keptSince(Date.now());
+  attachmentsInUse(
+    after: string,
+    limit: number,
+    deletedAt?: number,
+  ): { hashes: ContentHash[]; more: boolean } {
+    const since = this.since(deletedAt);
     const hashes = this.sql
       .exec<{ hash: string }>(
         `SELECT hash FROM (
@@ -1925,7 +2004,7 @@ export class VaultObject extends DurableObject {
       if (unstored.length > 0) return { _tag: "R2", unread: [], texts: [], unstored };
       this.addFolders(place.value, device);
       // As in `storeFile`, for all the paths it may go to.
-      this.sql.exec(`DELETE FROM history WHERE ${LEFT_BEHIND}`, keptSince(Date.now()));
+      this.sql.exec(`DELETE FROM history WHERE ${LEFT_BEHIND}`, this.since());
       this.moveRows(from, to);
       // Renamed to a note, or from one: only a note's links are in the index.
       if (row.kind === "file" && isNote(from) !== isNote(to)) {

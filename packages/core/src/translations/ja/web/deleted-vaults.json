@@ -1,0 +1,185 @@
+{
+  "deleteItem": {
+    "from": "Delete vault…",
+    "text": "保管庫を削除…"
+  },
+  "removeItem": {
+    "from": "Remove from list",
+    "text": "一覧から外す"
+  },
+  "removed": {
+    "from": "“{folder}” was removed from the list. The files on this computer weren’t changed.",
+    "text": "「{folder}」を一覧から外しました。パソコンのファイルは変わっていません。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "deleteOffline": {
+    "from": "Can’t delete a vault while offline.",
+    "text": "オフラインでは保管庫を削除できません。"
+  },
+  "title": {
+    "from": "Delete the vault “{vault}”?",
+    "text": "保管庫「{vault}」を削除しますか？"
+  },
+  "published": {
+    "from": {
+      "one": "{count} article is published on a website. It stays there after this, and Kushi can’t update it anymore. To take it down, unpublish it first.",
+      "other": "{count} articles are published on a website. They stay there after this, and Kushi can’t update them anymore. To take them down, unpublish them first."
+    },
+    "text": {
+      "other": "{count} 件の記事がサイトに公開されています。削除してもサイトに残り、Kushi からは更新できなくなります。サイトから消すには、先に公開を取り消してください。"
+    }
+  },
+  "looking": {
+    "from": "Checking what’s in this vault…",
+    "text": "保管庫の中身を確認しています…"
+  },
+  "countNotes": {
+    "from": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "text": {
+      "other": "ノート {count} 件"
+    }
+  },
+  "countOtherFiles": {
+    "from": {
+      "one": "{count} other file",
+      "other": "{count} other files"
+    },
+    "text": {
+      "other": "その他のファイル {count} 件"
+    }
+  },
+  "countTasks": {
+    "from": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
+    "text": {
+      "other": "タスク {count} 件"
+    }
+  },
+  "whatGoes": {
+    "from": "This vault has {contents}. All of it disappears from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
+    "text": "{contents}が、すべての端末から消えます。30 日以内なら復元でき、その後は完全に削除されます。"
+  },
+  "emptyGoes": {
+    "from": "This vault is empty. It disappears from every device. You can restore it within 30 days; after that it’s deleted for good.",
+    "text": "この保管庫は空です。すべての端末から消えます。30 日以内なら復元でき、その後は完全に削除されます。"
+  },
+  "folderStays": {
+    "from": "The folder “{folder}” on this computer and its files stay. They only stop syncing.",
+    "text": "パソコンのフォルダ「{folder}」と中のファイルは残り、同期だけが止まります。"
+  },
+  "typeName": {
+    "from": "Type “{vault}” to confirm",
+    "text": "確認のため「{vault}」と入力"
+  },
+  "confirm": {
+    "from": "Delete vault",
+    "text": "保管庫を削除"
+  },
+  "cannotReach": {
+    "from": "Can’t reach the server, so the vault can’t be deleted now.",
+    "text": "サーバーに接続できないため、今は保管庫を削除できません。"
+  },
+  "notDeleted": {
+    "from": "Couldn’t delete the vault. Try again.",
+    "text": "保管庫を削除できませんでした。もう一度お試しください。"
+  },
+  "deleted": {
+    "from": "“{vault}” was deleted. You can restore it within 30 days.",
+    "text": "「{vault}」を削除しました。30 日以内なら復元できます。"
+  },
+  "recentlyDeleted": {
+    "from": {
+      "one": "Recently deleted vaults ({count})",
+      "other": "Recently deleted vaults ({count})"
+    },
+    "text": {
+      "other": "最近削除した保管庫（{count}）"
+    }
+  },
+  "daysLeft": {
+    "from": {
+      "one": "Deleted for good in {count} day",
+      "other": "Deleted for good in {count} days"
+    },
+    "text": {
+      "other": "{count} 日後に完全に削除"
+    }
+  },
+  "lastDay": {
+    "from": "Deleted for good within a day",
+    "text": "1 日以内に完全に削除"
+  },
+  "restore": {
+    "from": "Restore",
+    "text": "復元"
+  },
+  "restoreNamed": {
+    "from": "Restore “{vault}”",
+    "text": "「{vault}」を復元"
+  },
+  "restoreOffline": {
+    "from": "Can’t restore a vault while offline.",
+    "text": "オフラインでは保管庫を復元できません。"
+  },
+  "restored": {
+    "from": "“{vault}” was restored.",
+    "text": "「{vault}」を復元しました。"
+  },
+  "notRestored": {
+    "from": "Couldn’t restore “{vault}”. Try again.",
+    "text": "「{vault}」を復元できませんでした。もう一度お試しください。"
+  },
+  "goneTitle": {
+    "from": "“{vault}” was deleted",
+    "text": "「{vault}」は削除されました"
+  },
+  "goneTodayBy": {
+    "from": "It was deleted today at {time} on “{device}”. You can restore it within 30 days.",
+    "text": "今日 {time} に「{device}」で削除されました。30 日以内なら復元できます。"
+  },
+  "goneToday": {
+    "from": "It was deleted today at {time}. You can restore it within 30 days.",
+    "text": "今日 {time} に削除されました。30 日以内なら復元できます。"
+  },
+  "goneBy": {
+    "from": "It was deleted on {date} at {time} on “{device}”. You can restore it within 30 days.",
+    "text": "{date} {time} に「{device}」で削除されました。30 日以内なら復元できます。"
+  },
+  "gone": {
+    "from": "It was deleted on {date} at {time}. You can restore it within 30 days.",
+    "text": "{date} {time} に削除されました。30 日以内なら復元できます。"
+  },
+  "goneUnsent": {
+    "from": {
+      "one": "This device has changes to {count} note that haven’t reached the server. They’re sent by themselves once the vault is restored. If it isn’t, they disappear with it after 30 days.",
+      "other": "This device has changes to {count} notes that haven’t reached the server. They’re sent by themselves once the vault is restored. If it isn’t, they disappear with it after 30 days."
+    },
+    "text": {
+      "other": "この端末には、ノート {count} 件の変更がサーバーに届かずに残っています。復元すると自動で送信されます。復元しない場合は、30 日後に一緒に消えます。"
+    }
+  },
+  "goneFolder": {
+    "from": "The folder “{folder}” on this computer and its files are all still there. They just don’t sync anymore.",
+    "text": "パソコンのフォルダ「{folder}」と中のファイルはすべて残っていますが、もう同期されません。"
+  },
+  "backToList": {
+    "from": "Back to the vault list",
+    "text": "保管庫の一覧に戻る"
+  },
+  "restoreVault": {
+    "from": "Restore vault",
+    "text": "保管庫を復元"
+  },
+  "goneNotWritten": {
+    "from": "“{vault}” was deleted, and some changes here couldn’t be saved. Copy them somewhere else before you leave.",
+    "text": "「{vault}」は削除され、ここには保存できない変更があります。離れる前に、別の場所へコピーしてください。"
+  }
+}

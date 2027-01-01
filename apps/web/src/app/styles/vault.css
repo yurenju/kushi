@@ -20,7 +20,8 @@
   font: var(--ui-body);
   color: var(--ink-muted);
 
-  & p {
+  /* A dialog opened from the list keeps its own margins. */
+  & p:where(:not(.dialog *)) {
     margin: 0;
   }
 
@@ -166,6 +167,106 @@
   }
 }
 
+/* 最近刪除的筆記庫（n）: a line under the vaults, quieter than they are. */
+.vault-list-deleted {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: inherit;
+  color: var(--ink-muted);
+  text-align: start;
+  cursor: pointer;
+
+  & svg {
+    flex: none;
+    inline-size: 12px;
+    block-size: 12px;
+    /* allow-px: as wide as the 16px icon of a row, so the names line up. */
+    margin-inline: 2px;
+  }
+
+  &[aria-expanded="true"] svg {
+    rotate: 90deg;
+  }
+
+  &:hover {
+    background: var(--label);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  :where(:root[data-touch]) & {
+    min-block-size: var(--touch-target);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    & svg {
+      transition: rotate var(--duration-reveal);
+    }
+  }
+}
+
+.vault-list-deleted-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  /* Under the names of the vaults, past the icon of a row; allow-px: as wide as that icon. */
+  padding-inline-start: calc(var(--space-3) + 16px + var(--space-3));
+}
+
+/* In place of a vault that was deleted from the server while it was open here. */
+.vault-deleted {
+  box-sizing: border-box;
+  inline-size: min(100%, 400px + 2 * var(--space-4));
+  margin-inline: auto;
+  padding: calc(var(--space-7) + var(--safe-top)) max(var(--space-4), var(--safe-right))
+    calc(var(--space-7) + var(--safe-bottom)) max(var(--space-4), var(--safe-left));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font: var(--ui-body);
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+
+  & h1 {
+    margin: 0;
+    font: var(--ui-touch);
+    font-weight: 600;
+    color: var(--ink);
+    outline: none;
+  }
+
+  & p {
+    margin: 0;
+  }
+}
+
+.vault-deleted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+/* The box the vault's name is typed in before it is deleted, under what it says to type. */
+.delete-vault-name {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  color: var(--ink-quote);
+  overflow-wrap: anywhere;
+}
+
 .vault-list-actions {
   display: flex;
   flex-wrap: wrap;
@@ -209,6 +310,25 @@
 
   .vault-list-more {
     opacity: 1;
+  }
+
+  .vault-list-deleted {
+    font: var(--ui-touch-small);
+  }
+
+  /* When it goes for good, under the name; 還原 beside the two. */
+  .vault-list-deleted-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+
+    & .button {
+      grid-area: 1 / 2 / 3 / 3;
+    }
+
+    & .vault-list-access {
+      grid-column: 1;
+    }
   }
 
   .server-connect {

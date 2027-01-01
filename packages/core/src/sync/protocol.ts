@@ -14,6 +14,7 @@ import {
 import { noteTitleOf } from "../editor/core/index.ts";
 import type { Unsubscribe } from "./capabilities.ts";
 import type { SearchHit } from "./search.ts";
+import type { Deletion } from "./server-vaults.ts";
 
 /** The protocol version this code speaks. A server reports its own at `/.well-known`. */
 export const API_VERSION = 1;
@@ -235,10 +236,11 @@ export class Unauthenticated {
 /**
  * The sign-in is accepted, but the access it was given does not cover this
  * vault or this request (403 `forbidden`): the vault was not granted, or the
- * scope is too narrow.
+ * scope is too narrow. Or the vault is `deleted`, and can be restored.
  */
 export class Forbidden {
   readonly _tag = "Forbidden";
+  constructor(readonly deleted?: Deletion) {}
 }
 
 /** The server speaks a protocol version this client does not. */

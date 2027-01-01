@@ -50,6 +50,11 @@ export const fakeVaultSource = (options: {
       }
       return ok(picked);
     },
+    removeFolder: async (id) => {
+      const index = folders.findIndex((folder) => folder.id === id);
+      const [folder] = index < 0 ? [] : folders.splice(index, 1);
+      return folder && (async () => void folders.splice(index, 0, folder));
+    },
     openFolder: async (id) => {
       const index = folders.findIndex((folder) => folder.id === id);
       const opened = folders[index]?.open?.() ?? { _tag: "Denied" };

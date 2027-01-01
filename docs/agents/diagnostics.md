@@ -128,7 +128,7 @@ app 和 MCP client 每次換 token 是一個 `route=token` 的請求。授權 30
 
 ### 每天的清理
 
-伺服器每天 19:30 UTC（台灣 03:30）刪掉過了期限的歷史版本和沒有人用的附件，記一筆 `Cleanup`。規則見 [ADR 0029](../adr/0029-unused-attachments-are-found-by-a-daily-comparison-then-deleted.md)。
+伺服器每天 19:30 UTC（台灣 03:30）先永久刪除 30 天前刪除的筆記庫（[ADR 0030](../adr/0030-a-deleted-vault-waits-30-days-on-the-server.md)），再刪掉過了期限的歷史版本和沒有人用的附件（[ADR 0029](../adr/0029-unused-attachments-are-found-by-a-daily-comparison-then-deleted.md)），記一筆 `Cleanup`。
 
 ```bash
 pnpm diagnostics --from 1d --kind Cleanup
@@ -139,10 +139,11 @@ pnpm diagnostics --from 1d --kind Cleanup
   - `noVaultList`：問不到有哪些筆記庫，或一個都沒有。
   - `vaultFailed`：有一個筆記庫沒有回答，`vault` 是它的 ID。有 `versions` 時，是已經開始刪歷史版本才失敗，附件還沒開始刪；沒有就是什麼都沒刪。
   - `bucketFailed`：R2 沒有列出內容。「從什麼時候開始沒有人用」不變。
-  - `tooMany`：要刪的超過 10 個，又超過全部附件的一半，所以什麼都沒刪。先查是不是有筆記庫不見了（`vaults` 比實際少）。確定真的要刪，才改 `apps/server/src/cleanup/cleanup-object.ts` 的界線。
+  - `tooMany`：要刪的超過 10 個，又超過全部附件的一半，所以什麼都沒刪。先查是不是有筆記庫不見了（`vaults` 比實際少）。永久刪除了一個用到大部分附件的筆記庫，30 天後也會這樣。確定真的要刪，才改 `apps/server/src/cleanup/cleanup-object.ts` 的界線。
   - `deleteFailed`：R2 刪到一半失敗，`deleted` 是已經刪掉的，剩下的明天再刪。R2 設了 bucket lock 時也會這樣。
-- `vaults`：問了幾個筆記庫。
-- `versions`：刪掉幾筆歷史版本，都是離開垃圾桶的檔案的。筆記庫平常有人刪檔案或看歷史版本時也會清，那些不算在裡面。
+- `vaults`：問了幾個筆記庫，包括 30 天內刪除、還能還原的。
+- `purged`：這次永久刪除了幾個筆記庫。沒刪成的不算，明天再試。它在問筆記庫之前就做，所以 `stopped` 時也可能有。
+- `versions`：刪掉幾筆歷史版本，都是離開垃圾桶的檔案的。筆記庫平常有人刪檔案或看歷史版本時也會清，那些不算在裡面。刪除中的筆記庫不清。
 - `attachments`、`bytes`：刪之前，R2 裡全部的附件有幾個，和全部內容的大小，包括縮圖。
 - `unused`、`unusedBytes`：其中沒有任何筆記庫用到的有幾個、共多大（連同縮圖）。
 - `due`、`dueBytes`：沒有人用的裡面，連續 30 天都是這樣、這次要刪的。30 天從清理第一次看到它沒人用開始算，中間有人上傳同樣的內容就重新算。

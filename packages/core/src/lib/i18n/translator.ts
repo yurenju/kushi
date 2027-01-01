@@ -90,6 +90,17 @@ const dates = kept(
 const lists = kept(
   (language, options?: Intl.ListFormatOptions) => new Intl.ListFormat(language, options),
 );
+/** The list as text, with the space Chinese has between its own words (和) and a number or a Latin letter, which Intl leaves out. */
+const spaced = (parts: readonly { readonly value: string }[]): string =>
+  parts
+    .map(({ value }) => value)
+    .reduce(
+      (text, part) =>
+        /\p{Script=Han}$/u.test(text) && /^[\p{Script=Latin}\p{N}]/u.test(part)
+          ? `${text} ${part}`
+          : text + part,
+      "",
+    );
 const collators = kept(
   (language, options?: Intl.CollatorOptions) => new Intl.Collator(language, options),
 );
@@ -171,7 +182,7 @@ export const createTranslator = (loaded: () => Loaded): Translator => {
     date: (value: Date, options: Intl.DateTimeFormatOptions) =>
       dates(language(), options).format(value),
     list: (items: readonly string[], options?: Intl.ListFormatOptions) =>
-      lists(language(), options).format(items),
+      spaced(lists(language(), options).formatToParts(items)),
     collator: (options?: Intl.CollatorOptions) => collators(language(), options),
   });
 };

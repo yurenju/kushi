@@ -29,6 +29,7 @@ const japanese: Loaded = {
 };
 const en = createTranslator(() => english);
 const ja = createTranslator(() => japanese);
+const zh = createTranslator(() => ({ language: "zh-Hant", texts: {} }));
 
 describe("a translator", () => {
   test("writes a message in its language", () => {
@@ -83,6 +84,8 @@ describe("a translator", () => {
     expect(ja.date(day, options)).toBe("2026/12/25");
     expect(en.list(["a", "b", "c"])).toBe("a, b, and c");
     expect(ja.list(["a", "b", "c"])).toBe("a、b、c");
+    expect(zh.list(["2 篇筆記", "1 個檔案", "3 個任務"])).toBe("2 篇筆記、1 個檔案和 3 個任務");
+    expect(zh.list(["筆記", "任務"])).toBe("筆記和任務");
     expect(["10", "9"].toSorted(ja.collator({ numeric: true }).compare)).toEqual(["9", "10"]);
   });
 

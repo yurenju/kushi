@@ -10,6 +10,7 @@ import type { HistoryVersion } from "@kushi/core/sync/protocol.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import type { Env } from "../env.ts";
 import { accounts } from "../auth/session.ts";
+import { isAppClient } from "../oauth/clients.ts";
 import type { SavedVersion } from "../vault/vault-object.ts";
 
 /**
@@ -59,6 +60,16 @@ export type Credential =
       readonly reach: Reach;
       readonly abilities: readonly Ability[];
     };
+
+export type AppGrant = Extract<Credential, { _tag: "Grant" }>;
+
+/**
+ * Whether the credential is a grant to a Kushi app: integration keys and MCP
+ * clients are none. Only an app publishes (發布, ADR 0027), and deletes or
+ * restores a whole vault (ADR 0030).
+ */
+export const isKushiApp = (credential: Credential): credential is AppGrant =>
+  credential._tag === "Grant" && isAppClient(credential.auth.clientId ?? "");
 
 /** What the credential may do, whatever its kind. */
 export const abilitiesOf = (credential: Credential): readonly Ability[] => {

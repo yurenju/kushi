@@ -5,6 +5,11 @@ import { field } from "../field.ts";
 export const API_ROUTES = [
   /** `/api/vaults` itself. */
   "vaults",
+  /** `/api/vaults/:id` itself: deleting the vault. */
+  "vault",
+  "restore",
+  /** What a vault has in it, told before it is deleted. */
+  "contents",
   "list",
   "changes",
   "search",

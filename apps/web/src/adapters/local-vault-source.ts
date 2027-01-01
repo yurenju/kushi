@@ -94,7 +94,7 @@ const recallFrom = async (memory: HandleMemory): Promise<Remembered> =>
  * browser's name, so a Chromium with it switched off (Brave) is
  * unsupported too.
  */
-export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory): VaultSource => {
+export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory) => {
   const canOpenFolders = picker.showDirectoryPicker !== undefined;
 
   const listOf = (remembered: Remembered): VaultList => ({
@@ -103,7 +103,7 @@ export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory):
   });
 
   return {
-    start: async (): Promise<VaultStart> => {
+    start: async (): Promise<Exclude<VaultStart, { _tag: "Deleted" }>> => {
       const remembered = await recallFrom(memory);
       const handle = remembered.folders.find((folder) => folder.id === remembered.last)?.handle;
       if (canOpenFolders && handle !== undefined) {
@@ -131,6 +131,14 @@ export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory):
       await memory.remember(handle);
       return { _tag: "Resumed", vault: fileSystemVault(handle) };
     },
+    removeFolder: async (id) => {
+      const forgotten = await memory.forget(id);
+      if (forgotten._tag === "Err" || forgotten.value === undefined) return undefined;
+      const { value } = forgotten;
+      return async () => {
+        await memory.putBack(value);
+      };
+    },
     open: async (): AsyncResult<OpenOutcome, OpenFailed> => {
       const show = picker.showDirectoryPicker;
       if (show === undefined) return ok({ _tag: "Cancelled" });
@@ -154,5 +162,5 @@ export const localVaultSource = (picker: DirectoryPicker, memory: HandleMemory):
           }),
       });
     },
-  };
+  } satisfies VaultSource;
 };

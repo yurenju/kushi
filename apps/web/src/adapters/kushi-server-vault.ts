@@ -126,12 +126,13 @@ import {
   type PendingList,
   type SentNote,
 } from "./local-cache.ts";
-import type {
-  OfflineAccess,
-  RemoteStatus,
-  RemoteVault,
-  ServerStanding,
-  SyncedAdapter,
+import {
+  type OfflineAccess,
+  type RemoteStatus,
+  type RemoteVault,
+  type ServerStanding,
+  standingOf,
+  type SyncedAdapter,
 } from "./remote-vault.ts";
 import { reportQueue } from "./report-queue.ts";
 import { sha256Hex } from "./sha256.ts";
@@ -460,12 +461,17 @@ type Scope = "vault" | "file";
  * out of reach too; on one file on its own, only that file fails. So is one
  * that takes no request of this device any more, its sign-in having ended or
  * the versions being too far apart: what is kept here is still read, and what
- * is changed waits until that is put right.
+ * is changed waits until that is put right. And so is one the vault was
+ * deleted from: restored, it takes what waits.
  */
-const unreachableServer = (error: { readonly _tag: string }, scope: Scope = "vault"): boolean =>
+const unreachableServer = (
+  error: { readonly _tag: string; readonly deleted?: unknown },
+  scope: Scope = "vault",
+): boolean =>
   error._tag === "ServerUnreachable" ||
   error._tag === "Unauthenticated" ||
   error._tag === "IncompatibleApiVersion" ||
+  (error._tag === "Forbidden" && error.deleted !== undefined) ||
   (scope === "vault" && error._tag === "ServerFailed");
 
 /**
@@ -2310,7 +2316,7 @@ export const kushiServerAdapter = (
     syncing: () => sending !== undefined || refreshing > 0,
     transferring: () => onTheirWay.size > 0,
     lastSynced: () => lastSynced,
-    ...(options.standing === undefined ? {} : { trouble: options.standing.trouble }),
+    ...(options.standing === undefined ? {} : standingOf(options.standing)),
     server: options.server,
     ...(options.vaultId === undefined ? {} : { vaultId: options.vaultId }),
     ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),

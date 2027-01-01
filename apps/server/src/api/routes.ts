@@ -31,7 +31,7 @@ import {
 import { MAX_NAME_LENGTH } from "../auth/account-object.ts";
 import { EVENTS_PATH } from "@kushi/core/sync/events-http.ts";
 import { eventsResponse } from "../google/events.ts";
-import { mayPublish, PUBLISHING_ROUTES, publishingResponse } from "../publishing/routes.ts";
+import { PUBLISHING_ROUTES, publishingResponse } from "../publishing/routes.ts";
 import { accounts } from "../auth/session.ts";
 import { grantCredential, scopesFor } from "../oauth/grant.ts";
 import {
@@ -42,7 +42,7 @@ import {
   namedVersions,
   type Credential,
   inReach,
-  reachableVaults,
+  isKushiApp,
   reachedVaults,
 } from "../access/access.ts";
 import { deviceEvents } from "../diagnostics/device-events.ts";
@@ -54,6 +54,7 @@ import { NO_STORE, reply } from "../reply.ts";
 import { answer, badRequest, refuse, refusal } from "./answers.ts";
 import { namedActivity } from "./activity.ts";
 import { appendToNote } from "./append.ts";
+import { deletedVault, deleteVault, restoreVault, vaultsBody } from "./vaults.ts";
 import { contentResponse, storeUpload } from "./files.ts";
 import { thumbnailResponse } from "./thumbnails.ts";
 
@@ -64,7 +65,7 @@ const speaksOurVersion = (request: Request): boolean => {
 };
 
 const VAULT_ROUTE =
-  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics|publishing|github-token|publish|unpublish)$/;
+  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics|publishing|github-token|publish|unpublish|contents)$/;
 
 /**
  * What a request needs: reading, appending, or changing something. A ticket
@@ -166,7 +167,7 @@ class Api {
 
     if (url.pathname === "/api/vaults") {
       if (request.method === "GET") {
-        return reply(200, { vaults: await reachableVaults(this.env, this.credential) });
+        return reply(200, await vaultsBody(this.env, this.credential));
       }
       if (request.method === "POST") return this.createVault(request);
       return reply(405, { error: "method_not_allowed" }, { Allow: "GET, POST" });
@@ -176,6 +177,12 @@ class Api {
       return request.method === "GET"
         ? eventsResponse(request, this.env, this.credential)
         : reply(405, { error: "method_not_allowed" }, { Allow: "GET" });
+    }
+
+    const whole = /^\/api\/vaults\/([^/]+)(\/restore)?$/.exec(url.pathname);
+    if (whole?.[1] !== undefined) {
+      const change = whole[2] === undefined ? deleteVault : restoreVault;
+      return change(request, this.env, this.credential, decodeURIComponent(whole[1]));
     }
 
     const route = VAULT_ROUTE.exec(url.pathname);
@@ -190,7 +197,7 @@ class Api {
     ) {
       return refuse(403, { error: "forbidden" });
     }
-    if (PUBLISHING_ROUTES.has(resource) && !mayPublish(this.credential)) {
+    if (PUBLISHING_ROUTES.has(resource) && !isKushiApp(this.credential)) {
       return refuse(403, { error: "forbidden" });
     }
     const parsedPath = PATH_RESOURCES.has(resource)
@@ -201,7 +208,10 @@ class Api {
       need: abilityFor(request.method, resource),
       ...(parsedPath?._tag === "Ok" ? { path: parsedPath.value } : {}),
     });
-    if (allowed._tag === "OutOfReach") return refuse(403, { error: "forbidden" });
+    if (allowed._tag === "OutOfReach") {
+      const deleted = await deletedVault(this.env, this.credential, vaultId);
+      return refuse(403, { error: "forbidden", ...(deleted === undefined ? {} : { deleted }) });
+    }
     if (allowed._tag === "MissingAbility") return missingAbility(this.credential, allowed.missing);
     const path = parsedPath?._tag === "Ok" ? parsedPath.value : undefined;
     logAllowed(request, {
@@ -380,6 +390,11 @@ class Api {
 
     if (route === "GET path-key") {
       return reply(200, { key: await vault.pathKey() } satisfies PathKeyBody);
+    }
+    if (route === "GET contents") {
+      return isKushiApp(this.credential)
+        ? reply(200, await vault.contents())
+        : refuse(403, { error: "forbidden" });
     }
     if (route === "POST diagnostics") return deviceEvents(request, vaultId);
     if (route === "GET list") {

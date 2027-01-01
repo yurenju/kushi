@@ -3,14 +3,16 @@
 // R2 is shared by every vault, by content, so no vault can tell this alone:
 // each is asked what it uses, and what R2 has is held against that, all of it
 // again each day, so a mistake is not kept. What is deleted cannot be brought
-// back, so in doubt it deletes nothing. It tells in the Diagnostic Log
-// (診斷紀錄) what it did.
+// back, so in doubt it deletes nothing. First it deletes for good the vaults
+// deleted 30 days ago (ADR 0030); their attachments are then as any no vault
+// uses. It tells in the Diagnostic Log (診斷紀錄) what it did.
 import { DurableObject } from "cloudflare:workers";
 import { fromPromise } from "@kushi/core/lib/result/index.ts";
 import { diagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
 import { keptSince } from "@kushi/core/sync/history.ts";
 import type { ContentHash } from "@kushi/core/sync/protocol.ts";
 import { THUMBNAILS, thumbnailOf } from "../api/thumbnails.ts";
+import type { KeptVault } from "../auth/account-object.ts";
 import { accounts } from "../auth/session.ts";
 import { serverRecorder } from "../diagnostics/log.ts";
 import { migrate, type Migration } from "../vault/migrations.ts";
@@ -70,7 +72,7 @@ type InUse =
   | {
       readonly _tag: "Told";
       readonly hashes: ReadonlySet<ContentHash>;
-      readonly vaults: readonly string[];
+      readonly vaults: readonly KeptVault[];
     }
   | { readonly _tag: "Untold"; readonly vault?: string; readonly vaults: number };
 
@@ -109,13 +111,19 @@ export class CleanupObject extends DurableObject {
   private async go({ pages, objects: limit, hashes }: Reach): Promise<void> {
     const operation = serverRecorder(this.env, this.ctx).start("Cleanup");
     operation.step("vaults");
+    const purged = await this.purgeVaults();
     // Each go asks again: what was not used in the one before may be by now.
     const inUse = await this.inUse(hashes);
     if (inUse._tag === "Untold") {
       this.startOver();
       const reason = inUse.vault === undefined ? "noVaultList" : "vaultFailed";
-      const vault = diagnosticId(inUse.vault);
-      operation.end({ outcome: "stopped", reason, vaults: inUse.vaults, vault });
+      operation.end({
+        outcome: "stopped",
+        reason,
+        vaults: inUse.vaults,
+        purged,
+        vault: diagnosticId(inUse.vault),
+      });
       return;
     }
     const vaults = inUse.vaults.length;
@@ -128,12 +136,12 @@ export class CleanupObject extends DurableObject {
       );
       if (listed._tag === "Err") {
         this.startOver();
-        operation.end({ outcome: "stopped", reason: "bucketFailed", vaults });
+        operation.end({ outcome: "stopped", reason: "bucketFailed", vaults, purged });
         return;
       }
       this.pass(listed.value.objects, inUse.hashes);
       if (!listed.value.truncated) {
-        const counts = { ...this.conclude(inUse.hashes), vaults };
+        const counts = { ...this.conclude(inUse.hashes), vaults, purged };
         if (counts.due > MANY && counts.due > counts.attachments / 2) {
           operation.end({ outcome: "stopped", reason: "tooMany", ...counts });
           return;
@@ -162,7 +170,7 @@ export class CleanupObject extends DurableObject {
       }
     }
     await this.ctx.storage.setAlarm(Date.now() + NEXT_GO_MS);
-    operation.end({ outcome: "unfinished", vaults });
+    operation.end({ outcome: "unfinished", vaults, purged });
   }
 
   /** What R2 is deleting right now, and when that is over. */
@@ -183,14 +191,16 @@ export class CleanupObject extends DurableObject {
   }
 
   /**
-   * Has every vault forget what it keeps no longer. Gives how many history
+   * Has every vault forget what it keeps no longer, but not the recently
+   * deleted ones: restored, they are as they were. Gives how many history
    * versions went, and the vault that failed, if one did.
    */
   private async cleanVaults(
-    vaults: readonly string[],
+    vaults: readonly KeptVault[],
   ): Promise<{ versions: number; failed?: string }> {
     let versions = 0;
-    for (const id of vaults) {
+    for (const { id, deletedAt } of vaults) {
+      if (deletedAt !== null) continue;
       const cleaned = await fromPromise(
         () => this.env.VAULT.get(this.env.VAULT.idFromName(id)).cleanUp(),
         () => undefined,
@@ -248,8 +258,33 @@ export class CleanupObject extends DurableObject {
   }
 
   /**
-   * Asks every vault which attachments it uses, `limit` at a time; one that
-   * does not tell ends it. So does a server with no vault at all: more likely
+   * Deletes for good what the vaults deleted 30 days ago hold, and has the
+   * accounts remember that; gives how many. One that fails is tried again the next day.
+   */
+  private async purgeVaults(): Promise<number> {
+    const store = accounts(this.env);
+    const listed = await fromPromise(
+      () => store.expiredVaults(),
+      () => undefined,
+    );
+    if (listed._tag === "Err") return 0;
+    let purged = 0;
+    for (const id of listed.value) {
+      const done = await fromPromise(
+        async () => {
+          await this.env.VAULT.get(this.env.VAULT.idFromName(id)).destroy();
+          await store.vaultPurged(id);
+        },
+        () => undefined,
+      );
+      if (done._tag === "Ok") purged += 1;
+    }
+    return purged;
+  }
+
+  /**
+   * Asks every vault, the recently deleted ones too, which attachments it uses, `limit` at a time; one that
+   * does not tell ends it. So does a server that never had a vault: more likely
    * its accounts are lost, and then everything would look unused.
    */
   private async inUse(limit: number): Promise<InUse> {
@@ -257,17 +292,15 @@ export class CleanupObject extends DurableObject {
       () => accounts(this.env).everyVault(),
       () => undefined,
     );
-    if (listed._tag === "Err" || listed.value.length === 0) {
-      return { _tag: "Untold", vaults: 0 };
-    }
+    if (listed._tag === "Err" || listed.value === undefined) return { _tag: "Untold", vaults: 0 };
     const hashes = new Set<ContentHash>();
-    for (const [told, id] of listed.value.entries()) {
+    for (const [told, { id, deletedAt }] of listed.value.entries()) {
       const vault = this.env.VAULT.get(this.env.VAULT.idFromName(id));
       let after: string | undefined = "";
       while (after !== undefined) {
         const from: string = after;
         const page = await fromPromise(
-          () => vault.attachmentsInUse(from, limit),
+          () => vault.attachmentsInUse(from, limit, deletedAt ?? undefined),
           () => undefined,
         );
         if (page._tag === "Err") return { _tag: "Untold", vault: id, vaults: told };

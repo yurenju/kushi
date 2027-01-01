@@ -1175,6 +1175,58 @@ test("kept in a folder from now on, a canvas in two panes is in each where it ha
 /** How many canvases (白板) are on screen. */
 const canvasPanes = () => document.querySelectorAll(".pane .canvas-pane").length;
 
+describe("the vault deleted from the server, with a folder on the computer", () => {
+  const goneTitle = () => page.getByRole("heading", { name: "「日記本」已經被刪除" });
+
+  test("no longer syncs, every file staying; restored, it syncs again only once the folder is picked again", async () => {
+    const server = newServer();
+    const device = await newDevice("測試");
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await expect.poll(() => filesIn(device.folder), SYNCED).toEqual(EVERY_FILE);
+
+    server.deleteVault("日記本");
+    await writeAt(device.folder, "a.md", "# 甲\n改了\n");
+    lookNow();
+    await expect.element(goneTitle()).toBeVisible();
+    await expect
+      .element(page.getByText("電腦上的「測試」目錄和裡面的檔案都留著，只是不再同步。"))
+      .toBeVisible();
+    expect(await filesIn(device.folder)).toEqual(EVERY_FILE);
+
+    await userEvent.click(page.getByRole("button", { name: "還原筆記庫" }));
+    await expect.poll(syncState, SYNCED).toBe("Synced");
+    await writeOnServer(server, "b.md", "# 乙\n");
+    await expect.element(treeRow("b")).toBeVisible();
+    lookNow();
+    expect(await filesIn(device.folder)).toEqual(EVERY_FILE);
+    expect(await textAt(device.folder, "a.md")).toBe("# 甲\n改了\n");
+    expect(await textOn(server, "a.md")).toBe("# 甲\n");
+
+    // The same folder goes on from where it was: what was changed there since is sent.
+    await syncToFolderAndSettle();
+    await expect.poll(() => textOn(server, "a.md"), SYNCED).toBe("# 甲\n改了\n");
+    await expect.poll(() => textIfThere(device.folder, "b.md"), SYNCED).toBe("# 乙\n");
+  });
+
+  test("deleted from the list here, the dialog says the folder stays, and the files do", async () => {
+    const server = newServer();
+    const device = await newDevice("測試");
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await chooseInVaultMenu("切換筆記庫…");
+    await userEvent.click(page.getByRole("button", { name: "更多" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "刪除筆記庫…" }));
+    await expect.poll(dialogText).toContain("電腦上的「測試」目錄和裡面的檔案會留著，只停止同步。");
+    await userEvent.fill(page.getByRole("dialog").getByRole("textbox"), "日記本");
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除筆記庫" }));
+    await expect.element(page.getByText("已刪除「日記本」，30 天內可以還原。")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "復原" }));
+    await expect.element(page.getByText("只存看過的筆記")).toBeVisible();
+    expect(await filesIn(device.folder)).toEqual(EVERY_FILE);
+  });
+});
+
 describe("離線存取… from the vault list", () => {
   test("offers 同步到電腦上的目錄, and choosing it syncs the vault to the folder picked", async () => {
     const server = newServer();

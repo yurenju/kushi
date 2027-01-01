@@ -9,6 +9,7 @@ import { useOpening } from "../panes/panes.tsx";
 import { useLeaving } from "../shell/leaving.ts";
 import { useOfferPageMenu } from "../shell/page-menu.ts";
 import { focusOnPage, useHeadingFocus } from "../shell/page-focus.ts";
+import { usePageText } from "../shell/reading.ts";
 import { sayDeleted } from "./delete-task.ts";
 import { FolderNotice } from "./folder-notice.tsx";
 import { focusNewSubtask } from "./subtask-list.tsx";
@@ -182,6 +183,18 @@ const TaskOnPage = (props: {
     if (editing.keepTyped()) end();
   };
 
+  const hasText = task.folder === null || task.description !== "";
+  const canWrite = hasText && editable && !beingLinked.has(task.id);
+  const { reading, end: endWriting } = usePageText({
+    canWrite,
+    startsWriting: () => store.halfEdited.has(task.id),
+    begin: (point) => description.current?.beginWriting(point),
+    end: () => {
+      description.current?.endWriting();
+      if (isBegun() && editing.keepTyped()) flushSync(() => editing.end(task, false));
+    },
+  });
+
   return (
     <div
       ref={page}
@@ -216,7 +229,7 @@ const TaskOnPage = (props: {
           />
         )}
       </div>
-      {(task.folder === null || task.description !== "") && (
+      {hasText && (
         <div ref={text} className="task-detail-text">
           <TaskDescription
             // The editor has the text once it is there: changed on another device, it is another
@@ -232,7 +245,9 @@ const TaskOnPage = (props: {
             }
             // Linked meanwhile, the page goes, and what is typed would go with it.
             readOnly={!editable || beingLinked.has(task.id)}
+            reading={reading}
             onType={(typed) => {
+              const wasBegun = isBegun();
               if (!isBegun()) {
                 // Only following a file that moved, as the task itself did.
                 const { file } = store.getSnapshot();
@@ -240,13 +255,18 @@ const TaskOnPage = (props: {
                 editing.start(task);
               }
               editing.onType({ description: typed });
+              // A box checked while it is read is all there is to it. Not within the editor's own doing.
+              if (reading && !wasBegun) queueMicrotask(() => void editing.finish());
             }}
             onFocus={() => {
               if (isBegun()) editing.onFocus("description");
               else if (editable) editing.start(task, undefined, "description");
             }}
             onUp={editTitle}
-            onEscape={keepAndEnd}
+            onEscape={() => {
+              endWriting();
+              keepAndEnd();
+            }}
             onOpenLink={() => editing.keepTyped()}
           />
         </div>

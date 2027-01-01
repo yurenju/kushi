@@ -16,9 +16,41 @@
   user-select: none;
   -webkit-user-select: none;
 
+  /* Its room under the page stays, for the text not to move. */
+  &[data-writing="true"] {
+    visibility: hidden;
+  }
+
   @media print {
     display: none;
   }
+}
+
+/* The top bar while a text is written in: 正在編輯 and 完成. */
+.writing-now {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline-start: var(--space-3);
+  overflow: hidden;
+  font: var(--ui-touch);
+  color: var(--ink-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-bar-button.writing-done {
+  inline-size: auto;
+  padding-inline: var(--space-3);
+  font: var(--ui-touch);
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Two taps write where they were; they do not zoom. */
+:where(:root[data-touch]) .app-main {
+  touch-action: manipulation;
 }
 
 .phone-bar-button {
@@ -82,8 +114,8 @@
     --above-corner: calc(var(--above-buttons) + var(--words-bar-height) + var(--space-2));
   }
 
-  /* A canvas goes under them, and with a keyboard up keyboard.css has more room. */
-  &:not([data-keyboard="up"]) .app-main:not(:has(.canvas-pane)) {
+  /* A canvas and the rows of a folder go under them, and with a keyboard up keyboard.css has more room. */
+  &:not([data-keyboard="up"]) .app-main:not(:has(.canvas-pane, .folder-page)) {
     padding-block-end: var(--under-page);
   }
 }

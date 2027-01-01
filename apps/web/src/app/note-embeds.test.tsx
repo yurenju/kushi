@@ -7,6 +7,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import { clickBeside, editorAt, lineIn, panes, treeRow } from "./panes-testing.ts";
 import {
+  beginWriting,
   addressOf,
   comeBack,
   emulateTouchScreen,
@@ -133,6 +134,7 @@ describe.runIf(inChromium)("with a finger", () => {
     await emulateTouchScreen();
     const { router } = await open();
     await expect.poll(contents).toEqual([STORY]);
+    await beginWriting();
     const first = embed().querySelector(".kushi-note-embed-content .kushi-line");
     await touchTap(middle(first ?? panic("no line")));
     await expect

@@ -17,8 +17,10 @@ export type BackCloses = {
   /**
    * Something opened that back closes, with `close`. Returns what to call
    * once it is closed, whatever closed it; calling it again does nothing.
+   * With `stays`, it is part of the page, not over it: writing in a note
+   * (編輯) goes on as the page's address is replaced, when the note is renamed say.
    */
-  readonly opened: (close: () => void) => () => void;
+  readonly opened: (close: () => void, options?: { readonly stays?: boolean }) => () => void;
 };
 
 /** How many things were open when a history entry was made; in the entry's state. */
@@ -44,7 +46,9 @@ export const pageIndexOf = ({ state }: Pick<HistoryLocation, "state">): number =
 export const backClosesOn = (history: RouterHistory): BackCloses => {
   const { push, replace, go, subscribe } = history;
   /** The `close` of each thing open, the last opened last. */
-  const open: { readonly close: () => void }[] = [];
+  const open: { readonly close: () => void; readonly stays: boolean }[] = [];
+  /** What was closed while its entry was off for a moment. */
+  const closed = new WeakSet<object>();
   /** Navigations waiting for the entries to be gone. */
   const waiting: (() => void)[] = [];
   /** Going back over entries nothing is open for; the browser does it later. */
@@ -148,8 +152,18 @@ export const backClosesOn = (history: RouterHistory): BackCloses => {
     afterClosing(() => (path === history.location.href ? replace : push)(path, state, options));
   };
   history.replace = (path, state, options) => {
-    if (nothingOpen()) replace(path, state, options);
-    else afterClosing(() => replace(path, state, options));
+    if (nothingOpen()) {
+      replace(path, state, options);
+      return;
+    }
+    const staying = open.filter(({ stays }) => stays);
+    for (const { close, stays } of open.splice(0)) if (!stays) close();
+    waiting.push(() => {
+      replace(path, state, options);
+      // Its entry goes on top of the page's again, unless it was closed since.
+      open.unshift(...staying.filter((entry) => !closed.has(entry)));
+    });
+    settle();
   };
   // Asked for by the app: to another page, so what is open closes first here too.
   history.go = (index, options) => {
@@ -160,11 +174,12 @@ export const backClosesOn = (history: RouterHistory): BackCloses => {
   settle();
 
   return {
-    opened: (close) => {
-      const entry = { close };
+    opened: (close, { stays = false } = {}) => {
+      const entry = { close, stays };
       open.push(entry);
       settle();
       return () => {
+        closed.add(entry);
         const index = open.indexOf(entry);
         if (index === -1) return;
         open.splice(index, 1);
@@ -180,12 +195,17 @@ export const backClosesOn = (history: RouterHistory): BackCloses => {
  * props says when. A computer's back leaves the page, as it always has. All
  * that opens over the page uses it: sheets, dialogs, search.
  */
-export const useBackCloses = (close: () => void, open = true): void => {
+export const useBackCloses = (
+  close: () => void,
+  open = true,
+  /** As `BackCloses.opened` takes it. */
+  stays = false,
+): void => {
   const { backCloses } = useRouteContext({ from: "__root__" });
   const closable = usePhoneLayout() && open;
   const onBack = useEffectEvent(close);
   useLayoutEffect(
-    () => (closable ? backCloses.opened(() => onBack()) : undefined),
-    [backCloses, closable],
+    () => (closable ? backCloses.opened(() => onBack(), { stays }) : undefined),
+    [backCloses, closable, stays],
   );
 };

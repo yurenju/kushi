@@ -14,6 +14,7 @@ import {
   vaultOf,
 } from "./tasks/testing.ts";
 import {
+  beginWriting,
   canBeTapped,
   emulateTouchScreen,
   showKeyboard,
@@ -177,6 +178,7 @@ describe("for a finger", () => {
   test.runIf(inChromium)("「＋ 變成任務」 is as large", async () => {
     await emulateTouchScreen();
     await openNote();
+    await beginWriting();
     await tapText(1);
     const { x, y } = middleOf(1);
     await touchTap({ x, y: y + 20 });

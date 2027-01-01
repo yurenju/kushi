@@ -16,6 +16,17 @@ describe("the buttons at the bottom of a phone", () => {
     ["canvas", "today findCard search more"],
     ["other", "today tasks search more"],
   ])("of the page %s are %s", (page, buttons) => {
-    expect(barButtons(page).join(" ")).toBe(buttons);
+    expect(barButtons(page, false).join(" ")).toBe(buttons);
+  });
+
+  test.each<[PhonePage, string]>([
+    ["note", "today tasks search edit more"],
+    ["mainNote", "today tasks search edit more"],
+    ["day", "today tasks search edit more"],
+    ["task", "today tasks search edit more"],
+    ["list", "today tasks search newNote more"],
+    ["canvas", "today findCard search more"],
+  ])("of the page %s, where a text is read first, are %s", (page, buttons) => {
+    expect(barButtons(page, true).join(" ")).toBe(buttons);
   });
 });

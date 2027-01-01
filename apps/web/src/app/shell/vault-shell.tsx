@@ -106,8 +106,14 @@ import { MarkProblemDialog, MarkProblemInFileDialog } from "./mark-problem-dialo
 import { focusOnce, useListFocus } from "./page-focus.ts";
 import { OfferPageMenuContext, type PageMenu } from "./page-menu.ts";
 import { PhoneBar } from "./phone-bar.tsx";
+import { isOnText, usePageTexts, useReads, useTaps } from "./reading.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
-import { ListTopBar, type PhonePageInPane, PhoneTopBarStart } from "./phone-top-bar.tsx";
+import {
+  ListTopBar,
+  type PhonePageInPane,
+  PhoneTopBarStart,
+  WritingTopBar,
+} from "./phone-top-bar.tsx";
 import {
   BrowseFoldersEntry,
   NewNoteEntry,
@@ -234,6 +240,14 @@ export const VaultShell = (props: {
       setOffered((last) => new Map(last).set(pane, actions)),
     [],
   );
+  /** In the phone layout, for a finger, a text opens to be read, and is written in once asked to. */
+  const reads = useReads();
+  const [texts, offerText] = usePageTexts<NodeId>();
+  const text = reads ? texts.get(used.id) : undefined;
+  const writing = text?.editing === true;
+  useTaps(mainArea, reads, ({ point, target, second }) => {
+    if (second && !writing && isOnText(target, point)) text?.begin(point);
+  });
   const listing = useVaultListing();
   const listed = useSyncExternalStore(listing.subscribe, listing.tree);
   const phone = usePhoneLayout();
@@ -602,18 +616,22 @@ export const VaultShell = (props: {
         actions={actionsIn(pane)}
         published={publishedIn(pane)}
         onOffer={offer}
+        onOfferText={offerText}
+        reading={reads && texts.get(pane.id)?.editing !== true}
         immersed={immersed}
         onReveal={reveal}
         where={
           !phone ? (
             <Breadcrumb onBrowse={browse} />
           ) : (
-            !onListPage && <PhoneTopBarStart page={phonePage} />
+            !onListPage &&
+            (writing ? <WritingTopBar onDone={text.end} /> : <PhoneTopBarStart page={phonePage} />)
           )
         }
         // Once, for the vault: in the last top bar.
         apart={
           !onListPage &&
+          !writing &&
           pane === lastTopBar && (
             <>
               {hiddenNow.length > 0 && (
@@ -752,6 +770,9 @@ export const VaultShell = (props: {
                       published={publishedIn(used)}
                       pageMenu={() => pageMenu.current}
                       moreButton={moreButton}
+                      reads={reads}
+                      onWrite={text?.begin}
+                      writing={writing}
                       immersed={immersed}
                       onReveal={reveal}
                     />

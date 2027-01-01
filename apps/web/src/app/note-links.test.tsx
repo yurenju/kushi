@@ -10,6 +10,7 @@ import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium } from "../editor/view/testing.ts";
 import {
+  beginWriting,
   addressOf,
   emulateTouchScreen,
   renderApp,
@@ -240,6 +241,7 @@ describe.runIf(inChromium).each([
 
   test("a tap beside a link places the caret; once in the link, a tap on it does too", async () => {
     const { router } = await openByTouch();
+    await beginWriting();
     const box = link("乙").getBoundingClientRect();
     // On 見, the character before the link, at its far side.
     await touchTap({ x: box.left - 13, y: (box.top + box.bottom) / 2 });

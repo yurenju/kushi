@@ -20,7 +20,12 @@ import {
   parseNoteText,
 } from "@kushi/core/editor/core/index.ts";
 import { useOpening } from "../panes/panes.tsx";
-import { type EditorView, isCompositionEvent, mountEditor } from "../../editor/view/index.ts";
+import {
+  type EditorView,
+  isCompositionEvent,
+  mountEditor,
+  type WindowPoint,
+} from "../../editor/view/index.ts";
 import { useNotices } from "../notice/notices.ts";
 import { typingAreaAt } from "../shell/typing-area.ts";
 import { embeddedIn, useEmbeddedNotes } from "../vault/embedded-notes.tsx";
@@ -38,6 +43,9 @@ import { tasksMessages } from "./tasks.messages.ts";
 export type TaskDescriptionHandle = {
   readonly focusAtStart: () => void;
   readonly focusAtEnd: () => void;
+  /** As `EditorView.beginWriting` and `setReading`. */
+  readonly beginWriting: (point: WindowPoint | undefined) => void;
+  readonly endWriting: () => void;
 };
 
 /**
@@ -56,6 +64,8 @@ export const TaskDescription = (props: {
   readonly startsWith: () => string;
   /** While tasks cannot be changed: it can be read, selected and copied. */
   readonly readOnly: boolean;
+  /** While it is read (閱讀): nothing is typed, but its boxes are checked. */
+  readonly reading?: boolean;
   /** What it says while it is empty; when left out, as `readOnly` has it. */
   readonly hint?: string;
   readonly onType: (text: string) => void;
@@ -71,7 +81,7 @@ export const TaskDescription = (props: {
    */
   readonly onOpenLink: () => boolean;
 }) => {
-  const { readOnly, of: id } = props;
+  const { readOnly, of: id, reading = false } = props;
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const vault = useVault();
@@ -83,6 +93,7 @@ export const TaskDescription = (props: {
   const { leftNotes } = useSaving();
   const embeddedNotes = useEmbeddedNotes();
 
+  const isRead = useEffectEvent(() => reading);
   const startsWith = useEffectEvent(() => props.startsWith());
   const onType = useEffectEvent((text: string) => props.onType(text));
   const onUp = useEffectEvent((): boolean => {
@@ -136,6 +147,7 @@ export const TaskDescription = (props: {
       foldsSections: true,
       folds: openWithFolds(parseNoteText(begins), leftNotes.descriptionFolds.of(id)),
     });
+    mounted.setReading(isRead());
     let foldsKept = keptFoldsOf(mounted.folds());
     /** Not where nothing was folded or opened since: the task may be on another page too, where it was. */
     const keepFolds = () => {
@@ -188,6 +200,7 @@ export const TaskDescription = (props: {
   }, [id, vault, listing, noteTitles, store, notices, opening, leftNotes, embeddedNotes]);
 
   useEffect(() => view.current?.setReadOnly(readOnly), [readOnly]);
+  useEffect(() => view.current?.setReading(reading), [reading]);
 
   const focusAt = (line: "first" | "last") => {
     const editor = view.current;
@@ -202,6 +215,8 @@ export const TaskDescription = (props: {
   useImperativeHandle(props.ref, () => ({
     focusAtStart: () => focusAt("first"),
     focusAtEnd: () => focusAt("last"),
+    beginWriting: (point) => view.current?.beginWriting(point),
+    endWriting: () => view.current?.setReading(true),
   }));
 
   return (
@@ -209,12 +224,16 @@ export const TaskDescription = (props: {
       ref={host}
       className={props.asPage === true ? "task-text" : "task-description"}
       data-hint={
-        props.hint ?? t(readOnly ? tasksMessages.noDescription : tasksMessages.addDescription)
+        props.hint ??
+        t(readOnly || reading ? tasksMessages.noDescription : tasksMessages.addDescription)
       }
-      onFocus={props.onFocus}
+      onFocus={() => {
+        // Read, it has the focus for its keys to scroll.
+        if (view.current?.element.isContentEditable === true) props.onFocus?.();
+      }}
       onMouseDown={(event: MouseEvent) => {
         // Beside or under the text is the text's too.
-        if (event.target !== event.currentTarget) return;
+        if (reading || event.target !== event.currentTarget) return;
         // A word half composed ends first, as with a press anywhere else.
         if (view.current?.composing() === true) return;
         event.preventDefault();

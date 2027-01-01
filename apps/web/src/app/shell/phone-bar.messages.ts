@@ -11,6 +11,19 @@ export const phoneBarMessages = defineMessages("phone-bar", {
     about: "Button: makes a new note, or on a page of tasks a new task; its icon is a +",
     en: "New",
   },
+  edit: {
+    about:
+      "Button, on a note opened on a phone to be read: begins writing in it, bringing the keyboard",
+    en: "Edit",
+  },
+  writing: {
+    about: "At the top of a phone while a note is being written in, beside the button Done",
+    en: "Editing",
+  },
+  done: {
+    about: "Button at the top of a phone: writing is over, back to reading; all is saved already",
+    en: "Done",
+  },
   more: {
     about:
       "Button, and the aria-label of what it opens: everything else that can be done on this page, and where else to go",

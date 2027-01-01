@@ -62,7 +62,7 @@ export const moreCommands = (page: PhonePage, there: readonly CommandName[]): Mo
   const elsewhere = new Set<CommandName | undefined>([
     ...ofPage.flat(),
     ...goTo,
-    ...barButtons(page).map((button) => BUTTON_OF[button]),
+    ...barButtons(page, false).map((button) => BUTTON_OF[button]),
   ]);
   return {
     ofPage: ofPage.filter((group) => group.length > 0),

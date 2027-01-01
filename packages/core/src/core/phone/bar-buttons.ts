@@ -26,5 +26,16 @@ const BUTTONS: Readonly<Record<PhonePage, readonly BarButton[]>> = {
   other: ["today", "tasks", "search", "more"],
 };
 
-/** The buttons of `page`, from the left. 搜尋 and 更多 are on every page, in that order. */
-export const barButtons = (page: PhonePage): readonly BarButton[] => BUTTONS[page];
+/** The pages with a text, which opens to be read (閱讀). */
+const WITH_TEXT: readonly PhonePage[] = ["note", "mainNote", "day", "task"];
+
+/**
+ * The buttons of `page`, from the left. 搜尋 and 更多 are on every page, in
+ * that order. 編輯 is there only where a text `reads` first, for a finger:
+ * in a narrow window on a computer a click writes.
+ */
+export const barButtons = (page: PhonePage, reads: boolean): readonly BarButton[] => {
+  const buttons = BUTTONS[page];
+  if (!reads || !WITH_TEXT.includes(page)) return buttons;
+  return buttons.flatMap((button) => (button === "more" ? (["edit", "more"] as const) : [button]));
+};

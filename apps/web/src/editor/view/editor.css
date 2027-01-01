@@ -1239,7 +1239,7 @@ br + .kushi-fold-more {
   pointer-events: auto;
 }
 
-.kushi-editor-text[aria-readonly] .kushi-table-toggle {
+.kushi-editor-text[aria-readonly]:not([data-reading]) .kushi-table-toggle {
   display: none;
 }
 

@@ -20,6 +20,7 @@ import {
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { useHeadingFocus } from "../shell/page-focus.ts";
+import { useIsReading } from "../shell/reading.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import { NameField, selectIn } from "./name-field.tsx";
 import { useNotices } from "../notice/notices.ts";
@@ -59,6 +60,8 @@ export type NoteNameHandle = {
  * While renaming is off (`renamingOff`), as offline on a remote vault, it
  * cannot be changed (ADR 0011).
  *
+ * While the note is read (閱讀), a tap on it does nothing; 改名 is how it is changed.
+ *
  * Under a title of the note's own (`NoteTitle`), it is a small line that says
  * the whole file name, of which `.md` is not typed in.
  */
@@ -97,6 +100,7 @@ export const NoteName = (props: {
   const renaming = useRef(false);
   /** Whether it is there only to be edited, saying what the title does. */
   const [isAsked, setAsked] = useState(false);
+  const isRead = useIsReading() && !isAsked;
   const isLeftOut = title !== undefined && !isAsked && matchKey(title) === matchKey(name);
 
   const others = entriesIn(tree ?? [], folderOf(path))
@@ -152,6 +156,8 @@ export const NoteName = (props: {
           // Not there, it cannot take the focus.
           flushSync(() => setAsked(true));
           if (field.current === null) return;
+          // As it opens, asked for in an effect, that is drawn only later.
+          field.current.contentEditable = "plaintext-only";
           field.current.focus();
           selectIn(field.current, true);
         },
@@ -227,7 +233,9 @@ export const NoteName = (props: {
       ref={field}
       path={path}
       label={t(title === undefined ? namingMessages.noteName : namingMessages.fileName)}
-      onPressedOff={off === undefined ? undefined : () => showRenamingOff(notices, off)}
+      onPressedOff={
+        isRead ? () => {} : off === undefined ? undefined : () => showRenamingOff(notices, off)
+      }
       problemId={problem === undefined ? undefined : messageId}
       onTyped={setTyped}
       onEnd={end}
@@ -258,7 +266,7 @@ export const NoteName = (props: {
             if (isBeside(event.target)) event.preventDefault();
           }}
           onClick={(event) => {
-            if (!isBeside(event.target) || field.current === null) return;
+            if (isRead || !isBeside(event.target) || field.current === null) return;
             if (off !== undefined) showRenamingOff(notices, off);
             else {
               field.current.focus();

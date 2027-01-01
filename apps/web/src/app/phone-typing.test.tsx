@@ -8,6 +8,7 @@ import { act } from "react";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import {
+  beginWriting,
   emulateTouchScreen,
   showKeyboard,
   showOnComputer,
@@ -194,6 +195,7 @@ describe("the top bar while typing", () => {
     async () => {
       await emulateTouchScreen();
       await openLongNote();
+      await beginWriting();
       await userEvent.click(line(20));
       await showOnPhone(390, 420);
       await expect.poll(() => document.documentElement.dataset["keyboard"]).toBe("up");

@@ -57,31 +57,41 @@ export const attachLinkOpening = (
       openInternal?.(target, beside, link);
       return;
     }
-    const url = URL.parse(link.dataset["url"] ?? "");
-    if (url !== null && OPENABLE_PROTOCOLS.has(url.protocol)) {
-      window.open(url.href, "_blank", "noopener,noreferrer");
-    }
+    openUrlOf(link);
   };
   root.addEventListener("mousedown", onMouseDown);
   return () => root.removeEventListener("mousedown", onMouseDown);
 };
 
+/** Opens what a link to the web names, in a tab of its own, if it is somewhere to go. */
+const openUrlOf = (link: HTMLElement): void => {
+  const url = URL.parse(link.dataset["url"] ?? "");
+  if (url !== null && OPENABLE_PROTOCOLS.has(url.protocol)) {
+    window.open(url.href, "_blank", "noopener,noreferrer");
+  }
+};
+
 /**
  * What a finger's tap on `target` does (see `attachTapping`): opens an
- * internal link with `openInternal`. Undefined off a link and on one showing
+ * internal link with `openInternal`, and in a note only read (`reading`) one
+ * to the web too. Undefined off a link and on one showing
  * its source, where the browser places the caret.
  */
 export const linkTap = (
   root: HTMLElement,
   target: EventTarget | null,
-  openInternal: OpenLinkAt,
+  openInternal: OpenLinkAt | undefined,
+  reading = false,
 ): (() => void) | undefined => {
   const link = linkAt(root, target);
   if (link === undefined) return undefined;
   if (link.hasAttribute(EXPANDED_ATTRIBUTE) || link.hasAttribute(SOURCE_ATTRIBUTE))
     return undefined;
   const file = link.dataset["target"];
-  return file === undefined ? undefined : () => openInternal(file, false, link);
+  if (file !== undefined) {
+    return openInternal === undefined ? undefined : () => openInternal(file, false, link);
+  }
+  return reading ? () => openUrlOf(link) : undefined;
 };
 
 /** The floating preview of a hovered link: its URL and 編輯 (see editor.css). */

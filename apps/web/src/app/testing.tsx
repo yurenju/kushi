@@ -234,6 +234,13 @@ export const touchTap = async (point: Point, heldMs = 0): Promise<void> => {
   await sendTouch("touchEnd");
 };
 
+/** Begins writing (編輯) in the note or the task open, which with a finger in the phone layout opens to be read; wider, it is always written in. */
+export const beginWriting = async (): Promise<void> => {
+  if (window.innerWidth >= 720) return;
+  await userEvent.click(page.getByRole("button", { name: "編輯", exact: true }));
+  await expect.element(page.getByText("正在編輯")).toBeVisible();
+};
+
 /** Two fingers put down at `from`, each moved to its place in `to` in steps, and lifted. Chromium only. */
 export const touchPinch = async (
   from: readonly [Point, Point],

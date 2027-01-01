@@ -16,7 +16,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { CalendarIcon, MoreIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { CalendarIcon, EditIcon, MoreIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { fileOf, taskShownIn, usePaneItem } from "../panes/panes.tsx";
 import { type Published, publishedItems, useCopyAddress } from "../publishing/published.tsx";
@@ -86,6 +86,12 @@ export const PhoneBar = (props: {
   readonly pageMenu: () => PageMenu | undefined;
   /** 更多, for what is started there and gives the focus back. */
   readonly moreButton: RefObject<HTMLButtonElement | null>;
+  /** Whether texts are read here until they are asked to be written in (`useReads`). */
+  readonly reads: boolean;
+  /** Begins writing in the page's text; undefined while it cannot be written in. */
+  readonly onWrite: (() => void) | undefined;
+  /** It is written in: no button is there until that is over. */
+  readonly writing: boolean;
   /** Typing goes on: it fades out, as the top bar does. */
   readonly immersed: boolean;
   readonly onReveal: () => void;
@@ -157,8 +163,21 @@ export const PhoneBar = (props: {
           </button>
         );
       case "outline":
-      case "edit":
         return null;
+      case "edit":
+        return (
+          <button
+            key={key}
+            type="button"
+            className="phone-bar-button"
+            aria-disabled={props.onWrite === undefined || undefined}
+            // At once: an iPhone brings its keyboard only for a focus given in the tap itself.
+            onClick={() => props.onWrite?.()}
+          >
+            <EditIcon />
+            {t(phoneBarMessages.edit)}
+          </button>
+        );
       case "more":
         return <MoreButton key={key} page={shown} file={fileOf(item)} {...props} />;
       default:
@@ -172,9 +191,10 @@ export const PhoneBar = (props: {
       className="phone-bar"
       aria-label={t(phoneBarMessages.label)}
       data-immersed={props.immersed}
+      data-writing={props.writing}
       onFocus={props.onReveal}
     >
-      {barButtons(shown).map(button)}
+      {barButtons(shown, props.reads).map(button)}
     </nav>
   );
 };

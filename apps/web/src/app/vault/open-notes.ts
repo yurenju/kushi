@@ -105,6 +105,14 @@ export type OpenNotes = OpenCanvasFiles &
      */
     readonly focusOnceOpen: (path: NotePath) => void;
     /**
+     * Whether the note at `path` was asked to open to be written in
+     * (`focusOnceOpen`, or `editName` before it is open), as a new one is:
+     * in the phone layout any other opens to be read (閱讀).
+     */
+    readonly opensToWrite: (path: NotePath) => boolean;
+    /** It opened: the next time it is as any other. */
+    readonly openedToWrite: (path: NotePath) => void;
+    /**
      * Edits the note name of the note at `path`, all of it selected: at once
      * while the pane in use shows it (改名 from ⋯ or the command palette), or
      * else once that does (a note just created, to be named). Only the last
@@ -145,6 +153,7 @@ export const createOpenNotes = (): OpenNotes => {
     });
   };
   let toFocus: NotePath | undefined;
+  let toWrite: NotePath | undefined;
   const names = new Map<NotePath, readonly NameEditor[]>();
   const nameInUse = (path: NotePath, what: NameEditor["of"]) =>
     names.get(path)?.find((name) => name.of === what && name.inUse());
@@ -186,11 +195,17 @@ export const createOpenNotes = (): OpenNotes => {
     fileAt: (path) => notes.get(path) ?? canvases.get(path),
     focusOnceOpen: (path) => {
       toFocus = path;
+      toWrite = path;
       focused = false;
+    },
+    opensToWrite: (path) => path === toWrite,
+    openedToWrite: (path) => {
+      if (path === toWrite) toWrite = undefined;
     },
     editName: (path) => {
       const name = nameInUse(path, "name");
       nameToEdit = name === undefined ? path : undefined;
+      toWrite = nameToEdit;
       name?.edit();
     },
     editTitle: (path) => nameInUse(path, "title")?.edit(),

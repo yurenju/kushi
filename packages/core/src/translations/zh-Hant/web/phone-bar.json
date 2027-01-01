@@ -18,5 +18,17 @@
   "goTo": {
     "from": "Go to",
     "text": "前往"
+  },
+  "edit": {
+    "from": "Edit",
+    "text": "編輯"
+  },
+  "writing": {
+    "from": "Editing",
+    "text": "正在編輯"
+  },
+  "done": {
+    "from": "Done",
+    "text": "完成"
   }
 }

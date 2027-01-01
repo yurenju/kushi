@@ -49,6 +49,24 @@ describe.each(Object.entries(kinds))("back closes what is open, history %s", (_k
     expect(close).toHaveBeenCalledOnce();
   });
 
+  test("what stays is open still once the page's address is replaced, over the new one", async () => {
+    history.push(`${here}?note`);
+    const back = backClosesOn(history);
+    const close = vi.fn<() => void>();
+    const sheet = vi.fn<() => void>();
+    back.opened(close, { stays: true });
+    back.opened(sheet);
+    history.replace(`${here}?renamed`);
+    await expect.poll(at).toBe("renamed");
+    expect(sheet).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    history.back();
+    await expect.poll(() => close.mock.calls.length).toBe(1);
+    expect(at()).toBe("renamed");
+    history.back();
+    await expect.poll(at).toBe("start");
+  });
+
   test("closed another way, it takes its entry off, and is not closed again", async () => {
     history.push(`${here}?note`);
     const before = index();

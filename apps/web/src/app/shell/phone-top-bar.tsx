@@ -10,6 +10,7 @@ import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { NotePlace } from "./breadcrumb.tsx";
 import type { CommandActions } from "./commands.ts";
+import { phoneBarMessages } from "./phone-bar.messages.ts";
 import { VaultMenu } from "./vault-menu.tsx";
 import { sidebarMessages } from "./sidebar.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
@@ -53,6 +54,18 @@ export const ListTopBar = (props: {
     </header>
   );
 };
+
+/** The whole top bar while a text is written in (編輯): that it is, and the way back to reading. */
+export const WritingTopBar = (props: { readonly onDone: () => void }) => (
+  <>
+    <p className="writing-now" role="status">
+      {t(phoneBarMessages.writing)}
+    </p>
+    <button type="button" className="top-bar-button writing-done" onClick={props.onDone}>
+      {t(phoneBarMessages.done)}
+    </button>
+  </>
+);
 
 /**
  * The start of a pane's top bar in the phone layout, up to the sync status: ‹

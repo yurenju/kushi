@@ -59,9 +59,12 @@ export const choosePointing = (choice: Pointing): void => {
  */
 const forTouch = (): boolean => (chosen === "auto" ? onTouchScreen() : chosen === "touch");
 
+/** Whether the app is laid out for a finger now; renders again as that changes. */
+export const useForTouch = (): boolean => useSyncExternalStore(subscribe, forTouch);
+
 /** Has `data-touch` on the root while the app is laid out for a finger, for the touch sizes in CSS. */
 export const useTouchSizes = (): void => {
-  const touch = useSyncExternalStore(subscribe, forTouch);
+  const touch = useForTouch();
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-touch", touch);

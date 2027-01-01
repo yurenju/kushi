@@ -22,6 +22,7 @@ import { withShortcut } from "../shell/with-shortcut.ts";
 import { NoteMenu } from "../shell/note-menu.tsx";
 import { useTopBarLetsGo } from "../shell/page-focus.ts";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
+import { OfferTextContext, type PageText, ReadingContext } from "../shell/reading.ts";
 import { DayViews } from "../vault/day-views.tsx";
 import { WordCount } from "../vault/word-count.tsx";
 import { PaneContent } from "./pane-content.tsx";
@@ -107,6 +108,10 @@ export const PaneView = (props: {
   readonly actions: CommandActions;
   /** Takes the commands the page in it offers of its own: 找卡片 on a canvas (白板). */
   readonly onOffer: (pane: NodeId, actions: CommandActions) => void;
+  /** Takes the text of the page in it, for the shell to begin and end writing in it. */
+  readonly onOfferText: (pane: NodeId, text: PageText | undefined) => void;
+  /** Whether that is read now (閱讀), not written in. */
+  readonly reading: boolean;
   /** Typing goes on: the top bar fades out. */
   readonly immersed: boolean;
   /** Brings the top bar back, for the focus moving into it. */
@@ -120,7 +125,7 @@ export const PaneView = (props: {
   /** ✕; left out for the only pane. */
   readonly onClose?: (() => void) | undefined;
 }) => {
-  const { pane, used, shown, total, actions, onOffer } = props;
+  const { pane, used, shown, total, actions, onOffer, onOfferText } = props;
   const element = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLElement>(null);
   const topBar = useRef<HTMLElement>(null);
@@ -136,6 +141,10 @@ export const PaneView = (props: {
   const offer = useCallback(
     (offered: CommandActions) => onOffer(pane.id, offered),
     [onOffer, pane.id],
+  );
+  const offerText = useCallback(
+    (text: PageText | undefined) => onOfferText(pane.id, text),
+    [onOfferText, pane.id],
   );
   // A page has one main landmark and one banner, those of the pane in use; the others are in their region.
   const landmark = (role: "banner" | "main") => ({ role: used ? role : "presentation" });
@@ -201,9 +210,13 @@ export const PaneView = (props: {
             <CommandActionsContext value={actions}>
               <OfferCommandsContext value={offer}>
                 {/* Opened beside, a page may still be loading: only its own pane waits for it. */}
-                <Suspense fallback={null}>
-                  {!props.waits && <PaneContent folderPage={props.folderPage} />}
-                </Suspense>
+                <OfferTextContext value={offerText}>
+                  <ReadingContext value={props.reading}>
+                    <Suspense fallback={null}>
+                      {!props.waits && <PaneContent folderPage={props.folderPage} />}
+                    </Suspense>
+                  </ReadingContext>
+                </OfferTextContext>
               </OfferCommandsContext>
             </CommandActionsContext>
           </main>

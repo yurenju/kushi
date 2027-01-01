@@ -1,0 +1,84 @@
+// The vaults of a server over HTTP, as a whole: listing them, and deleting
+// one and restoring it (ADR 0030). What is in one goes through
+// ./http-server-vault.ts.
+import { isRecord } from "../lib/record/index.ts";
+import { KEPT_MS } from "./history.ts";
+
+/** A vault on a server. */
+export type VaultSummary = { readonly id: string; readonly name: string };
+
+/** When a vault was deleted, in milliseconds since the epoch, and on which device (裝置), when that is known. */
+export type Deletion = { readonly deletedAt: number; readonly by?: string };
+
+/** One of the recently deleted vaults (最近刪除的筆記庫), which can be restored. */
+export type DeletedVault = VaultSummary & Deletion;
+
+/** What `GET /api/vaults` answers. */
+export type VaultsBody = {
+  readonly vaults: readonly VaultSummary[];
+  /** For a Kushi app only: the recently deleted ones, the last deleted first. */
+  readonly deleted?: readonly DeletedVault[];
+  /** For a Kushi app only: the IDs of those deleted for good. What a device keeps of them can go. */
+  readonly purged?: readonly string[];
+};
+
+/** What a vault has in it, as is told before it is deleted. */
+export type VaultContents = {
+  readonly notes: number;
+  /** Every other file, but those Kushi and other tools keep for themselves (dot entries). */
+  readonly otherFiles: number;
+  /** Undefined when the tasks file cannot be read. */
+  readonly tasks?: number;
+  /** The notes that say they are published (發布). */
+  readonly published: number;
+};
+
+/** When a vault deleted at `deletedAt` is deleted for good. */
+export const deletedForGoodAt = (deletedAt: number): number => deletedAt + KEPT_MS;
+
+const vaultIn = (value: unknown): VaultSummary | undefined =>
+  isRecord(value) && typeof value["id"] === "string" && typeof value["name"] === "string"
+    ? { id: value["id"], name: value["name"] }
+    : undefined;
+
+/** A deletion as JSON gives it back; undefined when it is not one. */
+export const parseDeletion = (value: unknown): Deletion | undefined => {
+  if (!isRecord(value) || typeof value["deletedAt"] !== "number") return undefined;
+  const { deletedAt, by } = value;
+  return typeof by === "string" ? { deletedAt, by } : { deletedAt };
+};
+
+/** One vault as JSON gives it back, as creating or restoring one answers; undefined when it is not one. */
+export const parseVault = vaultIn;
+
+/** What a server says of its vaults; undefined when it is not that. One from before deleting says none is. */
+export const parseVaults = (value: unknown): Required<VaultsBody> | undefined => {
+  if (!isRecord(value) || !Array.isArray(value["vaults"])) return undefined;
+  const vaults = value["vaults"].map(vaultIn);
+  if (!vaults.every((vault) => vault !== undefined)) return undefined;
+  const listed = (key: string): readonly unknown[] => {
+    const list = value[key];
+    return Array.isArray(list) ? list : [];
+  };
+  const deleted = listed("deleted").flatMap((each) => {
+    const vault = vaultIn(each);
+    const deletion = parseDeletion(each);
+    return vault === undefined || deletion === undefined ? [] : [{ ...vault, ...deletion }];
+  });
+  const purged = listed("purged").filter((id) => typeof id === "string");
+  return { vaults, deleted, purged };
+};
+
+/** What a vault has in it as JSON gives it back; undefined when it is not that. */
+export const parseContents = (value: unknown): VaultContents | undefined => {
+  if (!isRecord(value)) return undefined;
+  const { notes, otherFiles, tasks, published } = value;
+  if (
+    typeof notes !== "number" ||
+    typeof otherFiles !== "number" ||
+    typeof published !== "number"
+  ) {
+    return undefined;
+  }
+  return { notes, otherFiles, published, ...(typeof tasks === "number" ? { tasks } : {}) };
+};

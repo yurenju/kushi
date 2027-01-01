@@ -64,6 +64,7 @@ import {
   type Written,
 } from "./protocol.ts";
 import type { SearchHit, SearchMatch } from "./search.ts";
+import { type Deletion, parseDeletion } from "./server-vaults.ts";
 import { isRecord } from "../lib/record/index.ts";
 
 /** The request header naming the protocol version the client speaks. */
@@ -89,6 +90,11 @@ export type ErrorBody = {
   readonly path?: string;
   /** forbidden, within reach: the ability (能力) the credential lacks. */
   readonly missing?: "read" | "append" | "write";
+  /**
+   * forbidden, for a Kushi app: the vault was deleted (最近刪除的筆記庫), and
+   * can be restored. An app from before this takes it as no access.
+   */
+  readonly deleted?: Deletion;
   /** no_thumbnail: the hash of the file's content. */
   readonly hash?: string;
   /** too_large: the most the server takes, in bytes. */
@@ -119,8 +125,7 @@ export type AppendResult = {
   readonly headingAdded: boolean;
 };
 
-/** A vault on a server, as `GET /api/vaults` lists it. */
-export type VaultSummary = { readonly id: string; readonly name: string };
+export type { VaultSummary } from "./server-vaults.ts";
 
 const vaultPath = (vault: string) => `/api/vaults/${encodeURIComponent(vault)}`;
 
@@ -141,6 +146,12 @@ export const apiPaths = {
   live: (vault: string, ticket: string, cursor: string) =>
     `/live/vaults/${encodeURIComponent(vault)}?ticket=${encodeURIComponent(ticket)}&cursor=${encodeURIComponent(cursor)}`,
   vaults: "/api/vaults",
+  /** DELETE: deletes the vault, which can be restored for 30 days. */
+  vault: vaultPath,
+  /** POST: restores a deleted vault, answering its `VaultSummary`: its name may be another now. */
+  restore: (vault: string) => `${vaultPath(vault)}/restore`,
+  /** GET: what the vault has in it, as `VaultContents`. */
+  contents: (vault: string) => `${vaultPath(vault)}/contents`,
   list: (vault: string) => `${vaultPath(vault)}/list`,
   changes: (vault: string, cursor: string) =>
     `${vaultPath(vault)}/changes?cursor=${encodeURIComponent(cursor)}`,
@@ -774,6 +785,7 @@ const parseErrorBody = (value: unknown): ErrorBody | undefined => {
   const path = stringAt(value, "path");
   const hash = stringAt(value, "hash");
   const limit = value["limit"];
+  const deleted = parseDeletion(value["deleted"]);
   return {
     error: value["error"],
     ...(current === undefined ? {} : { current }),
@@ -781,6 +793,7 @@ const parseErrorBody = (value: unknown): ErrorBody | undefined => {
     ...(path === undefined ? {} : { path }),
     ...(hash === undefined ? {} : { hash }),
     ...(typeof limit === "number" ? { limit } : {}),
+    ...(deleted === undefined ? {} : { deleted }),
   };
 };
 
@@ -925,7 +938,7 @@ export const createHttpServerVault = (options: HttpServerVaultOptions): ServerVa
     const body = await bodyOf(response, parseErrorBody);
     if (body._tag === "Err") return body;
     const code = body.value.error;
-    if (code === "forbidden") return err(new Forbidden());
+    if (code === "forbidden") return err(new Forbidden(body.value.deleted));
     if (code === "incompatible_api_version") {
       return err(new IncompatibleApiVersion(body.value.server ?? 0, client));
     }

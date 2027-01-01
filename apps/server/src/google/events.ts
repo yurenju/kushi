@@ -5,21 +5,18 @@ import { type AsyncResult, ok } from "@kushi/core/lib/result/index.ts";
 import { type Day, dayAway, isDay } from "@kushi/core/core/tasks/index.ts";
 import { type EventsBody, EVENTS_MAX_DAYS } from "@kushi/core/sync/events-http.ts";
 import type { CalendarEvent } from "@kushi/core/core/events/index.ts";
-import { abilitiesOf, type Credential } from "../access/access.ts";
+import { abilitiesOf, type Credential, isKushiApp } from "../access/access.ts";
 import { badRequest, refuse } from "../api/answers.ts";
 import { accounts } from "../auth/session.ts";
 import { logEvents } from "../diagnostics/request-log.ts";
 import type { Env } from "../env.ts";
-import { isAppClient } from "../oauth/clients.ts";
 import { reply } from "../reply.ts";
 import { type Access, googleClient, type ReadError, readCalendars, readEvents } from "./api.ts";
 import { withAccess } from "./linking.ts";
 
 /** Whether it is a grant to a Kushi app: integration keys and MCP clients are none. */
 const mayReadEvents = (credential: Credential): boolean =>
-  credential._tag === "Grant" &&
-  isAppClient(credential.auth.clientId ?? "") &&
-  abilitiesOf(credential).includes("read");
+  isKushiApp(credential) && abilitiesOf(credential).includes("read");
 
 type On = Extract<EventsBody, { state: "on" }>;
 

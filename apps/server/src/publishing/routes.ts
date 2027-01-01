@@ -1,5 +1,5 @@
 // The API's routes for publishing (發布). Only an app of Kushi's own gets
-// here, see `mayPublish`: what they do is public at once (ADR 0027).
+// here, see `isKushiApp`: what they do is public at once (ADR 0027).
 import { waitUntil } from "cloudflare:workers";
 import { isBranch, isRepo } from "@kushi/core/core/publishing/index.ts";
 import { isDay } from "@kushi/core/core/tasks/index.ts";
@@ -14,10 +14,8 @@ import type {
   PublishingRefusal,
   TokenBody,
 } from "@kushi/core/sync/publishing-http.ts";
-import { type Credential } from "../access/access.ts";
 import { badRequest } from "../api/answers.ts";
 import { logPublishing } from "../diagnostics/request-log.ts";
-import { isAppClient } from "../oauth/clients.ts";
 import { reply } from "../reply.ts";
 import type { VaultObject } from "../vault/vault-object.ts";
 import { articleOf, checkToken, type NotPublished, publish, unpublish } from "./publish.ts";
@@ -30,10 +28,6 @@ export const PUBLISHING_ROUTES: ReadonlySet<string> = new Set([
   "publish",
   "unpublish",
 ]);
-
-/** Whether `credential` is a grant to a Kushi app: integration keys and MCP clients are none. */
-export const mayPublish = (credential: Credential): boolean =>
-  credential._tag === "Grant" && isAppClient(credential.auth.clientId ?? "");
 
 const STATUS_OF: Record<PublishingProblem, number> = {
   underWay: 409,

@@ -1,5 +1,6 @@
 // The settings of the GitHub repo, read with the owner's own `gh`.
 import { isRecord } from "../../packages/core/src/lib/record/index.ts";
+import { records } from "./answers.ts";
 import { EXPECTED } from "./expected.ts";
 import { type Item, read, type Reading, unread } from "./findings.ts";
 
@@ -10,9 +11,6 @@ export type GitHubAnswer =
 
 /** GETs `path` of the REST API. */
 export type GitHubGet = (path: string) => Promise<GitHubAnswer>;
-
-const records = (value: unknown): readonly Readonly<Record<string, unknown>>[] =>
-  Array.isArray(value) ? value.filter(isRecord) : [];
 
 /** Reads `path`, and what `pick` finds in the answer; undefined there means it was not in it. */
 const reading = async (
@@ -53,6 +51,7 @@ const rulesForAll = async (
   const onMain = await get(`${repo}/rules/branches/main?per_page=100`);
   if (onMain._tag === "NoAnswer") return onMain.why;
   if (onMain.status !== 200) return `GitHub answered ${onMain.status} for the rules on main.`;
+  if (!Array.isArray(onMain.body)) return "GitHub's answer for the rules on main is no list.";
   const rules = records(onMain.body);
   const rulesets = new Set(rules.map((rule) => rule["ruleset_id"]));
   const found = new Map<unknown, unknown>();

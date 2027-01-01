@@ -24,8 +24,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
       - name: Packages production uses
+        id: production
         run: pnpm audit --prod --audit-level high
-      # Listed, never failing: they run on the developer's machine and in CI.
+      # Listed, never failing: they run on the developer's machine and in CI. The
+      # build tools are among them, so read the list.
       - name: Development tools
-        if: always()
-        run: pnpm audit --dev || echo "::warning::Development tools with known vulnerabilities, listed in this step's log."
+        if: success() || steps.production.outcome == 'failure'
+        run: pnpm audit --dev || echo "::warning::Development tools have known vulnerabilities, or could not be checked. This step's log says which."

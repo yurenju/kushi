@@ -108,6 +108,8 @@ type World = {
   cloudflare: Record<string, unknown>;
   site: Record<string, () => Response>;
   env: Record<string, string>;
+  /** Whether Cloudflare says how long its lists are. */
+  totals: boolean;
 };
 
 /** Runs the check against `change`d answers; also what was asked of Cloudflare and the site. */
@@ -117,6 +119,7 @@ const check = async (change: (world: World) => void = () => {}) => {
     cloudflare: cloudflareAnswers(),
     site: siteAnswers(),
     env: { KUSHI_CHECK_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT },
+    totals: true,
   };
   change(world);
   const asked: { url: string; method: string }[] = [];
@@ -151,7 +154,9 @@ const check = async (change: (world: World) => void = () => {}) => {
       return Response.json({
         success: true,
         result: all === undefined ? result : all.slice((page - 1) * 50, page * 50),
-        ...(all === undefined ? {} : { result_info: { per_page: 50, total_count: all.length } }),
+        ...(all === undefined || !world.totals
+          ? {}
+          : { result_info: { per_page: 50, total_count: all.length } }),
       });
     },
     stdout: (text) => (output += text),
@@ -270,10 +275,10 @@ test("an empty list where there must be something is not read: the token may not
   });
 
   expect(output).toContain("NOT READ  Cloudflare: domains of the Worker");
-  expect(output).toContain("NOT READ  Cloudflare: API tokens that could change Kushi");
+  expect(output).toContain("NOT READ  Cloudflare: API tokens that can do more than read");
 });
 
-test("API tokens without an end, or that could change Kushi, are found on every page", async () => {
+test("API tokens without an end, or that can do more than read, are found on every page", async () => {
   const { output } = await check(({ cloudflare }) => {
     cloudflare["tokens"] = [
       DEPLOY,
@@ -286,6 +291,37 @@ test("API tokens without an end, or that could change Kushi, are found on every 
     'API tokens without an end date\n    expected: []\n    actual:   ["old preview"]',
   );
   expect(output).toContain('actual:   ["kushi GitHub Actions", "old preview"]');
+});
+
+test("a token that can change the domain's DNS is found", async () => {
+  const { output } = await check(({ cloudflare }) => {
+    cloudflare["tokens"] = [DEPLOY, token("dns", ["DNS Write"])];
+  });
+
+  expect(output).toContain('actual:   ["dns", "kushi GitHub Actions"]');
+});
+
+test("a token whose permissions are not all told is not read", async () => {
+  for (const policies of [
+    undefined,
+    [{ effect: "allow", permission_groups: [{ name: "DNS Read" }, { id: "1f" }] }],
+    [{ effect: "allow" }],
+  ]) {
+    const { output } = await check(({ cloudflare }) => {
+      cloudflare["tokens"] = [DEPLOY, { name: "odd", expires_on: "2027-12-31", policies }];
+    });
+
+    expect(output).toContain("NOT READ  Cloudflare: API tokens that can do more than read");
+    expect(output).toContain('What the token "odd" may do is not told.');
+  }
+});
+
+test("a list of tokens that does not say how many there are is not read", async () => {
+  const { output } = await check((world) => {
+    world.totals = false;
+  });
+
+  expect(output).toContain("NOT READ  Cloudflare: API tokens without an end date");
 });
 
 test("a deploy token that may do more is found", async () => {
@@ -345,6 +381,24 @@ test("a site that does not answer is not read", async () => {
   expect(output).toContain("NOT READ  Site: http:// goes on to https://");
   expect(output).toContain("kushi.test could not be reached.");
   expect(output).toContain("0 different");
+});
+
+test("a page that breaks off is not read, and the rest is still reported", async () => {
+  const { output } = await check(({ site }) => {
+    site["https://kushi.test/"] = () =>
+      new Response(new ReadableStream({ pull: (stream) => stream.error(new Error("cut")) }));
+  });
+
+  expect(output).toContain("NOT READ  Site: the app's Content-Security-Policy fits its page");
+  expect(output).toContain("0 different, 1 not read.");
+});
+
+test("rules on main that are no list are not read", async () => {
+  const { output } = await check(({ gitHub }) => {
+    gitHub[`${REPO}/rules/branches/main`] = { message: "odd" };
+  });
+
+  expect(output).toContain("NOT READ  GitHub: rules on main that nobody may bypass");
 });
 
 test("nothing but GET is sent", async () => {

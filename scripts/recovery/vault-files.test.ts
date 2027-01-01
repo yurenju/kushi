@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, test } from "vitest";
-import { writeVaultFiles } from "./vault-files.ts";
+import { writeAttachment, writeVaultFiles } from "./vault-files.ts";
 
 let at = "";
 
@@ -44,6 +45,7 @@ describe("the files of a vault's database", () => {
       texts: 2,
       folders: 2,
       attachments: [{ hash: "h2", file: join(folder, "附件", "圖.png") }],
+      notWritten: [],
     });
     expect(readFileSync(join(folder, "日記", "今天.md"), "utf8")).toBe("# 今天\n");
     expect(readFileSync(join(folder, "空白.md"), "utf8")).toBe("");
@@ -60,7 +62,47 @@ describe("the files of a vault's database", () => {
   test("never go outside the folder", () => {
     const database = databaseWith([["../a.md", "file", "h", "x"]]);
 
-    expect(() => writeVaultFiles(database, join(at, "out"))).toThrow("is not inside a vault");
-    expect(existsSync(join(at, "a.md"))).toBe(false);
+    expect(() => writeVaultFiles(database, join(at, "out"))).toThrow("is not in a vault");
+    expect(existsSync(join(at, "out"))).toBe(false);
+  });
+
+  test("two paths that are one file on this disk are not both counted", () => {
+    // What Note.md and note.md are on macOS and Windows.
+    const database = databaseWith([
+      ["./a.md", "file", "h1", "first"],
+      ["a.md", "file", "h2", "second"],
+    ]);
+    const folder = join(at, "out");
+
+    const { texts, notWritten } = writeVaultFiles(database, folder);
+
+    expect(texts).toBe(1);
+    expect(notWritten.map(({ file }) => file)).toEqual([join(folder, "a.md")]);
+    expect(readFileSync(join(folder, "a.md"), "utf8")).toBe("first");
+  });
+
+  test("a name Windows cannot hold is told there, and the rest is written", () => {
+    const database = databaseWith([
+      ["a:b.md", "file", "h1", "x"],
+      ["c.md", "file", "h2", "y"],
+    ]);
+    const folder = join(at, "out");
+
+    const { texts, notWritten } = writeVaultFiles(database, folder, "win32");
+
+    expect(texts).toBe(1);
+    expect(notWritten).toHaveLength(1);
+    expect(existsSync(join(folder, "a"))).toBe(false);
+  });
+
+  test("an attachment is written only when it is what its hash says", () => {
+    const content = Buffer.from("an image");
+    const hash = createHash("sha256").update(content).digest("hex");
+    const file = join(at, "附件", "圖.png");
+
+    expect(writeAttachment({ hash, file }, Buffer.from("half"))?.file).toBe(file);
+    expect(existsSync(file)).toBe(false);
+    expect(writeAttachment({ hash, file }, content)).toBeUndefined();
+    expect(readFileSync(file)).toEqual(content);
   });
 });

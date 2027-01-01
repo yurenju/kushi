@@ -1,5 +1,6 @@
 // The settings of the Cloudflare account, read with a token that can only read.
 import { isRecord } from "../../packages/core/src/lib/record/index.ts";
+import { type Get, records } from "./answers.ts";
 import { EXPECTED } from "./expected.ts";
 import { type Item, read, type Reading, unread } from "./findings.ts";
 
@@ -10,19 +11,11 @@ export type Deployment = {
   readonly buckets: readonly string[];
 };
 
-type Get = (url: string, init?: RequestInit) => Promise<Response>;
-
 type Answer =
-  | { readonly _tag: "Result"; readonly result: unknown; readonly pages: number }
+  | { readonly _tag: "Result"; readonly result: unknown; readonly total: number }
   | { readonly _tag: "NoResult"; readonly why: string };
 
 const API = "https://api.cloudflare.com/client/v4";
-
-const records = (value: unknown): readonly Readonly<Record<string, unknown>>[] =>
-  Array.isArray(value) ? value.filter(isRecord) : [];
-
-const strings = (values: readonly unknown[]): readonly string[] =>
-  values.filter((value) => typeof value === "string");
 
 /** An API token as listed: never its value, which Cloudflare does not give. */
 type Token = {
@@ -31,17 +24,29 @@ type Token = {
   readonly permissions: readonly string[];
 };
 
-const tokenOf = (listed: Readonly<Record<string, unknown>>): Token => ({
-  name: String(listed["name"]),
-  expires: typeof listed["expires_on"] === "string",
-  permissions: records(listed["policies"])
-    .filter(({ effect }) => effect !== "deny")
-    .flatMap((policy) => strings(records(policy["permission_groups"]).map(({ name }) => name))),
-});
+/** Undefined when what it may do is not all told: that must not pass for doing nothing. */
+const tokenOf = (listed: Readonly<Record<string, unknown>>): Token | undefined => {
+  const policies = records(listed["policies"]).filter(({ effect }) => effect !== "deny");
+  const permissions = policies.flatMap((policy) => {
+    const names = records(policy["permission_groups"]).map(({ name }) => name);
+    return names.length === 0 ? [undefined] : names;
+  });
+  const told = permissions.filter((name) => typeof name === "string");
+  return told.length === 0 || told.length < permissions.length
+    ? undefined
+    : {
+        name: String(listed["name"]),
+        expires: typeof listed["expires_on"] === "string",
+        permissions: told,
+      };
+};
 
-/** Whether the token could change Kushi: its Worker, what it keeps, or the tokens themselves. */
-const canChangeKushi = ({ permissions }: Token): boolean =>
-  permissions.some((name) => /Workers|R2|API Tokens/.test(name) && !/\bRead\b/.test(name));
+/**
+ * Whether the token can do more than read. Of any kind: one for DNS could send
+ * the domain elsewhere, and a list of the harmful kinds would miss some.
+ */
+const canChange = ({ permissions }: Token): boolean =>
+  permissions.some((name) => !/\bRead\b/.test(name));
 
 /** Every setting of the account the command checks. */
 export const cloudflareItems = async (
@@ -66,8 +71,7 @@ export const cloudflareItems = async (
       };
     }
     const info = isRecord(body["result_info"]) ? body["result_info"] : {};
-    const total = Number(info["total_count"] ?? 0) / Number(info["per_page"] ?? 1);
-    return { _tag: "Result", result: body["result"], pages: Math.ceil(total) };
+    return { _tag: "Result", result: body["result"], total: Number(info["total_count"]) };
   };
   const reading = async (path: string, pick: (result: unknown) => unknown): Promise<Reading> => {
     const answer = await ask(path);
@@ -130,11 +134,20 @@ const tokenItems = async (
   /** Every token listed at `path`; why not, when they cannot be. */
   const list = async (path: string): Promise<readonly Token[] | string> => {
     const tokens: Token[] = [];
-    for (let page = 1, pages = 1; page <= pages; page++) {
+    for (let page = 1, total = Infinity; tokens.length < total; page++) {
       const answer = await ask(`${path}?per_page=50&page=${page}`);
       if (answer._tag === "NoResult") return answer.why;
-      ({ pages } = answer);
-      tokens.push(...records(answer.result).map(tokenOf));
+      ({ total } = answer);
+      const listed = records(answer.result);
+      if (Number.isNaN(total) || (listed.length === 0 && tokens.length < total)) {
+        return "Cloudflare did not list every token.";
+      }
+      for (const each of listed) {
+        const token = tokenOf(each);
+        if (token === undefined)
+          return `What the token "${String(each["name"])}" may do is not told.`;
+        tokens.push(token);
+      }
     }
     // The deploy token is in one list, the one this command uses in the other.
     return tokens.length === 0
@@ -153,9 +166,9 @@ const tokenItems = async (
       actual: of(() => tokens.filter(({ expires }) => !expires).map(({ name }) => name)),
     },
     {
-      name: "Cloudflare: API tokens that could change Kushi",
+      name: "Cloudflare: API tokens that can do more than read",
       expected: [EXPECTED.deployToken],
-      actual: of(() => tokens.filter(canChangeKushi).map(({ name }) => name)),
+      actual: of(() => tokens.filter(canChange).map(({ name }) => name)),
     },
     {
       name: `Cloudflare: permissions of "${EXPECTED.deployToken}"`,

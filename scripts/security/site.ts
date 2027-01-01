@@ -1,9 +1,8 @@
 // What the deployed Kushi answers to ordinary requests: HTTPS, and the headers
 // that keep others' scripts and frames out. It attacks nothing.
 import { cspHeaders } from "../app-csp.ts";
+import type { Get } from "./answers.ts";
 import { type Item, read, type Reading, unread } from "./findings.ts";
-
-type Get = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** The page's policy, a directive a line, without what changes with each answer. */
 const directives = (policy: string): readonly string[] =>
@@ -30,12 +29,14 @@ export const siteItems = async (get: Get, domain: string): Promise<readonly Item
     ask(`https://${domain}/`),
     ask(`https://${domain}/login`),
   ]);
-  const html = app?.ok === true ? await app.text() : undefined;
+  const html = app?.ok === true ? await app.text().catch(() => undefined) : undefined;
   const none = (response: Response | undefined): Reading =>
     unread(
       response === undefined
         ? `${domain} could not be reached.`
-        : `It answered ${response.status}.`,
+        : response.ok
+          ? "Its page broke off."
+          : `It answered ${response.status}.`,
     );
 
   return [
@@ -52,7 +53,8 @@ export const siteItems = async (get: Get, domain: string): Promise<readonly Item
             ),
     },
     {
-      name: "Site: the app's Content-Security-Policy",
+      // Only that they fit: whether the page is ours, no request to it can tell.
+      name: "Site: the app's Content-Security-Policy fits its page",
       expected:
         html === undefined
           ? undefined

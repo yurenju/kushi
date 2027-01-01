@@ -17,3 +17,6 @@ wrangler.self-host.json
 
 # Where a token is in the owner's 1Password, for `op run` (docs/security.md)
 .env.*
+
+# A vault's database, exported to recover it (docs/security.md)
+*.sqlite

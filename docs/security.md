@@ -8,7 +8,7 @@
 
 ### `main` 的規則
 
-`main` 一律走 PR，CI 通過才能合併，擁有者也一樣。用一份沒有人能略過的 ruleset 設定（Settings → Rules → Rulesets）：
+`main` 一律走 PR，CI 通過才能合併，擁有者也一樣。用一份沒有人能略過的 ruleset 設定（[Settings → Rules → Rulesets](https://github.com/yurenju/kushi/settings/rules)）：
 
 | 欄位                   | 值                                                                                                             |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -21,20 +21,21 @@
 | Require status checks  | 開，只加 `required`，來源選 GitHub Actions。不勾「Require branches to be up to date」，不然每次合併都要重跑 CI |
 
 - `required` 是 `check.yml` 最後的總結 job，`check` 和所有 `chromium` 都成功才成功。改分片數量時不用動規則。它要在 `main` 上跑過一次，GitHub 才選得到。
-- 只允許擁有者更新 `main` 的規則（Restrict updates）要放在另一份 ruleset，擁有者在那份的 bypass list 上。放在同一份的話，擁有者不在 bypass list 上就合併不了，在上面又能連 CI 一起略過。
+- 「只允許擁有者更新 `main`」（Restrict updates）可有可無，因為 repo 沒有其他協作者，`pnpm security:check` 也不檢查它。要留著就放在另一份 ruleset，擁有者在那份的 bypass list 上。放在同一份的話，擁有者不在 bypass list 上就合併不了，在上面又能連 CI 一起略過。
 - 這擋不住「誰按下合併」：能用擁有者帳號操作 GitHub 的 agent，也能合併 CI 通過的 PR。不合併是靠 `CLAUDE.md` 的規則。
+- 它也擋不住改寫 `required` 本身的 PR，因為 CI 照 PR 裡的 `check.yml` 跑。PR 改到 `.github/` 時，合併前要看那一部分的 diff。
 
 ### 其他設定
 
-- **Actions**（Settings → Actions → General）：勾「Require actions to be pinned to a full-length commit SHA」；Workflow permissions 選 Read repository contents，不勾「Allow GitHub Actions to create and approve pull requests」。
-- **Environment**：只有 `production`，只給 `main` 用，部署的 secret 只放在這裡，見 [deploy.md](deploy.md) 的「GitHub environments」。
-- **Advanced Security**（Settings → Advanced Security）：打開 Dependabot alerts、Dependabot security updates、Secret scanning 和 Push protection。Dependabot version updates 不開 npm，避免大量 PR；`.github/dependabot.yml` 只更新 GitHub Actions。
-- 沒有其他協作者、deploy key 和 webhook。
+- **Actions**（[Settings → Actions → General](https://github.com/yurenju/kushi/settings/actions)）：勾「Require actions to be pinned to a full-length commit SHA」；Workflow permissions 選 Read repository contents，不勾「Allow GitHub Actions to create and approve pull requests」。
+- **Environment**（[Settings → Environments](https://github.com/yurenju/kushi/settings/environments)）：只有 `production`，只給 `main` 用，部署的 secret 只放在這裡，見 [deploy.md](deploy.md) 的「GitHub environments」。
+- **Advanced Security**（[Settings → Advanced Security](https://github.com/yurenju/kushi/settings/security_analysis)）：打開 Dependabot alerts、Dependabot security updates、Secret scanning 和 Push protection。Dependabot version updates 不開 npm，避免大量 PR；`.github/dependabot.yml` 只更新 GitHub Actions。
+- 沒有其他[協作者](https://github.com/yurenju/kushi/settings/access)、[deploy key](https://github.com/yurenju/kushi/settings/keys) 和 [webhook](https://github.com/yurenju/kushi/settings/hooks)。
 
 ### 套件和 action
 
 - workflow 裡的 action 都寫完整的 commit SHA，後面用註解寫版本，因為版本標籤可以被改指到別的程式。`scripts/workflows.test.ts` 會檢查。Dependabot 每個月開一個 PR 更新。
-- PR 改到 `pnpm-lock.yaml` 時，`audit.yml` 檢查已知漏洞：正式版用到的套件有 high 以上就失敗，開發工具的只列出來。它不是合併的條件，因為新公布的漏洞不該擋住無關的 PR。平常的通知由 Dependabot 負責。
+- PR 改到 `pnpm-lock.yaml` 時，`audit.yml` 檢查已知漏洞：`dependencies` 的套件有 high 以上就失敗，開發和建置工具的只列出來。它不是合併的條件，因為新公布的漏洞不該擋住無關的 PR。平常的通知由 Dependabot 負責。
 - 套件要的版本有漏洞、又還沒更新時，在 `pnpm-workspace.yaml` 的 `overrides` 指定修好的版本，並在註解寫什麼時候可以拿掉。
 
 ## 檢查設定
@@ -44,6 +45,7 @@
 - `DIFFERENT`：和預期不同，下面寫預期和實際的值。
 - `NOT READ`：讀不到，下面寫原因。讀不到不算通過。
 - 有任何一項不同或讀不到，指令就以 1 結束。
+- 它只看得出設定，看不出正式版的程式有沒有被換掉：「CSP fits its page」只表示網頁和 CSP 對得起來。要確認程式，看 Cloudflare 的 Deployments 是不是都對得上 `main` 的 commit。
 
 **什麼時候跑**：每季一次，還有改過部署、金鑰、GitHub 或 Cloudflare 的設定之後。跑完順便看一次下面的手動清單。設定是刻意改的，就改 `expected.ts` 和這份文件。
 
@@ -83,20 +85,21 @@ op run --env-file=.env.security -- pnpm security:check
 - Worker 只有 `wrangler.jsonc` 裡 `routes` 的網域，沒有 workers.dev 和 preview 網址。
 - Worker 的 secret 只有 `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET`。註冊碼（`SETUP_CODE`、`RECOVERY_CODE`）用完就刪掉：還沒用過的 `RECOVERY_CODE` 留著，拿到它的人就進得去。
 - 附件的 R2 bucket 沒有公開網址。
-- 每把 API token 都有到期日。能改動 Kushi 的只有 CI 部署用的「kushi GitHub Actions」，它的權限見 [deploy.md](deploy.md)。
+- 每把 API token 都有到期日。除了 CI 部署用的「kushi GitHub Actions」（權限見 [deploy.md](deploy.md)），其他的都只能讀。別的專案有能寫入的 token 時會列成 `DIFFERENT`：確認它碰不到 Kushi 的 Worker、R2、KV 和網域就好，不要把名稱寫進 repo。
 - 正式版的 `http://` 會轉到 `https://`，app 和伺服器的頁面都有各自的 CSP。
 
 ### 手動清單
 
 指令讀不到的，每季看一次：
 
-- [ ] **GitHub 的登入**（[Password and authentication](https://github.com/settings/security)）：開了兩步驟驗證，用 passkey 或驗證器，不用簡訊。recovery codes 收在 1Password。
+- [ ] **GitHub 的登入**（[Password and authentication](https://github.com/settings/security)）：開了兩步驟驗證，用 passkey 或驗證器，不用簡訊。recovery codes 收在 1Password，另外在別的地方也有一份，因為進不去 1Password 時也要用得到。
 - [ ] **GitHub 授權過的 app**（[Authorized OAuth Apps](https://github.com/settings/applications)、[Installed GitHub Apps](https://github.com/settings/installations)）：都認得，都還在用。GitHub App 只選需要的 repo，不是 All repositories。
 - [ ] **GitHub 的 token 和 SSH key**（[Tokens](https://github.com/settings/tokens)、[Fine-grained tokens](https://github.com/settings/personal-access-tokens)、[SSH keys](https://github.com/settings/keys)）：都認得，都有到期日。發布用的那一把只有 blog 的 repo、只有 Contents。
-- [ ] **Cloudflare 的登入**（[Authentication](https://dash.cloudflare.com/profile/authentication)）：開了兩步驟驗證，備用碼收在 1Password。
-- [ ] **Cloudflare 的成員**（dashboard → Manage Account → Members）：只有自己。
-- [ ] **網域**：`yurenju.me` 的註冊商有兩步驟驗證，自動續約開著。網域被拿走，passkey 和登入就跟著不見。
-- [ ] **信箱**：GitHub 和 Cloudflare 用的信箱有兩步驟驗證，因為重設密碼靠它。
+- [ ] **Cloudflare 的登入**（[Authentication](https://dash.cloudflare.com/profile/authentication)）：開了兩步驟驗證，recovery codes 也是兩個地方各一份。
+- [ ] **Cloudflare 的成員**（[Members](https://dash.cloudflare.com/?to=/:account/members)）：只有自己。
+- [ ] **Cloudflare 的 Global API Key**（[API Tokens](https://dash.cloudflare.com/profile/api-tokens) 頁面最下面）：它能做帳號的所有事，而且不能刪除。沒有用在任何地方；曾經貼到別處就按 Change 換掉。
+- [ ] **網域**（在 Cloudflare 註冊的看 [Manage Domains](https://dash.cloudflare.com/?to=/:account/domains)，其他的看註冊商的網站）：`yurenju.me` 的註冊商有兩步驟驗證，自動續約開著。網域被拿走，passkey 和登入就跟著不見。
+- [ ] **信箱**（信箱服務的安全設定，是哪一個信箱看 [GitHub 的 Emails](https://github.com/settings/emails)）：GitHub 和 Cloudflare 用的信箱有兩步驟驗證，因為重設密碼靠它。
 - [ ] **Kushi 的帳號頁**（[/account](https://kushi.yurenju.me/account)）：至少兩把 passkey，放在不同的地方；已授權的 app 和整合金鑰都認得，不用的撤銷。
 - [ ] **claude.ai 的連接器**（[Connectors](https://claude.ai/customize/connectors)）：見下面「開發環境」。
 
@@ -108,17 +111,25 @@ op run --env-file=.env.security -- pnpm security:check
 
 Kushi 用自己的[雲端環境](https://code.claude.com/docs/en/cloud-environments)，不和其他專案共用，因為環境裡的 token 給用那個環境的每一個 session 用。
 
-| 設定                   | 值                                                                         | 為什麼                                                                                                                |
-| ---------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Network access         | Limited                                                                    | 只連得到列出來的主機                                                                                                  |
-| Allow package managers | 不勾                                                                       | 預設的清單有 `*.amazonaws.com`、`storage.googleapis.com` 這種誰都能放資料的主機，資料可以從那裡流出去                 |
-| Allowed domains        | `registry.npmjs.org`                                                       | `pnpm install`、Corepack 下載 pnpm、`pnpm audit`                                                                      |
-|                        | `cdn.playwright.dev`、`playwright.download.prss.microsoft.com`             | 瀏覽器測試用的 Chromium 和 Firefox                                                                                    |
-|                        | `kushi.yurenju.me`                                                         | `pnpm diagnostics` 讀 source map，把 stack 換回原始碼。攻擊測試只在本機跑，不對它做                                   |
-| Network secrets        | host `api.cloudflare.com`，只有 Workers Observability Read 的 token        | 查診斷紀錄，見 [agents/diagnostics.md](agents/diagnostics.md)。token 留在 session 外面，agent 讀不到值                |
-| Environment variables  | `CLOUDFLARE_ACCOUNT_ID`、`KUSHI_LOGS_TOKEN=network-secret`                 | 查診斷紀錄。第一個不是秘密，第二個是佔位值。每個 session 都讀得到環境變數，真的 token 不要放這裡                      |
-|                        | `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw`                                         | 容器裝好的 Chromium 不是 repo 要的版本                                                                                |
-| Setup script           | `/opt/node24/bin/corepack enable --install-directory /opt/node24/bin pnpm` | repo 要 Node 24，pnpm 的版本由 `package.json` 決定。瀏覽器的版本跟著 repo 變，所以不在這裡裝，照 `CLAUDE.md` 的步驟裝 |
+| 設定                   | 值                                                                  | 為什麼                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Network access         | Limited                                                             | 只連得到列出來的主機                                                                                                                 |
+| Allow package managers | 不勾                                                                | 預設的清單有 `*.amazonaws.com`、`storage.googleapis.com` 這種誰都能放資料的主機，資料可以從那裡流出去                                |
+| Allowed domains        | `registry.npmjs.org`                                                | `pnpm install`、Corepack 下載 pnpm、`pnpm audit`                                                                                     |
+|                        | `cdn.playwright.dev`、`playwright.download.prss.microsoft.com`      | 瀏覽器測試用的 Chromium 和 Firefox                                                                                                   |
+|                        | `kushi.yurenju.me`                                                  | `pnpm diagnostics` 讀 source map，把 stack 換回原始碼。攻擊測試只在本機跑，不對它做                                                  |
+| Network secrets        | host `api.cloudflare.com`，只有 Workers Observability Read 的 token | 查診斷紀錄，見 [agents/diagnostics.md](agents/diagnostics.md)。token 留在 session 外面，agent 讀不到值                               |
+| Environment variables  | `CLOUDFLARE_ACCOUNT_ID`、`KUSHI_LOGS_TOKEN=network-secret`          | 查診斷紀錄。第一個不是秘密，第二個是佔位值。每個 session 都讀得到環境變數，真的 token 不要放這裡                                     |
+|                        | `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw`                                  | 容器裝好的 Chromium 不是 repo 要的版本                                                                                               |
+| Setup script           | 見下面                                                              | repo 要 Node 24，容器預設是 22；pnpm 的版本由 `package.json` 決定。瀏覽器的版本跟著 repo 變，所以不在這裡裝，照 `CLAUDE.md` 的步驟裝 |
+
+Setup script（放進 `/root/.local/bin`，因為它在 PATH 裡排在預設的 Node 22 前面）：
+
+```bash
+mkdir -p /root/.local/bin
+ln -sf /opt/node24/bin/node /root/.local/bin/node
+/opt/node24/bin/corepack enable --install-directory /root/.local/bin pnpm
+```
 
 - GitHub 不用列：session 經過 Anthropic 的 GitHub proxy 連到專案設定的 repo，憑證留在外面。
 - 部署的 token、檢查用的 token 和 1Password 都不放進雲端環境。
@@ -152,14 +163,14 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 1. 在 [claude.ai/code](https://claude.ai/code) 的環境選單打開它，看 Network access、Network secrets 和 Environment variables。
 2. 有排程或專案還在用它，先改用別的環境。
 3. 刪掉裡面的 Network secrets，再選 Archive environment。封存之後，secret 可能還留著，所以要先刪。
-4. 到發 token 的地方撤銷那把 token，例如 Cloudflare 的 API Tokens。只從環境拿掉，token 還是有效。
+4. 到發 token 的地方撤銷那把 token，例如 Cloudflare 的 [My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens)。只從環境拿掉，token 還是有效。
 
 電腦上的環境，包括 Remote Control：
 
 1. 結束 Remote Control 和正在跑的 agent。
 2. 看家目錄裡留著哪些登入：`gh auth status`、`pnpm exec wrangler whoami`、`~/.ssh`、`~/.claude`，還有 shell 設定檔裡 export 的 token。
-3. 不再用這台電腦開發：`gh auth logout`、`pnpm exec wrangler logout`、`claude auth logout`，刪掉 repo 和 sandbox（`sbx rm`）。
-4. 撤銷只給這台電腦用的 token 和 SSH key（GitHub 的 [SSH keys](https://github.com/settings/keys)、Cloudflare 的 API Tokens）。
+3. 不再用這台電腦開發：`gh auth logout`、`pnpm exec wrangler logout`、`claude auth logout`，刪掉 repo 和 sandbox（`sbx rm`）。用 `sbx secret set-custom` 存的 token 在主機上，不會跟著 sandbox 刪掉，用 `sbx secret ls` 看，再用 `sbx secret rm` 刪。
+4. 撤銷只給這台電腦用的 token 和 SSH key（GitHub 的 [SSH keys](https://github.com/settings/keys)、Cloudflare 的 [API Tokens](https://dash.cloudflare.com/profile/api-tokens)）。
 
 ## 救回資料
 
@@ -182,6 +193,12 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 | KV 的授權                    | 沒有備份                                                                                            | 全部。遺失後每個 app 和 MCP client 重新登入一次就好，不影響筆記                   |
 | 本機副本（Local Copy）       | 只有現在的樣子，刪除和修改也會同步過去                                                              | 出事前的內容，除非那台電腦當時沒有打開 Kushi，或另外有備份（例如 Time Machine）   |
 | 救回碼                       | 隨時，只要進得去 Cloudflare 帳號                                                                    | 帳號的資料庫（`AccountObject`）本身不見時沒有用，見情況二                         |
+
+**建議**：救不回來的幾項，原因都是資料只放在 Cloudflare 一個地方，所以在 Cloudflare 以外留一份就能補上大部分。
+
+- **最值得做**：用一台電腦打開本機副本，再用那台電腦的備份（例如 Time Machine）留住舊版本。只有本機副本不夠，因為刪除也會同步過去。這同時補上 R2 的附件、超過 30 天的內容，和 Cloudflare 帳號進不去的情況。
+- **R2 的附件**：可以再加 [bucket lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/)，讓檔案在一段時間內不能刪除或覆蓋。Kushi 不刪附件，上傳前也先看有沒有同樣的內容，所以平常用不受影響（只看過程式和文件）。它擋的是誤刪；拿到整個 Cloudflare 帳號的人可以先拿掉這個規則。
+- **KV 的授權和帳號的資料庫**：不用備份，重新登入、重新註冊就好。
 
 ### 情況一：筆記或目錄被刪、被改壞
 
@@ -206,24 +223,24 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 演練：從本機的資料庫檔案開始，寫出檔案 6 秒，上傳到新筆記庫 10 秒，321 個檔案和目錄的內容全部相同，只多了 Kushi 自己寫的 `.kushi/ignore`。第 2 步從 Cloudflare 匯出只看過文件，本機沒有這個功能。
 
 1. 找出筆記庫的 ID：請接了 MCP 的 agent 用 `list_vaults`。伺服器連這個都答不出來時，用 Cloudflare dashboard 的 Durable Objects 找 `VaultObject` 底下的物件，下一步把 `--name` 換成 `--id`。
-2. 匯出出事前的資料庫（只看過文件）。`cf` 是 Cloudflare 的指令，要能編輯這個 Worker 的權限，先用 `pnpm dlx cf auth login` 登入：
+2. 匯出出事前的資料庫（只看過文件）。`cf` 是 Cloudflare 的指令，要能編輯這個 Worker 的權限，先用 `pnpm dlx cf auth login` 登入。這個 repo 是公開的，所以資料庫和寫出的檔案都放在 repo 外面，先建立 `../kushi-recovery` 目錄：
 
    ```bash
    pnpm dlx cf durable-objects export --worker kushi --class VaultObject \
-     --name <筆記庫 ID> --timestamp 2026-12-31T08:00:00+08:00 --output vault.sqlite
+     --name <筆記庫 ID> --timestamp 2026-12-31T08:00:00+08:00 --output ../kushi-recovery/vault.sqlite
    ```
 
    回 409 表示那個時間點還沒準備好，過一下再試。印出 incomplete 就換一個時間點。
 
-3. 在這個 repo 寫出檔案。目錄要是新的，附件會用 `wrangler` 從 R2 抓（先 `pnpm exec wrangler login`）：
+3. 在這個 repo 寫出檔案（要 Node 24，先跑過 `pnpm install`）。目錄要是新的，附件會用 `wrangler` 從 R2 抓（先 `pnpm exec wrangler login`）：
 
    ```bash
-   node scripts/recovery/cli.ts vault.sqlite recovered
+   node scripts/recovery/cli.ts ../kushi-recovery/vault.sqlite ../kushi-recovery/vault
    ```
 
-   最後會列出沒抓到的附件；沒有列就是全部都有。先打開幾個檔案，看內容是不是出事前的。
+   最後會列出沒寫出來的檔案（`Not written`）和原因；沒有列就是全部都有。這台電腦放不下的檔名（例如 Windows 的 `:`，或只有大小寫不同的兩個檔案）也會列在這裡，換一台 Linux 跑就寫得出來。先打開幾個檔案，看內容是不是出事前的。
 
-4. 在 Kushi 建立一個新的筆記庫，切換到筆記庫清單，按它的「⋯」→「離線存取…」→「同步到電腦上的目錄」，選 `recovered`，再按「上傳並同步」。要用支援選目錄的瀏覽器（Chrome 或 Edge）。
+4. 在 Kushi 建立一個新的筆記庫，切換到筆記庫清單，按它的「⋯」→「離線存取…」→「同步到電腦上的目錄」，選 `../kushi-recovery/vault`，再按「上傳並同步」。要用支援選目錄的瀏覽器（Chrome 或 Edge）。
 5. 確認數量和內容之後，再把裝置、MCP client 和整合金鑰換到新的筆記庫。
 
 新的筆記庫沒有原本的歷史版本、垃圾桶、活動紀錄和發布用的 GitHub 金鑰，發布要重新設定。壞掉的那個先留著，不要刪。
@@ -236,7 +253,7 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 
 演練：寫入救回碼之後，打開網址、註冊新的 passkey 到進入帳號頁不到 1 秒；筆記庫和授權都在；同一個碼第二次用會被拒絕。寫入碼的 `wrangler secret put` 沒有在演練中做，本機是用設定檔給的。
 
-1. 在這個 repo 產生一個碼，寫進 Worker（貼上碼）：
+1. 在有這個 repo 的電腦上，先跑 `pnpm install` 和 `pnpm exec wrangler login`（登入 Kushi 的 Cloudflare 帳號）。產生一個碼，再寫進 Worker，問 secret 的值時貼上那個碼：
 
    ```bash
    node scripts/setup-cloudflare/cli.ts code
@@ -252,17 +269,17 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 
 **順序是從權力大的開始**：Cloudflare 和 GitHub 帳號可以重新做出其他所有的金鑰，先撤銷小的沒有用。只外洩其中一個時，從那一列開始往下看。每一列都先建立新的、換上去，再撤銷舊的；確定有人正在用時，直接撤銷。
 
-| 順序 | 外洩的東西                                    | 撤銷                                                                                                                                                                                                                      | 怎麼確認沒有別的存取                                                                                                           |
-| ---- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Cloudflare 帳號                               | 改密碼、換 2FA、登出其他 session                                                                                                                                                                                          | [Audit Logs](https://dash.cloudflare.com/?to=/:account/audit-log) 和成員名單；Worker 的 Deployments 都對得上 `main` 的 commit  |
-| 2    | GitHub 帳號、token、SSH key                   | 改密碼、換 2FA；撤銷 [sessions](https://github.com/settings/sessions)、[token](https://github.com/settings/tokens)、[SSH key](https://github.com/settings/keys) 和 [授權的 app](https://github.com/settings/applications) | [Security log](https://github.com/settings/security-log)；`main` 最近的 commit 和 workflow 的改動都認得；`pnpm security:check` |
-| 3    | Cloudflare 的 API token（部署、檢查、查 log） | [API Tokens](https://dash.cloudflare.com/profile/api-tokens)：Roll 或刪除，再更新 GitHub `production` 的 secret、1Password 或雲端環境                                                                                     | Audit Logs 裡這個 token 做過的事；部署用的那一把外洩時，也看 Worker 的 Deployments                                             |
-| 4    | `SETUP_CODE`、`RECOVERY_CODE`                 | `pnpm exec wrangler secret delete <名稱>`                                                                                                                                                                                 | 帳號頁沒有不認得的 passkey                                                                                                     |
-| 5    | passkey，或登入中的瀏覽器                     | 在帳號頁加新的，再撤銷舊的。已經登入的瀏覽器最多還能用 7 天（[#770](https://github.com/yurenju/kushi/issues/770)）；要立刻登出，見下面                                                                                    | 帳號頁的 passkey、授權和整合金鑰都認得。登出全部之後再看一次                                                                   |
-| 6    | app 或 MCP client 的 token                    | 在帳號頁撤銷那個授權，即時連線也會跟著中斷                                                                                                                                                                                | 帳號頁每個授權的上次使用時間；app 的「活動紀錄」                                                                               |
-| 7    | 整合金鑰                                      | 在帳號頁撤銷                                                                                                                                                                                                              | 同上                                                                                                                           |
-| 8    | 發布用的 GitHub 金鑰                          | 在 GitHub 撤銷，再到 Kushi 的「設定」換新的                                                                                                                                                                               | 發布目標的 repo 最近的 commit 都認得                                                                                           |
-| 9    | Google 的 client secret 或行事曆的授權        | 在 Google Cloud 換 secret，並用 `scripts/setup-cloudflare.sh google-calendar` 寫入；授權在 [Google 帳號](https://myaccount.google.com/connections) 移除，再重新連結                                                       | 只有讀取的權限，沒有東西會被改                                                                                                 |
+| 順序 | 外洩的東西                                    | 撤銷                                                                                                                                                                                                                                                                                                       | 怎麼確認沒有別的存取                                                                                                           |
+| ---- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | Cloudflare 帳號                               | 改密碼、換 2FA、登出其他 session                                                                                                                                                                                                                                                                           | [Audit Logs](https://dash.cloudflare.com/?to=/:account/audit-log) 和成員名單；Worker 的 Deployments 都對得上 `main` 的 commit  |
+| 2    | GitHub 帳號、token、SSH key                   | 改密碼、換 2FA；撤銷 [sessions](https://github.com/settings/sessions)、[token](https://github.com/settings/tokens)、[SSH key](https://github.com/settings/keys) 和 [授權的 app](https://github.com/settings/applications)                                                                                  | [Security log](https://github.com/settings/security-log)；`main` 最近的 commit 和 workflow 的改動都認得；`pnpm security:check` |
+| 3    | Cloudflare 的 API token（部署、檢查、查 log） | 部署用的在[帳號的 API Tokens](https://dash.cloudflare.com/?to=/:account/api-tokens)，檢查和查 log 用的在 [My Profile](https://dash.cloudflare.com/profile/api-tokens)：建一把新的，放進 GitHub `production` 的 secret、1Password 或雲端環境，再刪掉舊的。有人正在用就直接按 Roll，舊的值馬上失效，再放新的 | Audit Logs 裡這個 token 做過的事；部署用的那一把外洩時，也看 Worker 的 Deployments                                             |
+| 4    | `SETUP_CODE`、`RECOVERY_CODE`                 | `pnpm exec wrangler secret delete <名稱>`                                                                                                                                                                                                                                                                  | 帳號頁沒有不認得的 passkey                                                                                                     |
+| 5    | passkey，或登入中的瀏覽器                     | 在帳號頁加新的，再撤銷舊的。已經登入的瀏覽器最多還能用 7 天（[#770](https://github.com/yurenju/kushi/issues/770)）；要立刻登出，見下面                                                                                                                                                                     | 帳號頁的 passkey、授權和整合金鑰都認得。登出全部之後再看一次                                                                   |
+| 6    | app 或 MCP client 的 token                    | 在帳號頁撤銷那個授權，即時連線也會跟著中斷                                                                                                                                                                                                                                                                 | 帳號頁每個授權的上次使用時間；app 的「活動紀錄」                                                                               |
+| 7    | 整合金鑰                                      | 在帳號頁撤銷                                                                                                                                                                                                                                                                                               | 同上                                                                                                                           |
+| 8    | 發布用的 GitHub 金鑰                          | 在 GitHub 撤銷，再到 Kushi 的「設定」換新的                                                                                                                                                                                                                                                                | 發布目標的 repo 最近的 commit 都認得                                                                                           |
+| 9    | Google 的 client secret 或行事曆的授權        | 在 Google Cloud 換 secret，並用 `scripts/setup-cloudflare.sh google-calendar` 寫入；授權在 [Google 帳號](https://myaccount.google.com/connections) 移除，再重新連結                                                                                                                                        | 只有讀取的權限，沒有東西會被改                                                                                                 |
 
 立刻登出所有瀏覽器（只看過文件）：在 Cloudflare dashboard 的 Durable Objects 打開 `AccountObject`，用 [Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio) 打開名稱是 `accounts` 的物件，執行 `DELETE FROM sessions;`。這只會讓人重新登入，app 和 MCP 的授權不受影響。
 
@@ -270,7 +287,7 @@ agent 不直接在電腦上跑，放進 [Docker Sandbox](https://docs.docker.com
 
 ### 情況五：Cloudflare 或 GitHub 帳號進不去
 
-這一節只看過文件。兩邊都可能要等好幾天，或完全救不回來，所以 2FA 的 recovery codes 要存在密碼管理員以外的地方也有一份。
+這一節只看過文件。兩邊都可能要等好幾天，或完全救不回來，所以平常就把 2FA 的 recovery codes 存兩份：一份在 1Password，一份在 1Password 以外，例如印出來。
 
 **Cloudflare**（[Account recovery](https://developers.cloudflare.com/fundamentals/user-profiles/account-recovery)）：
 

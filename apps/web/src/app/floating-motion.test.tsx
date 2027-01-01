@@ -71,6 +71,7 @@ describe("on a computer", () => {
     expect(end.top - start.top).toBeCloseTo(4, 0);
     expect(end.opacity).toBeCloseTo(1);
     finishMotion();
+    await drawn();
 
     await userEvent.keyboard("{Escape}");
     expect(isThere(".menu:popover-open:not([data-leaving])")).toBe(false);
@@ -229,6 +230,7 @@ describe("a Bottom Sheet", () => {
     finishMotion();
     const { top } = look(sheet);
     expect(top).toBeLessThan(700);
+    await drawn();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => isThere(".bottom-sheet[open]")).toBe(false);
     expect(document.activeElement).toBe(noteMenuButton());

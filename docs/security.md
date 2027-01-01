@@ -55,14 +55,14 @@
 
 1. 裝好 [`gh`](https://cli.github.com) 並登入（`gh auth login`）。
 2. 裝好 [1Password CLI](https://www.1password.dev/cli/get-started)，在 1Password app 的 Settings → Developer 打開「Integrate with 1Password CLI」。
-3. 在 Cloudflare 的 [My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens) 建一把 custom token，加下面的權限，全部選唯讀。Account Resources 只選 Kushi 的帳號，設一年後到期。
+3. 在 Cloudflare 的 [My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens) 建一把 token，從頭開始選權限，Token expiration 選 1 year。權限分在兩個 policy，第二個用「Add new policy」加：
 
-   | 權限                                 | 用來讀什麼                                      |
-   | ------------------------------------ | ----------------------------------------------- |
-   | Account：Workers，Metadata Read-Only | Worker 的網域、workers.dev 和 secret 的名稱     |
-   | Account：Workers R2 Storage，Read    | bucket 有沒有公開                               |
-   | Account：Account API Tokens，Read    | 帳號的 token（CI 部署用的那一把）的權限和到期日 |
-   | User：API Tokens，Read               | 自己的 token 的權限和到期日                     |
+   | Policy                     | 權限               | 勾選               | 用來讀什麼                                      |
+   | -------------------------- | ------------------ | ------------------ | ----------------------------------------------- |
+   | Account，只選 Kushi 的帳號 | Workers            | Metadata Read-only | Worker 的網域、workers.dev 和 secret 的名稱     |
+   |                            | Workers R2 Storage | Read               | bucket 有沒有公開                               |
+   |                            | Account API Tokens | Read               | 帳號的 token（CI 部署用的那一把）的權限和到期日 |
+   | User                       | API Tokens         | Read               | 自己的 token 的權限和到期日                     |
 
    R2 的 Read 也讀得到附件的內容，Cloudflare 沒有更小的權限。所以這把 token 只放在 1Password，不給 agent。
 
@@ -76,16 +76,24 @@ Windows、macOS 和 Linux 都一樣：
 op run --env-file=.env.security -- pnpm security:check
 ```
 
+在 WSL 裡，1Password 裝在 Windows，`op run` 沒辦法把 token 交給 WSL 的程式。改用 Windows 的 `op.exe` 讀出來，只給這個指令：
+
+```bash
+KUSHI_CHECK_TOKEN="$(op.exe read 'op://<vault>/<item>/<field>' | tr -d '\r\n')" \
+  CLOUDFLARE_ACCOUNT_ID=<帳號 ID> pnpm security:check
+```
+
 `op run` 只在這個指令執行期間把 token 放進環境變數，不寫進檔案。
 
-權限的名稱是照 Cloudflare 的文件寫的。第一次跑時如果只有名稱不同，改 `expected.ts`。
+2027-01-01 在 WSL 用真的帳號跑過，每一項都讀得到。直接在 Windows 和 macOS 上還沒跑過。
 
 ### Cloudflare 預期的設定
 
 - Worker 只有 `wrangler.jsonc` 裡 `routes` 的網域，沒有 workers.dev 和 preview 網址。
 - Worker 的 secret 只有 `GOOGLE_CLIENT_ID` 和 `GOOGLE_CLIENT_SECRET`。註冊碼（`SETUP_CODE`、`RECOVERY_CODE`）用完就刪掉：還沒用過的 `RECOVERY_CODE` 留著，拿到它的人就進得去。
 - 附件的 R2 bucket 沒有公開網址。
-- 每把 API token 都有到期日。除了 CI 部署用的「kushi GitHub Actions」（權限見 [deploy.md](deploy.md)），其他的都只能讀。別的專案有能寫入的 token 時會列成 `DIFFERENT`：確認它碰不到 Kushi 的 Worker、R2、KV 和網域就好，不要把名稱寫進 repo。
+- 每把 API token 都有到期日。能改動 Kushi 的只有 CI 部署用的「kushi GitHub Actions」，它的權限和範圍見 [deploy.md](deploy.md)。只能用別的 R2 bucket 或 AI Gateway 的 token 不算。
+- 同一個帳號裡別的專案的 token，範圍是整個帳號時也改得到 Kushi，所以會列成 `DIFFERENT`。不用的刪掉；要用的把範圍縮到自己的 Worker（Specified Workers）。縮小之後還是會列出來，因為指令不對照 Worker 的 ID。不要把它們的名稱寫進 repo。
 - 正式版的 `http://` 會轉到 `https://`，app 和伺服器的頁面都有各自的 CSP。
 
 ### 手動清單

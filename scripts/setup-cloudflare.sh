@@ -271,7 +271,7 @@ stage_token() {
   note "Cloudflare 規定建立新 Worker 要 Workers Admin；部署已存在的 Worker 只要 Editor。"
   if confirm "這個帳號已經有 kushi 這個 Worker 了嗎（只是換 token）？"; then
     WORKER_EXISTS=1
-    step "Permissions 在 Developer Platform 底下找 Workers，勾 Editor；能選範圍的話只限 kushi 這個 Worker。"
+    step "先加一個 policy，範圍選 Specified Workers 和 kushi，勾 Workers 的 Editor。其他權限放在範圍是 Entire Account 的另一個 policy。"
   else
     WORKER_EXISTS=0
     step "Permissions 在 Developer Platform 底下找 Workers，勾 Admin。第一次部署會建立 Worker，之後最後一步會請你降回 Editor。"
@@ -312,7 +312,7 @@ stage_storage() {
   decide write-config "$kv_id" "$BUCKET"
   printf '  %s✓ wrote%s wrangler.jsonc（OAUTH_KV、ATTACHMENTS）\n' "$GREEN" "$RESET"
   git --no-pager diff --stat -- wrangler.jsonc || true
-  say "請把 wrangler.jsonc 的變更 commit 進 main（直接或開 PR），deploy job 才會用到這些資源："
+  say "請把 wrangler.jsonc 的變更 開 PR 合進 main，deploy job 才會用到這些資源："
   note "  git add wrangler.jsonc && git commit -m 'Bind the KV namespace and R2 bucket'"
   note "不想自己 commit 的話，把這兩個值交給要改 wrangler.jsonc 的人（不是秘密）："
   note "  $KV_TITLE=$kv_id  R2: $BUCKET"
@@ -370,7 +370,7 @@ stage_deploy() {
   if (( ! WORKER_EXISTS )); then
     say "部署成功、Worker 建立之後，把 token 降回最小權限："
     open_url "https://dash.cloudflare.com/?to=/:account/api-tokens"
-    step "編輯「kushi GitHub Actions」，把 Workers 從 Admin 改成 Editor；能選範圍的話只限 kushi 這個 Worker。"
+    step "編輯「kushi GitHub Actions」，取消 Workers 的 Admin，再加一個 policy：範圍選 Specified Workers 和 kushi，勾 Workers 的 Editor。"
     note "KV Storage 與 R2 Storage 的 Edit 留著。只改權限的話 token 的值不變，GitHub secret 不用重設。"
     if ! confirm "已經降回 Editor 了嗎？"; then
       SKIPPED+=("把 Cloudflare token 的 Workers 從 Admin 降回 Editor（只限 kushi）")

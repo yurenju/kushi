@@ -62,9 +62,10 @@ export const FIGURE_WAITING_CLASS = "kushi-figure-waiting";
 /** The button in that box. */
 const FIGURE_LOAD_CLASS = "kushi-figure-load";
 
-/** Whether `target` is the button that loads a web image. */
-export const isImageLoadButton = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest(`.${FIGURE_LOAD_CLASS}`) !== null;
+/** The button that loads a web image `target` is in, if it is in one; its click loads it. */
+export const imageLoadButtonAt = (target: EventTarget | null): HTMLElement | undefined =>
+  (target instanceof Element ? target.closest<HTMLElement>(`.${FIGURE_LOAD_CLASS}`) : null) ??
+  undefined;
 
 /** The browser could not decode the bytes as an image. */
 class ImageDecodeFailed {
@@ -360,7 +361,8 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     const loading: FigureState = { _tag: "image", key, phase: "loading" };
     const comebacksBefore = comebacks;
     states.set(figure, loading);
-    reserve(figure, embed, key);
+    // The box of a web image asked for keeps the place, as it is, until then.
+    if (figure.firstChild === null) reserve(figure, embed, key);
     // Whether the figure is still drawn for this load, which then may finish.
     const stillFor = (phase: Exclude<ImagePhase, "loading">) => {
       if (states.get(figure) !== loading) return false;
@@ -433,6 +435,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     states.delete(old);
     if (state?._tag !== "image" || state.phase === "loading") {
       // Still loading: load again for the new figure, sharing the same read.
+      figure.replaceChildren(...old.childNodes);
       load(figure, embed, origin);
       release(origin.key);
       return;

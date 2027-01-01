@@ -53,7 +53,7 @@ import {
 import { withTaskToggled } from "@kushi/core/editor/core/index.ts";
 import { imageMimeTypeOf, type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { isCompositionEvent, isImageLoadButton } from "../../editor/view/index.ts";
+import { imageLoadButtonAt, isCompositionEvent } from "../../editor/view/index.ts";
 import { MinusIcon, PlusIcon } from "../icons.tsx";
 import { useNotices } from "../notice/notices.ts";
 import { useOfferCommands } from "../shell/commands.ts";
@@ -469,8 +469,19 @@ export const CanvasPane = (props: {
     held: heldIn(event),
   });
 
-  const letGo = (event: PointerEvent) =>
+  /** The button of an image from the web pressed on a card: its click would not come to it, the pointer being taken here. */
+  const loadPressed = useRef<HTMLElement>(undefined);
+  const letGo = (event: PointerEvent) => {
+    const load = loadPressed.current;
+    loadPressed.current = undefined;
+    // Moved on or pinched with, it was no click.
+    if (load !== undefined && store.state().gesture.kind === "pressed") {
+      store.send({ type: "cancel", pointer: event.pointerId });
+      load.click();
+      return;
+    }
     doAsked(store.send({ type: "up", ...pointer(event) }).asks, event);
+  };
 
   /** Whether 找卡片 is open. */
   const [finding, setFinding] = useState(false);
@@ -737,8 +748,7 @@ export const CanvasPane = (props: {
           if (isWritten(event.target, written)) return;
           writing.settle();
           if (!startsGesture(event) || onScrollbar(event)) return;
-          // Pressed on a card, it gets its click only if the pointer is not taken here.
-          if (isImageLoadButton(event.target)) return;
+          loadPressed.current = imageLoadButtonAt(event.target);
           // From here on its events come here, wherever it goes, until it is let go or taken away.
           event.currentTarget.setPointerCapture(event.pointerId);
           store.send({

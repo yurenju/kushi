@@ -210,6 +210,29 @@ describe("web images", () => {
     expect(view.text()).toBe(`第一行\n![](${url})`);
   });
 
+  test.each(["", "|40", "|300x200"])(
+    "the box stays as it is while it loads, also as its line is typed in (![%s])",
+    async (size) => {
+      const view = mount(`![${size}](${webImage()})`, fakeVault({}));
+      const box = () => {
+        const figure = lineAt(view, 0).nextElementSibling?.querySelector(".kushi-figure");
+        const { width, height } = rectOf(figure ?? panic("no figure"));
+        return [width, height];
+      };
+      const before = box();
+      const { promise, resolve: answer } = Promise.withResolvers<void>();
+      vi.spyOn(HTMLImageElement.prototype, "decode").mockReturnValue(promise);
+      await loadBelow(view, 0);
+      expect(box()).toEqual(before);
+      await placeCaret(view, 0, 0);
+      await userEvent.keyboard("a");
+      await expect.poll(() => view.text().startsWith("a!")).toBe(true);
+      expect(box()).toEqual(before);
+      answer();
+      await expect.poll(() => imagesBelow(view, 0).length).toBe(1);
+    },
+  );
+
   test("a URL being typed is never asked for, before it is whole or after", async () => {
     const url = webImage();
     const view = mount(`![](${url}`, fakeVault({}));

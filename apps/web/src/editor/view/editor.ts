@@ -97,7 +97,7 @@ import {
   touchesHiddenSource,
   writeDomSelection,
 } from "./dom-position.ts";
-import { attachEmbedImages, type ImageSource } from "./embed-images.ts";
+import { attachEmbedImages, imageLoadButtonAt, type ImageSource } from "./embed-images.ts";
 import { type HeldSelection, holdSelection } from "./held-selection.ts";
 import { attachInput, type HistoryMove, type Motion, type RowMove } from "./input.ts";
 import { isCommandShiftOnly, platform } from "./keyboard.ts";
@@ -1627,6 +1627,8 @@ export const mountEditor = (
   const detachTapping = attachTapping(element, (target) => {
     const open = onOpenLink === undefined ? undefined : linkTap(element, target, onOpenLink);
     if (open !== undefined) return open;
+    const load = imageLoadButtonAt(target);
+    if (load !== undefined) return () => load.click();
     const press = noteEmbeds.pressedAt(target);
     if (press !== undefined) return () => press(false);
     const box = tappedBoxAt(target);

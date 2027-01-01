@@ -15,7 +15,7 @@ export { isCommandKeyOnly, isCommandShiftOnly, isShortcut, platform } from "./ke
 export {
   ImageOffline,
   type ImageSource,
-  isImageLoadButton,
+  imageLoadButtonAt,
   imageShownAt,
   type ReadImageError,
 } from "./embed-images.ts";

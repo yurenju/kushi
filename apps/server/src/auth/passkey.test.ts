@@ -307,6 +307,48 @@ describe("the pages", () => {
     expect(response.headers.get("Location")).toBe(`${ORIGIN}/login`);
   });
 
+  describe("signing in goes on to", () => {
+    /** The path a browser ends up at after signing in at /login?next=…, or the whole address on another site. */
+    const afterSigningIn = async (next: string, more = ""): Promise<string> => {
+      const html = await (
+        await browser().get(`/login?next=${encodeURIComponent(next)}${more}`)
+      ).text();
+      const written = /data-next="([^"]*)"/.exec(html)?.[1] ?? "";
+      const url = new URL(written.replaceAll("&amp;", "&"), `${ORIGIN}/login`);
+      return url.origin === ORIGIN ? `${url.pathname}${url.search}${url.hash}` : url.href;
+    };
+
+    test.each([
+      "/account",
+      "/authorize?client_id=a%2Fb&state=x%20y&redirect_uri=https%3A%2F%2Felsewhere.test%2F",
+      "/account?google=linked#keys",
+    ])("the path on this server it was given: %s", async (next) => {
+      expect(await afterSigningIn(next)).toBe(next);
+    });
+
+    test.each([
+      "",
+      "https://elsewhere.test/",
+      "javascript:alert(1)",
+      "//elsewhere.test/",
+      "/\\elsewhere.test/",
+      // A browser drops tabs and line breaks from an address before reading it.
+      "/\t/elsewhere.test/",
+      "/\n/elsewhere.test/",
+      "/\r\\elsewhere.test/",
+      "\t//elsewhere.test/",
+      // On this server as given, but its path alone names another one.
+      "/.//elsewhere.test/",
+      "/a/..//elsewhere.test/",
+      "/%2e//elsewhere.test/",
+      // Not an address at all.
+      "//[",
+    ])("the account page, when given %j", async (next) => {
+      expect(await afterSigningIn(next)).toBe("/account");
+      expect(await afterSigningIn(next, "&ui_locales=ja")).toBe("/account?ui_locales=ja");
+    });
+  });
+
   test("the account page marks passkeys on 256-bit curves as weaker, and suggests a second", async () => {
     const owner = await setUpOwner(await softwarePasskey(-8));
 

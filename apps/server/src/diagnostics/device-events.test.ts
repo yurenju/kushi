@@ -111,6 +111,7 @@ describe("a batch of a device's events", () => {
         event("old", { at: now - 7 * DAY - 1 }),
         event("servers", { source: "server" }),
         event("request", { _tag: "ServerRequest", route: "list", durationMs: 1 }),
+        event("cleanup", { _tag: "Cleanup", outcome: "found", vaults: 1, durationMs: 1 }),
         "旅行/京都.md",
         event("kept", { at: now - 7 * DAY + 60_000, message: "旅行/京都.md", vault: "another" }),
       ],

@@ -126,6 +126,24 @@ app 和 MCP client 每次換 token 是一個 `route=token` 的請求。授權 30
 - `client_not_found`：MCP client 的註冊不見了，要重新註冊再授權。
 - `other`：清單以外的原因，多半是請求的格式不對。
 
+### 每天的清理
+
+伺服器每天 19:30 UTC（台灣 03:30）找出沒有人用的附件，和離開垃圾桶的檔案留下的歷史版本，記一筆 `Cleanup`。現在只列出來，什麼都不刪（#708）。
+
+```bash
+pnpm diagnostics --from 1d --kind Cleanup
+```
+
+- `outcome`：`found` 是全部看完了，只有這一筆有下面的數量。`unfinished` 是附件太多，這次沒看完，一分鐘後自動接著看，再記一筆。`stopped` 是中途停下來，已經記下的「從什麼時候開始沒有人用」都不變，明天從頭再試。
+- `reason`：`stopped` 的原因。`noVaultList` 是問不到有哪些筆記庫，或一個都沒有，`vaultFailed` 是有一個筆記庫沒有回答（`vault` 是它的 ID），`bucketFailed` 是 R2 沒有列出內容。
+- `vaults`：問了幾個筆記庫。
+- `attachments`、`bytes`：R2 裡全部的附件有幾個，和全部內容的大小，包括縮圖。
+- `unused`、`unusedBytes`：沒有任何筆記庫用到的附件有幾個、共多大（連同縮圖）。已經離開垃圾桶的檔案和過期的舊版本不算有人用，即使資料庫裡的紀錄還沒清掉。
+- `due`、`dueBytes`：其中連續 30 天沒有人用的，也就是會刪掉的。30 天從清理第一次看到它沒人用開始算。
+- `versions`：離開垃圾桶的檔案留下幾筆歷史版本。同一個路徑現在有檔案，或垃圾桶裡還有從那裡刪除的檔案時，那裡的不算。
+- `steps`：`vaults` 是問筆記庫，`bucket` 是列出 R2。
+- 某一天一筆都沒有，就是排程沒有跑，或清理遇到沒接住的例外：到 Cloudflare 的 Observability 分頁看那個時間。
+
 ### Google Calendar 的行程
 
 app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `ServerRequest` 多兩個欄位：

@@ -48,13 +48,14 @@
   // Where the Worker runs, for its diagnostic events. The deploys add
   // KUSHI_COMMIT with --var; without either the server works the same.
   "vars": { "KUSHI_ENVIRONMENT": "production" },
-  // One SQLite-backed Durable Object per vault, and one for the accounts and
-  // their passkeys. These migrations declare the classes; each object's own
+  // One SQLite-backed Durable Object per vault, one for the accounts and
+  // their passkeys, and one for the daily cleanup. These migrations declare the classes; each object's own
   // SQL schema migrates when the object starts.
   "durable_objects": {
     "bindings": [
       { "name": "VAULT", "class_name": "VaultObject" },
       { "name": "ACCOUNTS", "class_name": "AccountObject" },
+      { "name": "CLEANUP", "class_name": "CleanupObject" },
     ],
   },
   // OAuth state (clients, grants, tokens) lives in KV, as
@@ -72,7 +73,10 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["VaultObject"] },
     { "tag": "v2", "new_sqlite_classes": ["AccountObject"] },
+    { "tag": "v3", "new_sqlite_classes": ["CleanupObject"] },
   ],
+  // The daily cleanup (清理), at 19:30 UTC.
+  "triggers": { "crons": ["30 19 * * *"] },
   // Production at kushi.yurenju.me.
   // `wrangler deploy` sends this whole list (replace_state), so a Custom
   // Domain left out here is removed from the Worker. A self-hosted deploy

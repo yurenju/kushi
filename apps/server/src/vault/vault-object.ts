@@ -258,6 +258,14 @@ const A_CANVAS = "substr(path, -7) = '.canvas'";
  */
 const PASSES = `(text IS NULL OR (passing = 1 AND (path = ? OR ${A_CANVAS})))`;
 
+/**
+ * The SQL condition on a row of `history` for a version left behind: of a file
+ * that is gone from its path and from the trash; binds `keptSince`. What was
+ * deleted before then has left the trash, also while `purge` has not run.
+ */
+const LEFT_BEHIND = `(path NOT IN (SELECT path FROM files WHERE kind = 'file')
+  AND path NOT IN (SELECT path FROM trash WHERE deleted_at >= ?))`;
+
 /** What a `delete` in the change log took away, as it is kept beside the event. */
 const deletedKindOf = (stored: unknown): "file" | "folder" =>
   typeof stored === "object" && stored !== null && "kind" in stored && stored.kind === "folder"
@@ -663,6 +671,42 @@ export class VaultObject extends DurableObject {
     );
   }
 
+  /**
+   * The first `limit` of the attachments the vault uses, by their hashes after
+   * `after`, in order, and whether there are more: those at a path, in the trash, or in the
+   * history of a file that is at its path or in the trash. What `purge` takes
+   * away the next time it runs, and the versions left behind (`LEFT_BEHIND`),
+   * use nothing any more; `leftBehind` is how many of the latter there are, told with the last page.
+   * For the daily cleanup (清理), which asks; nothing here changes.
+   */
+  attachmentsInUse(
+    after: string,
+    limit: number,
+  ): { hashes: ContentHash[]; more: boolean; leftBehind: number } {
+    const since = keptSince(Date.now());
+    const hashes = this.sql
+      .exec<{ hash: string }>(
+        `SELECT hash FROM (
+           SELECT hash FROM files WHERE kind = 'file' AND text IS NULL
+           UNION SELECT hash FROM trash WHERE text IS NULL AND deleted_at >= ?
+           UNION SELECT hash FROM history WHERE text IS NULL AND NOT ${LEFT_BEHIND}
+             AND (saved_at >= ? OR seq IN (SELECT MAX(seq) FROM history GROUP BY path))
+         ) WHERE hash > ? ORDER BY hash LIMIT ?`,
+        since,
+        since,
+        since,
+        after,
+        limit + 1,
+      )
+      .toArray()
+      .map(({ hash }) => hash);
+    if (hashes.length > limit) return { hashes: hashes.slice(0, limit), more: true, leftBehind: 0 };
+    const { count } = this.sql
+      .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM history WHERE ${LEFT_BEHIND}`, since)
+      .one();
+    return { hashes, more: false, leftBehind: count };
+  }
+
   /** The version `id` of the file at `path`, when there is such a file and version. */
   private versionRow(path: NotePath, id: string): HistoryRow | undefined {
     if (this.row(path)?.kind !== "file" || !/^\d+$/.test(id)) return undefined;
@@ -791,19 +835,24 @@ export class VaultObject extends DurableObject {
     }
   }
 
-  /** Renames everything at or inside `from` to sit at or inside `to`: one range, no LIKE. */
+  /**
+   * Renames everything at or inside `from` to sit at or inside `to`: one range,
+   * no LIKE. The history of a file that is not there any more stays where it
+   * was, as the file does in the trash, which puts it back there.
+   */
   private moveRows(from: NotePath, to: NotePath): void {
     // Everything inside sorts between "<from>/" and "<from>0" ('0' follows '/').
-    for (const [table, column] of [
+    for (const [table, column, only = ""] of [
+      // Before the files, by which it tells which to move.
+      ["history", "path", "AND path IN (SELECT path FROM files)"],
       ["files", "path"],
       ["links", "source"],
-      ["history", "path"],
       ["publishing_attempts", "note"],
       ["publishing_claims", "note"],
     ] as const) {
       this.sql.exec(
         `UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1)
-         WHERE ${column} = ? OR (${column} > ? AND ${column} < ?)`,
+         WHERE (${column} = ? OR (${column} > ? AND ${column} < ?)) ${only}`,
         to,
         from,
         from,

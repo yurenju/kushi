@@ -2,6 +2,7 @@
 // in a file of its own beside this one, and list it here: the types, the
 // recorder, the reading and the path tokens all follow from the fields.
 import { appStarted } from "./app-started.ts";
+import { cleanup } from "./cleanup.ts";
 import { clientRequest } from "./client-request.ts";
 import { conflictCopyMade } from "./conflict-copy-made.ts";
 import { connectionChanged } from "./connection-changed.ts";
@@ -32,6 +33,7 @@ export const KINDS = {
   ProblemMarker: problemMarker,
   ServerRequest: serverRequest,
   GrantEnded: grantEnded,
+  Cleanup: cleanup,
   SyncStarted: syncStarted,
   Sync: sync,
   IdleSyncs: idleSyncs,

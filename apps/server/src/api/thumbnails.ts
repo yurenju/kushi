@@ -22,6 +22,10 @@ const TYPE = "image/webp";
 const keyOf = (hash: ContentHash) =>
   `thumbnails/${THUMBNAIL_SIZE}x${THUMBNAIL_SIZE}-cover-webp/${hash}`;
 
+/** The hash of the image whose thumbnail R2 keeps at `key`, made in this way or another; undefined when `key` is no thumbnail's. */
+export const thumbnailOf = (key: string): ContentHash | undefined =>
+  /^thumbnails\/[^/]+\/([0-9a-f]{64})$/.exec(key)?.[1];
+
 /**
  * Whether Images failed for what the image is, so it always will, rather
  * than for now. Only what is surely about the image counts, as a client

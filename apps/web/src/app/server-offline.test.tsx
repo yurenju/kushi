@@ -703,7 +703,9 @@ describe("deleting a file of a vault on a Kushi server", () => {
     });
     await signIn(server, newDevice());
     await expect.element(row("a")).toBeVisible();
-    const read = () => [...server.reads(), ...server.batchReads().flat()];
+    // Not the tasks file: the app reads that as the vault opens, which may end only after this.
+    const read = () =>
+      [...server.reads(), ...server.batchReads().flat()].filter((path) => path !== taskStorePath);
     const before = read().length;
     await askToDelete("a");
     await expect.poll(() => dialog().query()?.textContent).toContain("有 1 篇筆記連到它");

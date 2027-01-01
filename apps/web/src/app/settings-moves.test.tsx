@@ -104,7 +104,7 @@ describe("moved in Kushi", () => {
     const { vault } = await open();
     await rename("日記本", "手帳");
     await expect.poll(() => vault.textOf("生活/手帳/a.md")).toBe("");
-    await expect.poll(notices).toContain("連結");
+    await expect.poll(notices).toContain("已改名為「手帳」。");
     expect(vault.textOf(SETTINGS)).toBe(FILES[SETTINGS]);
   });
 
@@ -172,7 +172,7 @@ describe("moved in Kushi", () => {
     await expect.poll(notices).toContain("設定沒有存進去。");
     await rename("日記本", "手帳");
     await expect.element(row("手帳")).toBeVisible();
-    await expect.poll(notices).toContain("連結");
+    await expect.poll(notices).toContain("已改名為「手帳」。");
     expect(notices()).toContain("設定沒有存進去。");
   });
 

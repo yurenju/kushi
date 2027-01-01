@@ -7,6 +7,7 @@ import {
 import { match } from "@kushi/core/lib/result/index.ts";
 import { useOpening } from "../panes/panes.tsx";
 import { showClosableWarning, useNotices } from "../notice/notices.ts";
+import { useMoves } from "./moves.ts";
 import { showNotCreated } from "./not-created.ts";
 import { whyRenamingOff, showRenamingOff, useRemoteStatus } from "./remote-status.ts";
 import { useSaving } from "./saving-context.ts";
@@ -104,10 +105,12 @@ export const useNewNote = (
   const namingOff = whyRenamingOff(useRemoteStatus(vault));
 
   const make = useMakeUntitled(vault);
+  const moves = useMoves();
 
   return async (folder, onMade) => {
     const path = await make(folder, "md");
     if (path === undefined) return;
+    moves.toBeNamed(path);
     onMade?.(path);
     void listing.list();
     if (namingOff !== undefined) {

@@ -72,7 +72,7 @@ describe("in local mode", () => {
   test("a note renamed: the card on the open canvas links to it, saved with nothing else", async () => {
     const { file, clock } = await open();
     await renameTea();
-    await expect.poll(notices).toBe("更新了 1 個 Canvas 的連結。");
+    await expect.poll(notices).toBe("已改名為「紅茶」。更新了 1 個 Canvas 的連結。復原");
     clock.advance(3000);
     await expect.poll(() => file()).toBe(board("看 [[紅茶|那篇]]"));
   });
@@ -83,7 +83,7 @@ describe("in local mode", () => {
     await write("甲", "一");
     await press("{Escape}");
     await renameTea();
-    await expect.poll(notices).toBe("更新了 1 個 Canvas 的連結。");
+    await expect.poll(notices).toBe("已改名為「紅茶」。更新了 1 個 Canvas 的連結。復原");
     clock.advance(3000);
     await expect.poll(() => file()).toBe(board("看 [[紅茶|那篇]]一", undefined, 40));
     await undo();
@@ -99,7 +99,7 @@ describe("in local mode", () => {
     await write("甲", `${withCommand("a")}沒有連結`);
     await press("{Escape}");
     await renameTea();
-    await expect.poll(notices).toContain("連結");
+    await expect.poll(notices).toContain("已改名為「紅茶」。");
     await undo();
     clock.advance(3000);
     await expect.poll(() => file()).toBe(board("看 [[紅茶|那篇]]"));
@@ -172,7 +172,7 @@ describe("on a Kushi server", () => {
   test("the server rewrites the card, the open canvas shows it, and the app writes nothing", async () => {
     const app = await open();
     await renameTea();
-    await expect.poll(notices).toBe("更新了 1 個 Canvas 的連結。");
+    await expect.poll(notices).toBe("已改名為「紅茶」。更新了 1 個 Canvas 的連結。復原");
     await save(app);
     expect(await app.stored()).toBe(board("看 [[紅茶|那篇]]"));
     await drag("甲", 40);
@@ -192,7 +192,7 @@ describe("on a Kushi server", () => {
     await settled();
     await frame();
     told.resolve();
-    await expect.poll(notices).toContain("連結");
+    await expect.poll(notices).toContain("已改名為「葉」。");
     await save(app);
     await expect
       .poll(() => document.querySelector('[data-card="甲"]')?.textContent)
@@ -246,7 +246,7 @@ describe("on a Kushi server", () => {
       await write("甲", "");
       await compose("ㄅㄚ");
       held.resolve();
-      await expect.poll(notices).toContain("連結");
+      await expect.poll(notices).toContain("已改名為「紅茶」。");
       expect(editor().composing()).toBe(true);
       await cdp().send("Input.insertText", { text: "八" });
       await expect.poll(() => editor().text()).toBe("看 [[紅茶|那篇]]八");

@@ -66,12 +66,12 @@ body {
   color: var(--ink-muted);
   cursor: pointer;
 
-  &:hover:enabled {
+  &:hover:enabled:where(:not([aria-disabled="true"])) {
     background: var(--label);
     color: var(--ink);
   }
 
-  &:disabled {
+  &:is(:disabled, [aria-disabled="true"]) {
     color: var(--ink-faint);
     cursor: default;
   }

@@ -70,6 +70,7 @@ import {
   NotePreviewsContext,
 } from "../vault/note-previews.ts";
 import { createLeftNotes, type LeftNotes } from "../vault/left-notes.ts";
+import { isListed } from "../vault/expanded-folders.ts";
 import { createMoves, type Moves, MovesContext } from "../vault/moves.ts";
 import { createOpenNotes, type OpenNotes } from "../vault/open-notes.ts";
 import {
@@ -134,6 +135,11 @@ const openVault = (
   diagnostics.openVault(placeOf(vault));
   vaultOpened(vault.name);
   const listing = createVaultListing(vault);
+  const moves = createMoves();
+  listing.subscribe(() => {
+    const tree = listing.tree();
+    if (tree !== undefined && !listing.provisional()) moves.listed((path) => isListed(tree, path));
+  });
   const autosaves = createAutosaveGroup();
   const notices = createNotices(clock);
   const tasks = createTaskStore({ vault, clock, autosaves, notices });
@@ -158,7 +164,7 @@ const openVault = (
     leftNotes: createLeftNotes(vault.name),
     recentNotes: createRecentNotes(vault.name),
     layouts: createWindowLayouts(vault.name, () => localDay(clock.now())),
-    moves: createMoves(),
+    moves,
     tasks,
     noteTitles,
     matchedRecords: createMatchedRecords({ vaultName: vault.name, store: tasks, listing }),

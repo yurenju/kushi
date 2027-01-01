@@ -352,10 +352,8 @@ export const FileTree = (props: {
   readonly onGoToPage: () => void;
   /** The folder the address names, open by now: its row gets the focus once it is on screen. */
   readonly reveal?: NotePath | undefined;
-  /** `from`, a file or a folder, moved to `to` from the tree, even if it no longer shows by then. */
-  readonly onMoved: (from: NotePath, to: NotePath) => void;
 }) => {
-  const { expanded, toggle, expand, moved: foldersMoved } = props.folders;
+  const { expanded, toggle, expand } = props.folders;
   const vault = useVault();
   const listing = useVaultListing();
   const current = useCurrentEntry();
@@ -477,15 +475,6 @@ export const FileTree = (props: {
   };
 
   /**
-   * Once `from` has moved to `to`: a folder open there stays open, with the
-   * folders in it, and the shell is told, for what it keeps by path.
-   */
-  const followMove = (from: NotePath, to: NotePath) => {
-    foldersMoved(from, to);
-    props.onMoved(from, to);
-  };
-
-  /**
    * Ends renaming `from`: to `name` (undefined to leave it as it is). Ended
    * from the keyboard, focus goes back to the row, under its new name.
    */
@@ -495,7 +484,7 @@ export const FileTree = (props: {
     // Under its new name, the row is on screen once the vault is listed again.
     if (refocus) focusNext.current = to;
     if (to === from) return;
-    void moveEntry(from, to, () => followMove(from, to)).then((moved) => {
+    void moveEntry(from, to).then((moved) => {
       if (moved || !refocus) return;
       focusNext.current = undefined;
       focusRow(from);
@@ -551,11 +540,10 @@ export const FileTree = (props: {
   const [moving, setMoving] = useState<NotePath | undefined>(undefined);
 
   /**
-   * Once `from` has moved to `to` (搬移到…): a folder open there stays open,
-   * the folders above it open, so its row is on screen, and focus goes there.
+   * Once something has moved to `to` (搬移到…): the folders above it open, so
+   * its row is on screen, and focus goes there.
    */
-  const revealMoved = (from: NotePath, to: NotePath) => {
-    followMove(from, to);
+  const revealMoved = (_from: NotePath, to: NotePath) => {
     focusNext.current = to;
     expand(foldersAbove(to));
   };

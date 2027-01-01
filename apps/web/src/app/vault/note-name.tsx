@@ -12,9 +12,11 @@ import { flushSync } from "react-dom";
 import {
   checkEntryName,
   childPath,
+  type CreateFolderError,
   entriesIn,
   folderOf,
   matchKey,
+  type MoveError,
   nameOf,
   type NotePath,
   withoutNoteExtension,
@@ -190,7 +192,7 @@ export const NoteName = (props: {
       // Unless the person went elsewhere meanwhile: something may be being written there.
       if (by === "enter" && document.activeElement === field.current) toText(to);
     };
-    void moveEntry(path, to, onMoved, (error): NotMovedSaid => {
+    const onNotMoved = (error: CreateFolderError | MoveError): NotMovedSaid => {
       renaming.current = false;
       return match(error, {
         // Taken outside Kushi: the listing has it now, so the name says so.
@@ -213,7 +215,8 @@ export const NoteName = (props: {
           return "showNotice";
         },
       });
-    }).then(() =>
+    };
+    void moveEntry(path, to, { onMoved, onNotMoved }).then(() =>
       // Another may be under way by now, from the name this one gave.
       setRenamedFrom((last) => (last === path ? undefined : last)),
     );

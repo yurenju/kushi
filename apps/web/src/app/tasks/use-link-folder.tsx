@@ -138,7 +138,8 @@ export const useLinkFolder = (
     dismissNotLinked(notices);
     const startedAt = inUse(panes.now());
     const failed = await linkAsChosen(services, task.id, choice, {
-      rename: (from, to) => moveEntry(from, to),
+      // Undone, the task would lose its main note.
+      rename: (from, to) => moveEntry(from, to, { canBeUndone: false }),
       linked: (mainNote) => {
         if (options.stays !== true) goOn(task, mainNote, startedAt);
       },

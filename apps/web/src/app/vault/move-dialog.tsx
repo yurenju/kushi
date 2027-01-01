@@ -46,7 +46,7 @@ export const MoveEntryDialog = (props: {
       onMove={(from, folder) => {
         props.onEnd();
         const to = childPath(folder, nameOf(from));
-        void moveEntry(from, to, () => props.onMoved?.(from, to)).then((moved) => {
+        void moveEntry(from, to, { onMoved: () => props.onMoved?.(from, to) }).then((moved) => {
           if (!moved) props.onNotMoved?.(from);
         });
       }}

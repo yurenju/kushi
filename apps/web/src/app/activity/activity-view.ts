@@ -45,6 +45,8 @@ export type EntryView = {
   readonly actor: string;
   /** Whether it is a problem (問題), marked as one. */
   readonly problem: boolean;
+  /** What moved, when it is a rename or a move: what 復原 would move back. */
+  readonly made?: { readonly from: NotePath; readonly to: NotePath };
 };
 
 /** A day of the log: its heading, and its entries, newest first. */
@@ -310,6 +312,7 @@ export const daysOf = (
   const today = localDay(now);
   const days: { day: Day; label: string; entries: EntryView[] }[] = [];
   for (const entry of entries) {
+    const { event } = entry;
     const date = new Date(entry.at);
     const day = localDay(date);
     const { sentence, detail, list } = told(entry, now, vaultName);
@@ -320,7 +323,10 @@ export const daysOf = (
       ...(detail === undefined ? {} : { detail }),
       ...(list === undefined ? {} : { list }),
       actor: actorLabel(entry.actor),
-      problem: isProblem(entry.event),
+      problem: isProblem(event),
+      ...(event.type === "moveFile" || event.type === "moveFolder"
+        ? { made: { from: event.from, to: event.to } }
+        : {}),
     };
     const last = days.at(-1);
     if (last?.day === day) last.entries.push(view);

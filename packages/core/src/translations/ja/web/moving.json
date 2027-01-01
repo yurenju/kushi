@@ -103,10 +103,6 @@
     "from": "Updating links {done}/{total}",
     "text": "リンクを更新中 {done}/{total}"
   },
-  "noLinks": {
-    "from": "No links needed updating.",
-    "text": "更新が必要なリンクはありませんでした。"
-  },
   "notesUpdated": {
     "from": {
       "one": "Updated the links in {count} note.",
@@ -201,5 +197,77 @@
   "movingNow": {
     "from": "Moving…",
     "text": "移動中…"
+  },
+  "renamed": {
+    "from": "Renamed to “{name}”.",
+    "text": "名前を「{name}」に変更しました。"
+  },
+  "moved": {
+    "from": "Moved to “{folder}”.",
+    "text": "「{folder}」に移動しました。"
+  },
+  "movedToTop": {
+    "from": "Moved to the top of the vault.",
+    "text": "保管庫の最上位に移動しました。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "renamingBack": {
+    "from": "Renaming back to “{name}”…",
+    "text": "名前を「{name}」に戻しています…"
+  },
+  "movingBack": {
+    "from": "Moving back to “{folder}”…",
+    "text": "「{folder}」に戻しています…"
+  },
+  "movingBackToTop": {
+    "from": "Moving back to the top of the vault…",
+    "text": "保管庫の最上位に戻しています…"
+  },
+  "renamedBack": {
+    "from": "Renamed back to “{name}”.",
+    "text": "名前を「{name}」に戻しました。"
+  },
+  "movedBack": {
+    "from": "Moved back to “{folder}”.",
+    "text": "「{folder}」に戻しました。"
+  },
+  "movedBackToTop": {
+    "from": "Moved back to the top of the vault.",
+    "text": "保管庫の最上位に戻しました。"
+  },
+  "notRenamedBack": {
+    "from": "“{name}” wasn’t renamed back to “{old}”.",
+    "text": "「{name}」の名前を「{old}」に戻せませんでした。"
+  },
+  "notMovedBack": {
+    "from": "“{name}” wasn’t moved back.",
+    "text": "「{name}」を元の場所に戻せませんでした。"
+  },
+  "whyExists": {
+    "from": "Something else is where it was.",
+    "text": "元の場所に別のものがあります。"
+  },
+  "whyGone": {
+    "from": "It can’t be found. It may have been deleted or moved.",
+    "text": "見つかりません。削除または移動された可能性があります。"
+  },
+  "whyChanging": {
+    "from": "It keeps being changed elsewhere.",
+    "text": "ほかの場所で変更が続いています。"
+  },
+  "whyBadName": {
+    "from": "This computer can’t use the old name.",
+    "text": "このパソコンでは元の名前を使えません。"
+  },
+  "whyUnsynced": {
+    "from": "“{file}” isn’t synced to the server.",
+    "text": "「{file}」がサーバーに同期されていません。"
+  },
+  "whyFailed": {
+    "from": "The vault can’t be changed right now.",
+    "text": "現在、保管庫を変更できません。"
   }
 }

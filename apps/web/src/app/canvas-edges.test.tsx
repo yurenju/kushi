@@ -63,6 +63,20 @@ const edge = (id?: string) =>
   canvasSnapshot().edges.find((each) => (id === undefined ? each.selected : each.id === id)) ??
   panic("no such edge in sight");
 const button = (name: string) => page.getByRole("button", { name, exact: true });
+const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
+/**
+ * Lets an edge drawn from under 甲 go at `to`, a point of the window where
+ * nothing is, and waits until it is asked what it goes to. That menu opens a
+ * task after the release, which on a busy page is after `settled()` too.
+ */
+const letGoOnEmpty = async (
+  to: { readonly x: number; readonly y: number },
+  before?: () => unknown,
+) => {
+  await mouse.drag(dot("甲", "bottom"), to, before === undefined ? {} : { before });
+  await expect.element(menuItem("新增文字卡片")).toHaveFocus();
+  await settled();
+};
 const chosen = (choices: readonly { readonly name: string; readonly chosen: boolean }[] = []) =>
   choices.filter((each) => each.chosen).map(({ name }) => name);
 const focused = () => document.activeElement;
@@ -138,9 +152,7 @@ describe("drawing an edge", () => {
       expect(canvasSnapshot().drag).not.toHaveProperty("target");
     };
     await settled();
-    await mouse.drag(dot("甲", "bottom"), empty, { before: start });
-    await settled();
-    expect(canvasSnapshot().menu).toBeDefined();
+    await letGoOnEmpty(empty, start);
     await press("{Escape}");
     await expect.poll(() => canvasSnapshot().extending).toBeUndefined();
     const { x, y } = middleOf("丙");
@@ -165,15 +177,13 @@ describe("drawing an edge", () => {
 
 describe("let go on empty canvas", () => {
   const files = { "茶.md": "茶的內容\n", "杯.png": solidPng(800, 400, [80, 120, 200]) };
-  const menuItem = (name: string) => page.getByRole("menuitem", { name, exact: true });
   /** Draws an edge from 甲 down to a canvas point where nothing is. */
   const letGo = async () => {
     const vault = vaultWith(BOARD, files);
     const app = await openCanvas(vault, { place: { x: -400, y: -80, zoom: 1 } });
     await click("甲");
     await settled();
-    await mouse.drag(dot("甲", "bottom"), toClient({ x: 60, y: 200 }));
-    await settled();
+    await letGoOnEmpty(toClient({ x: 60, y: 200 }));
     return app;
   };
   const text = { x: -80, y: 200, width: 280, height: 100 };
@@ -202,7 +212,6 @@ describe("let go on empty canvas", () => {
       canUndo: false,
     });
     expect(canvasSnapshot().edges).toHaveLength(1);
-    await expect.element(menuItem("新增文字卡片")).toHaveFocus();
     // The frame is of what the keys, or the mouse, are at.
     await press("{ArrowDown}");
     await settled();
@@ -278,9 +287,7 @@ describe("let go on empty canvas", () => {
     const again = async () => {
       await mouse.move(middleOf("甲").x, middleOf("甲").y);
       await settled();
-      await mouse.drag(dot("甲", "bottom"), toClient({ x: 60, y: 200 }));
-      await settled();
-      expect(canvasSnapshot().extending).toBeDefined();
+      await letGoOnEmpty(toClient({ x: 60, y: 200 }));
     };
     const off = async () => {
       await expect.poll(() => canvasSnapshot().extending).toBeUndefined();

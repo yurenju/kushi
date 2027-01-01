@@ -6,7 +6,8 @@
 // the editor's snapshot module, see docs/agents/testing.md), and that its
 // source maps are there but not precached, and that `_headers` has the app's
 // Content-Security-Policy, allowing the inline scripts of index.html by their
-// hashes (scripts/app-csp.ts), and that its CSS is in one file. CI runs it
+// hashes, and with Trusted Types on for everything but the service worker
+// (scripts/app-csp.ts), and that its CSS is in one file. CI runs it
 // after `pnpm build`, before deploying. Installing and going offline are
 // checked by hand (see issue #7).
 import { readdir, readFile } from "node:fs/promises";
@@ -127,14 +128,55 @@ const cssProblems = (files: DistFiles): readonly string[] => {
     : [];
 };
 
-/** The sources `script-src` allows on every path; undefined without a policy that says. */
-const scriptSources = (headers: string): readonly string[] | undefined => {
-  const policy = /^\/\*\n(?:[ \t]+.*\n)*?[ \t]+Content-Security-Policy:(.*)$/m.exec(headers)?.[1];
-  return policy
-    ?.split(";")
-    .map((directive) => directive.trim().split(/\s+/))
-    .find(([name]) => name === "script-src")
-    ?.slice(1);
+/** A policy's directives, each with its sources. */
+type Policy = ReadonlyMap<string, readonly string[]>;
+
+/** The policy `headers` sets for the paths `pattern` names, and whether it first takes away one set before. */
+const policyFor = (
+  headers: string,
+  pattern: string,
+): { readonly policy: Policy; readonly replaces: boolean } | undefined => {
+  const lines = headers.split("\n");
+  const start = lines.indexOf(pattern);
+  if (start === -1) return undefined;
+  const after = lines.slice(start + 1);
+  const end = after.findIndex((line) => !/^[ \t]+\S/.test(line));
+  const rule = (end === -1 ? after : after.slice(0, end)).map((line) => line.trim());
+  const name = "Content-Security-Policy:";
+  const value = rule.find((line) => line.startsWith(name))?.slice(name.length);
+  if (value === undefined) return undefined;
+  return {
+    policy: new Map(
+      value.split(";").map((directive) => {
+        const [directiveName = "", ...sources] = directive.trim().split(/\s+/);
+        return [directiveName, sources] as const;
+      }),
+    ),
+    replaces: rule.includes("! Content-Security-Policy"),
+  };
+};
+
+const TRUSTED_TYPES = "require-trusted-types-for";
+
+/** The app's page has Trusted Types; its service worker must not (`cspHeaders` in scripts/app-csp.ts says why). */
+const trustedTypesProblems = (headers: string, page: Policy): readonly string[] => {
+  const worker = policyFor(headers, "/sw.js");
+  const allowed = page.get("trusted-types") ?? [];
+  return [
+    ...(page.get(TRUSTED_TYPES)?.includes("'script'") === true
+      ? []
+      : [`_headers does not turn on Trusted Types for the app: no ${TRUSTED_TYPES} 'script'`]),
+    ...(allowed.length === 1 && allowed[0] === "default"
+      ? []
+      : [
+          "_headers lets others make Trusted Types policies: its trusted-types is not just `default`",
+        ]),
+    ...(worker?.replaces === true && !worker.policy.has(TRUSTED_TYPES)
+      ? []
+      : [
+          "_headers turns on Trusted Types for sw.js, which would then load no script of its own: no new version could install",
+        ]),
+  ];
 };
 
 /** https://developers.cloudflare.com/workers/static-assets/headers/ */
@@ -142,8 +184,9 @@ const MAX_HEADERS_LINE = 2000;
 
 const cspProblems = (files: DistFiles): readonly string[] => {
   const headers = files.get("_headers") ?? "";
-  const sources = scriptSources(headers);
-  if (sources === undefined) {
+  const page = policyFor(headers, "/*")?.policy;
+  const sources = page?.get("script-src");
+  if (page === undefined || sources === undefined) {
     return ["_headers gives the app no Content-Security-Policy (scripts/app-csp.ts)"];
   }
   return [
@@ -159,6 +202,7 @@ const cspProblems = (files: DistFiles): readonly string[] => {
         (hash) =>
           `_headers does not allow an inline script of index.html: its script-src has no ${hash}`,
       ),
+    ...trustedTypesProblems(headers, page),
   ];
 };
 

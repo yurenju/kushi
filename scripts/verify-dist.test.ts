@@ -181,6 +181,35 @@ describe("findProblems", () => {
     expect(findProblems(dist)).toEqual(["_headers allows 'unsafe-inline' in script-src"]);
   });
 
+  test("reports a page policy without Trusted Types, or with a policy of someone else's allowed", () => {
+    const dist = installableDist();
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replace("; require-trusted-types-for 'script'", ""),
+    );
+    expect(findProblems(dist)).toEqual([
+      "_headers does not turn on Trusted Types for the app: no require-trusted-types-for 'script'",
+    ]);
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replace("trusted-types default", "trusted-types default other"),
+    );
+    expect(findProblems(dist)).toEqual([
+      "_headers lets others make Trusted Types policies: its trusted-types is not just `default`",
+    ]);
+  });
+
+  test("reports Trusted Types left on for the service worker, which could then not install", () => {
+    const dist = installableDist();
+    const problem =
+      "_headers turns on Trusted Types for sw.js, which would then load no script of its own: no new version could install";
+    const headers = cspHeaders(INDEX_HTML);
+    dist.set("_headers", headers.slice(0, headers.indexOf("/sw.js")));
+    expect(findProblems(dist)).toEqual([problem]);
+    dist.set("_headers", headers.replace("  ! Content-Security-Policy\n", ""));
+    expect(findProblems(dist)).toEqual([problem]);
+  });
+
   test("reports a line of _headers longer than Cloudflare reads", () => {
     const dist = installableDist();
     dist.set("_headers", cspHeaders(INDEX_HTML).replace("img-src", `img-src ${"x".repeat(2000)}`));

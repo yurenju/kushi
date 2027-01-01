@@ -122,6 +122,8 @@ export const commands = {
   unfoldAll: {},
   // The list item or the heading the caret is in.
   foldSection: {},
+  // Marks the words that come back in the note (重複的字詞), and run again no longer does. In no menu.
+  repeatedWords: {},
   // The checkbox or task line the caret is on: opens the choice of a day (#500).
   lineTask: {
     shortcut: {

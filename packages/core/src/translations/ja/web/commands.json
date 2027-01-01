@@ -103,6 +103,10 @@
     "from": "Fold or unfold this section",
     "text": "このセクションを折りたたむ、展開"
   },
+  "repeatedWords": {
+    "from": "Mark repeated words",
+    "text": "繰り返している語を目立たせる"
+  },
   "lineTask": {
     "from": "Make a task or reschedule…",
     "text": "タスクにする、日付を変更…"

@@ -193,6 +193,8 @@ export type EditorView = {
    * its caret is in; undefined while none of them can fold.
    */
   readonly folding: () => Folding | undefined;
+  /** Unfolds what hides `position`, for it to be looked at; the selection stays. Nothing happens while an input method composes. */
+  readonly unfoldAt: (position: Position) => void;
   /** Whether the note embedded on line `line` is drawn there. */
   readonly drawsNoteAt: (line: number) => boolean;
   /** Which of the note's tables are drawn as tables, and which were switched to their source. */
@@ -1957,6 +1959,11 @@ export const mountEditor = (
     moved: () => suggestions.moved(),
     folds: () => folds,
     folding,
+    unfoldAt: ({ line, column }) => {
+      if (composition !== undefined) return;
+      setFolds(unfoldFor(folds, caretAt(line, column)));
+      caret.update();
+    },
     drawsNoteAt: (line) => noteEmbeds.at(state.note, line) !== undefined,
     tables: () => tables,
     place: sight.place,

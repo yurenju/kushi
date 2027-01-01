@@ -1,13 +1,10 @@
 /**
  * How long a note, or what is selected of it, is: its words (字數) and its
- * characters (字元數), of the text as it reads, without its Markdown marks,
- * its properties and the addresses of its links.
+ * characters (字元數), of the text as it reads (read-text.ts).
  */
-import { calloutOpeningAt, describeNoteLine, noteContextOf, tableAt } from "./note-context.ts";
-import { type Line, lineAt, lineCount, lineText, type NoteText } from "./note-text.ts";
-import type { Span, SpanRole } from "./line-description.ts";
+import { lineCount, lineText, type NoteText } from "./note-text.ts";
+import { keptOfLines, readPartsOf } from "./read-text.ts";
 import { orderedRange, type Selection } from "./selection.ts";
-import { describeTableRow, rowPartOf } from "./tables.ts";
 
 export type TextCount = { readonly words: number; readonly characters: number };
 
@@ -50,58 +47,22 @@ export const countText = (text: string): TextCount => {
   return { words: count, characters };
 };
 
-/** What is read as it is written. */
-const READ: ReadonlySet<SpanRole> = new Set<SpanRole>(["text", "link-separator"]);
-
-/** What is hidden within a word: `[note](a.md)s` is one. */
-const WITHIN_WORDS: ReadonlySet<SpanRole> = new Set<SpanRole>([
-  "inline-mark",
-  "link-mark",
-  "cell-escape",
-]);
-
-const spansOf = (note: NoteText, index: number): readonly Span[] => {
-  if (noteContextOf(note).blocks[index]?.block === "frontmatter") return [];
-  const table = tableAt(note, index);
-  return table === undefined
-    ? describeNoteLine(note, index).spans
-    : describeTableRow(note, table, index).cells.flatMap((cell) => cell.spans);
-};
-
 /** Line `index` of `note` from the column `from` to `to`, counted. */
 const countPart = (note: NoteText, index: number, from: number, to: number): TextCount => {
-  const text = lineText(note, index);
-  const read = spansOf(note, index).map((span) =>
-    READ.has(span.role)
-      ? text.slice(Math.max(span.from, from), Math.max(from, Math.min(span.to, to)))
-      : WITHIN_WORDS.has(span.role)
-        ? ""
-        : " ",
+  const read = readPartsOf(note, index).map(({ text, column }) =>
+    column === undefined
+      ? text
+      : text.slice(Math.max(from - column, 0), Math.max(Math.min(to - column, text.length), 0)),
   );
   return countText(read.join(""));
 };
 
-/** What of the lines around it a line's count depends on. */
-const placeOf = (note: NoteText, index: number): string => {
-  const { block, part } = noteContextOf(note).blocks[index] ?? {};
-  const table = tableAt(note, index);
-  const row = table && [table.alignments.length, rowPartOf(table, index)];
-  return [block, part, row, calloutOpeningAt(note, index) !== undefined].join();
-};
+const countWholeLine = keptOfLines((note, index) =>
+  countPart(note, index, 0, lineText(note, index).length),
+);
 
-/** An edit keeps the lines it does not change, so only those it does are counted again. */
-const counted = new WeakMap<Line, { readonly place: string; readonly count: TextCount }>();
-
-const countLine = (note: NoteText, index: number): TextCount => {
-  const line = lineAt(note, index);
-  if (line.text === "") return NOTHING;
-  const place = placeOf(note, index);
-  const before = counted.get(line);
-  if (before?.place === place) return before.count;
-  const count = countPart(note, index, 0, line.text.length);
-  counted.set(line, { place, count });
-  return count;
-};
+const countLine = (note: NoteText, index: number): TextCount =>
+  lineText(note, index) === "" ? NOTHING : countWholeLine(note, index);
 
 const sum = (counts: readonly TextCount[]): TextCount => {
   let [all, characters] = [0, 0];

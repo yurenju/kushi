@@ -72,6 +72,7 @@
 | 表格                       | table                     | 表                       |
 | 原始碼（表格的顯示方式）   | source                    | ソース                   |
 | 收合、展開                 | fold、unfold              | 折りたたむ、展開         |
+| 重複的字詞                 | repeated words            | 繰り返している語         |
 | 行程                       | event                     | 予定                     |
 | 日曆（Google 的）          | calendar                  | カレンダー               |
 | 連結、中斷連結（帳號）     | connect、disconnect       | 接続、接続を解除         |

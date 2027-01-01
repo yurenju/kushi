@@ -1,0 +1,352 @@
+/* 重複的字詞 (RepeatedWords in docs/design-system.md): the list beside the text
+   of a pane, or under it where that is narrow. The marks are in editor.css. */
+
+/* The list is beside the pane, which scrolls by itself: it gets the rest of the room. */
+@media screen {
+  .pane-place:not([hidden]):has(> .repeated-words) {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 240px;
+
+    & > .pane {
+      grid-area: 1 / 1;
+    }
+
+    & > .repeated-words {
+      grid-area: 1 / 2;
+    }
+  }
+}
+
+.repeated-words {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border-inline-start: 1px solid var(--line);
+  background: var(--paper-sunk);
+  font: var(--ui-body);
+  color: var(--ink);
+
+  & > .repeated-words-head {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-3) var(--space-2);
+
+    & .joined-buttons button {
+      flex: 1;
+      padding-inline: var(--space-2);
+    }
+
+    & select {
+      justify-self: start;
+      min-block-size: var(--control-height);
+      border: 1px solid var(--line-control);
+      border-radius: var(--radius-md);
+      background: var(--paper-raised);
+      font: var(--ui-body);
+      color: var(--ink);
+
+      &:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 1px;
+      }
+    }
+
+    & p {
+      margin: 0;
+      font: var(--ui-section);
+      color: var(--ink-muted);
+    }
+  }
+}
+
+.repeated-words-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & button {
+    border: none;
+    color: var(--ink);
+    text-align: start;
+    cursor: pointer;
+
+    &::before {
+      flex: none;
+      border-radius: var(--radius-sm);
+      background: var(--word-colour);
+      content: "";
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+  }
+
+  & [data-colour="1"] {
+    --word-colour: var(--word-strong-1);
+  }
+
+  & [data-colour="2"] {
+    --word-colour: var(--word-strong-2);
+  }
+
+  & [data-colour="3"] {
+    --word-colour: var(--word-strong-3);
+  }
+
+  & [data-colour="4"] {
+    --word-colour: var(--word-strong-4);
+  }
+
+  & [data-colour="5"] {
+    --word-colour: var(--word-strong-5);
+  }
+
+  & [data-colour="6"] {
+    --word-colour: var(--word-strong-6);
+  }
+}
+
+.repeated-words-times {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.repeated-words > .repeated-words-list {
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden auto;
+  padding: 0 var(--space-2) var(--space-4);
+
+  & > li {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 40px;
+  }
+
+  & button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    inline-size: 100%;
+    padding: var(--space-2);
+    border-radius: var(--radius-item);
+    background: none;
+    font: var(--ui-body);
+    overflow-wrap: anywhere;
+
+    &::before {
+      inline-size: 10px;
+      block-size: 10px;
+    }
+
+    &:hover,
+    &[aria-pressed="true"] {
+      background: var(--label);
+    }
+
+    &[aria-pressed="true"] {
+      font-weight: 600;
+    }
+  }
+
+  & svg {
+    grid-column: 1 / -1;
+    display: block;
+    inline-size: 100%;
+    block-size: 6px;
+    border-radius: var(--radius-xs);
+    background: var(--line);
+  }
+
+  & path {
+    stroke: var(--word-colour);
+    stroke-width: 3px;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+/* 「〈詞〉 2 / 5」, ↑, ↓ and ✕: over the foot of the text. */
+.word-step {
+  display: flex;
+  align-items: center;
+  font: var(--ui-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+
+  & > span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & > button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--control-height);
+    block-size: var(--control-height);
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--ink-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--label-raised);
+      color: var(--ink);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: -2px;
+    }
+  }
+
+  & svg {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+
+  .pane-place > & {
+    grid-area: 1 / 1;
+    z-index: 1;
+    align-self: end;
+    justify-self: center;
+    box-sizing: border-box;
+    max-inline-size: calc(100% - 2 * var(--space-4));
+    margin-block-end: var(--space-4);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--paper-raised);
+    box-shadow: var(--shadow-popover);
+
+    & > span {
+      margin-inline-end: var(--space-2);
+    }
+  }
+}
+
+/* Under the text: after the pane, and in sight at the foot of the window as
+   long as the text is, so its end can be scrolled clear of it. */
+@media screen {
+  .pane-place:not([hidden]):has(> .repeated-words-bar) {
+    display: flex;
+    flex-direction: column;
+
+    & > .pane {
+      flex: 1;
+      min-block-size: 0;
+    }
+  }
+}
+
+/* On a computer a pane has its height from panes.css. */
+@media screen and (width < 720px) {
+  .pane-place:has(> .repeated-words-bar) {
+    min-block-size: 100dvh;
+  }
+}
+
+.repeated-words-bar {
+  flex: none;
+  position: sticky;
+  inset-block-end: var(--keyboard-height);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding-block: var(--space-2) calc(var(--space-3) + var(--safe-bottom));
+  border-block-start: 1px solid var(--line-strong);
+  background: var(--paper-raised);
+  font: var(--ui-body);
+  color: var(--ink);
+
+  & > .repeated-words-head {
+    display: grid;
+    align-items: center;
+    /* As high with the words of one place as with the two buttons. */
+    min-block-size: var(--touch-target);
+    padding-inline: var(--page-margin);
+
+    & .joined-buttons button {
+      flex: 1;
+      padding-inline: var(--space-2);
+    }
+  }
+
+  & > p {
+    display: grid;
+    align-items: center;
+    min-block-size: var(--touch-target);
+    margin: 0;
+    padding-inline: var(--page-margin);
+    color: var(--ink-muted);
+  }
+
+  & > .repeated-words-list {
+    display: flex;
+    gap: var(--chip-gap);
+    padding-inline: var(--page-margin);
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    & > li {
+      flex: none;
+    }
+
+    & button {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-block-size: var(--touch-target);
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-full);
+      background: var(--label-raised);
+      font: var(--ui-body);
+      white-space: nowrap;
+
+      &::before {
+        inline-size: 10px;
+        block-size: 10px;
+      }
+
+      &[aria-pressed="true"] {
+        outline: 2px solid var(--ink-muted);
+        outline-offset: -2px;
+      }
+    }
+  }
+
+  /* Typing leaves little room: the words, or the one looked at. */
+  :root[data-keyboard="up"] & {
+    gap: 0;
+    padding-block: var(--space-1);
+
+    &[data-looked-at="true"] > :not(.repeated-words-head),
+    &[data-looked-at="false"] > .repeated-words-head {
+      display: none;
+    }
+  }
+}
+
+/* The text around the word looked at is fainter (editor.css), and what is selected of it is the place looked at. */
+.note-text-host[data-word-looked-at] .kushi-editor .kushi-editor-text ::selection {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+@media print {
+  .repeated-words,
+  .repeated-words-bar,
+  .word-step {
+    display: none;
+  }
+}

@@ -231,4 +231,16 @@ export {
   type PublishedAt,
   unpublishingOf,
 } from "./publication.ts";
+export {
+  findRepeatedWords,
+  marksOf,
+  nearestPlace,
+  placesOfText,
+  readLengthOf,
+  type RepeatedWord,
+  type RepeatedWordsOptions,
+  selectedForPlaces,
+  WORD_COLOURS,
+  type WordPlace,
+} from "./repeated-words.ts";
 export { countNote, countSelected, countText, type TextCount } from "./word-count.ts";

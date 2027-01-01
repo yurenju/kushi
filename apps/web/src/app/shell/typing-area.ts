@@ -4,8 +4,11 @@ import { inPhoneLayout } from "./phone-layout.ts";
 import { onTouchScreen } from "./touch-screen.ts";
 import { onVisibleAreaChange, zoomedIn } from "./visible-area.ts";
 
-/** What floats over the bottom of the note: notices and the update bar. */
-const floating = () => document.querySelectorAll(".notice-area, .update-bar");
+/** What floats over the bottom of the note in `pane`: notices and the update bar, and what is of 重複的字詞 there. */
+const floating = (pane: HTMLElement | null): readonly Element[] => [
+  ...document.querySelectorAll(".notice-area, .update-bar"),
+  ...(pane?.parentElement?.querySelectorAll(":scope > :is(.repeated-words-bar, .word-step)") ?? []),
+];
 
 /** Where `element` starts to cover the note; nowhere while it is empty or hidden. */
 const topOf = (element: Element): number => {
@@ -43,7 +46,7 @@ const areaInPane = (pane: HTMLElement | null): TypingArea => ({
       bottom: Math.min(
         viewport.offsetTop + viewport.height,
         (pane === null ? undefined : scrollerOf(pane))?.getBoundingClientRect().bottom ?? Infinity,
-        ...Array.from(floating(), topOf),
+        ...floating(pane).map(topOf),
       ),
     };
   },
@@ -56,7 +59,7 @@ const areaInPane = (pane: HTMLElement | null): TypingArea => ({
       if (onPhoneKeyboard() || viewport === null || !zoomedIn(viewport)) listener();
     });
     const resized = new ResizeObserver(listener);
-    for (const over of floating()) resized.observe(over);
+    for (const over of floating(pane)) resized.observe(over);
     return () => {
       stop();
       resized.disconnect();

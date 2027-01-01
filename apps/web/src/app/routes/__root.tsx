@@ -10,6 +10,7 @@ import "../styles/shell.css";
 import "../styles/panes.css";
 import "../styles/bottom-sheet.css";
 import "../styles/phone.css";
+import "../styles/repeated-words.css";
 import "../styles/keyboard.css";
 import "../styles/touch.css";
 import "../styles/motion.css";

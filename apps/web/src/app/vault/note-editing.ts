@@ -139,6 +139,7 @@ export type PaneOfNote = {
 
 /** The editor on a note in one pane. */
 export type ShownNote = {
+  readonly view: EditorView;
   /** Focuses it, the caret where the note was left, or else at its start. */
   readonly focus: () => void;
   /** It is about to be taken from the page: what is in sight can still be told. */
@@ -996,6 +997,7 @@ export const openForPanes = (
     openNotes.shown(path);
     openNotes.changed();
     return {
+      view,
       focus: view.focus,
       leaving: sight.leaving,
       close: () => {

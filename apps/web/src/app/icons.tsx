@@ -108,6 +108,13 @@ export const OpenOutsideIcon = () => (
   </svg>
 );
 
+/** A chevron pointing up, for going back to what is above. */
+export const ChevronUpIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+    <path d="M4.5 9.5 8 6l3.5 3.5" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 /** ⌄: a chevron pointing down, 14px in the sidebar (Icons in docs/design-system.md). */
 export const ChevronDownIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">

@@ -23,3 +23,5 @@ export type { NoteSource } from "./note-embeds.ts";
 export { boxLineAt, type ReadOnlyNote, readOnlyNote } from "./read-only.ts";
 export { BLANK_ATTRIBUTE } from "./blank-space.ts";
 export { DROP_LINE_CLASS, type WindowPoint } from "./drop-line.ts";
+export { createWordMarks, type WordMark, type WordMarks } from "./word-marks.ts";
+export { attachTapping } from "./tapping.ts";

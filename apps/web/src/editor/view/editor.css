@@ -32,6 +32,80 @@
   background: var(--selection);
 }
 
+/*
+ * 重複的字詞 (word-marks.ts): each word in one of six colours, in the strong
+ * one everywhere once it is pointed at, and the one place looked at in ink.
+ * Their colours are written out for each theme in tokens.css: light-dark() in
+ * ::highlight() goes by the system, not the page, in some browsers.
+ * Only in an editor with such marks: the browser works out the style of each
+ * ::highlight() for every element it can be in, and typing in a long list was
+ * twice as slow with these in all of them.
+ */
+@media screen {
+  [data-marks-words~="word"] ::highlight(kushi-word-1) {
+    background: var(--word-1);
+  }
+
+  [data-marks-words~="each"] ::highlight(kushi-each-1) {
+    background: var(--word-strong-1);
+    color: var(--word-on-strong);
+  }
+
+  [data-marks-words~="word"] ::highlight(kushi-word-2) {
+    background: var(--word-2);
+  }
+
+  [data-marks-words~="each"] ::highlight(kushi-each-2) {
+    background: var(--word-strong-2);
+    color: var(--word-on-strong);
+  }
+
+  [data-marks-words~="word"] ::highlight(kushi-word-3) {
+    background: var(--word-3);
+  }
+
+  [data-marks-words~="each"] ::highlight(kushi-each-3) {
+    background: var(--word-strong-3);
+    color: var(--word-on-strong);
+  }
+
+  [data-marks-words~="word"] ::highlight(kushi-word-4) {
+    background: var(--word-4);
+  }
+
+  [data-marks-words~="each"] ::highlight(kushi-each-4) {
+    background: var(--word-strong-4);
+    color: var(--word-on-strong);
+  }
+
+  [data-marks-words~="word"] ::highlight(kushi-word-5) {
+    background: var(--word-5);
+  }
+
+  [data-marks-words~="each"] ::highlight(kushi-each-5) {
+    background: var(--word-strong-5);
+    color: var(--word-on-strong);
+  }
+
+  [data-marks-words~="word"] ::highlight(kushi-word-6) {
+    background: var(--word-6);
+  }
+
+  [data-marks-words~="each"] ::highlight(kushi-each-6) {
+    background: var(--word-strong-6);
+    color: var(--word-on-strong);
+  }
+
+  [data-marks-words~="now"] ::highlight(kushi-word-around) {
+    color: var(--ink-muted);
+  }
+
+  [data-marks-words~="now"] ::highlight(kushi-word-now) {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+
 .kushi-wrap-preview[data-close]::after {
   content: attr(data-close);
   color: var(--ink-meta);

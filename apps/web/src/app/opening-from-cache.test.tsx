@@ -19,6 +19,7 @@ import {
   syncState,
   unmountApps,
 } from "./testing.tsx";
+import { serverCaches } from "../adapters/local-cache.ts";
 import { copyMark } from "./vault/file-names.ts";
 
 const APP_ORIGIN = "https://app.kushi.test";
@@ -167,6 +168,11 @@ const openedBefore = async (server = diaryServer()) => {
   return { server, device };
 };
 
+/** How many changes of each vault wait to be sent, as kept on the device. */
+const waitingOn = async (server: FakeKushiServer, device: Device) => [
+  ...(await serverCaches(device.cache, server.origin).vaults()).values(),
+];
+
 const signInAgain = () => page.getByRole("button", { name: "重新登入" }).first();
 
 describe("while the server has not answered", () => {
@@ -202,6 +208,23 @@ describe("while the server has not answered", () => {
     server.answerAgain();
     await expect.poll(() => textOn(server, "a.md"), OPENED).toBe("# 甲\n新");
     await expectEditor("# 甲\n新");
+  });
+
+  test("an edit saved then is still there, and sent, when the app was closed before it answered", async () => {
+    const { server, device } = await openedBefore();
+    server.holdAnswers();
+    const { clock } = await open(server, device, "/n/a.md");
+    await expectEditor("# 甲\n");
+    await typeAtEnd("新");
+    clock.advance(1000);
+    await expect.poll(syncState).toBe("Syncing");
+    await expect.poll(() => waitingOn(server, device)).toEqual([1]);
+    unmountApps();
+    server.dropAnswers();
+
+    await open(server, device, "/n/a.md");
+    await expectEditor("# 甲\n新");
+    await expect.poll(() => textOn(server, "a.md"), OPENED).toBe("# 甲\n新");
   });
 
   /** The note, and the conflict copy (衝突副本) of it, as the server has them. */
@@ -246,7 +269,7 @@ describe("while the server has not answered", () => {
     server.holdAnswers();
     // Another cache: the browser cleared it, while the sign-in is still there.
     await open(server, { ...newDevice(), settings: device.settings }, "/n/a.md");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect.poll(server.heldAnswers).toBeGreaterThan(0);
     expect(document.querySelector(".breadcrumb")).toBeNull();
     expect(document.querySelector("[role=tree]")).toBeNull();
     server.answerAgain();
@@ -323,14 +346,18 @@ describe("a sign-in that has ended", () => {
 describe("versions too far apart", () => {
   test("a server too old by now says to update it, over the vault", async () => {
     const { server, device } = await openedBefore();
-    const older = { ...server, fetch: fakeKushiServer({ vaults: {}, apiVersion: -1 }).fetch };
-    await open(older, device, "/n/a.md");
+    server.setApiVersion(0);
+    await open(server, device, "/n/a.md");
     await expect.poll(noticeText, OPENED).toContain("請更新你的 Kushi 伺服器");
     await expectEditor("# 甲\n");
     await expect.poll(syncState).toBe("Refused");
     await userEvent.click(page.getByRole("button", { name: "關閉" }));
     await userEvent.click(page.getByRole("button", { name: "伺服器的版本太舊" }));
     await expect.element(page.getByText(/^請更新你的 Kushi 伺服器/)).toBeVisible();
+
+    server.setApiVersion(1);
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(syncState, OPENED).toBe("Synced");
   });
 });
 
@@ -353,6 +380,18 @@ describe("a vault no longer on the server", () => {
     await expect.element(page.getByText(/「日記本」已經不在 kushi\.test 上/)).toBeVisible();
   });
 
+  test("leads back there too when it was deleted while the server could not be reached", async () => {
+    const { server, device } = await openedBefore();
+    server.setOffline(true);
+    await open(server, device, "/n/a.md");
+    await expectEditor("# 甲\n");
+    await expect.poll(syncState).toBe("Offline");
+    server.removeVault("日記本");
+    server.setOffline(false);
+    window.dispatchEvent(new Event("online"));
+    await expect.element(page.getByText(/「日記本」已經不在 kushi\.test 上/)).toBeVisible();
+  });
+
   test("stays open, and says why, with changes the server cannot take", async () => {
     const { server, device } = await openedBefore();
     server.removeVault("日記本");
@@ -361,7 +400,13 @@ describe("a vault no longer on the server", () => {
     await expectEditor("# 甲\n");
     await typeAtEnd("新");
     clock.advance(1000);
+    await expect.poll(() => waitingOn(server, device)).toEqual([1]);
     server.answerAgain();
+    await expect.poll(noticeText, OPENED).toContain("「日記本」已經不在 kushi.test 上");
+    await expectEditor("# 甲\n新");
+
+    // Opened again before they were copied, they are still there.
+    await open(server, device, "/n/a.md");
     await expect.poll(noticeText, OPENED).toContain("「日記本」已經不在 kushi.test 上");
     await expectEditor("# 甲\n新");
   });

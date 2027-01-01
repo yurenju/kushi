@@ -53,6 +53,7 @@ import {
 import type { LastingTrouble, ServerStanding, SyncedAdapter } from "./remote-vault.ts";
 import { tellingRefusals } from "./telling-refusals.ts";
 import {
+  type GoneVault,
   ServerRequestFailed,
   type ServerSignIn,
   type ServerTrouble,
@@ -502,7 +503,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       return () => standingListeners.delete(listener);
     },
   };
-  const isOutdated = (trouble: NonNullable<typeof outdated>) => {
+  const isOutdated = (trouble: typeof outdated) => {
     if (outdated === trouble) return;
     outdated = trouble;
     standingChanged();
@@ -550,6 +551,9 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       await renew(connection);
     });
 
+  /** Asks the server whether it still has a vault opened without it, by the vault's ID. */
+  const askIfGone = new Map<string, () => void>();
+
   /** A vault on the server whose refusals tell how this device stands with it. */
   const openVault: OpenServerVault = (at) => {
     let used = "";
@@ -557,9 +561,14 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       used = await at.accessToken();
       return used;
     };
-    return tellingRefusals(openUnwatched({ ...at, accessToken: accessTokenUsed }), (error) => {
-      if (error._tag === "Unauthenticated") void checkSignIn(used);
-      else isOutdated(error.server < error.client ? "outdatedServer" : "outdatedApp");
+    return tellingRefusals(openUnwatched({ ...at, accessToken: accessTokenUsed }), {
+      refused: (error) => {
+        if (error._tag === "Unauthenticated") void checkSignIn(used);
+        else if (error._tag === "Forbidden") askIfGone.get(at.vault)?.();
+        else isOutdated(error.server < error.client ? "outdatedServer" : "outdatedApp");
+      },
+      // Updated since, where it was too old.
+      taken: () => isOutdated(undefined),
     });
   };
 
@@ -778,29 +787,45 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   };
 
   /**
-   * What the server says of `vault`, opened as this device has it
-   * (`VaultStart.later`). That it takes no request of this device is told by `standing`.
+   * `vault`, opened as this device has it, is gone from the server, or out of
+   * this sign-in's reach (`VaultStart`'s `gone`). The server is asked now,
+   * and again whenever it refuses a request for the vault. That it takes
+   * nothing from this device at all is told by `standing`.
    */
-  const askedSince = async (
-    connection: Connection,
-    vault: VaultSummary,
-  ): Promise<VaultList | undefined> => {
-    const answer = await askServer(connection);
-    if (answer._tag === "Trouble") {
-      if (answer.trouble === "signedOut") await checkSignIn(loadConnection()?.tokens.access ?? "");
-      else if (answer.trouble !== "unreachable") isOutdated(answer.trouble);
-      return undefined;
-    }
-    const there = answer.vaults.find(({ id }) => id === vault.id);
-    const last = loadLast();
-    const isLast = last?.kind === "server" && last.vault.id === vault.id;
-    if (there !== undefined) {
-      // Under another name by now, the next start has it.
-      if (isLast) saveLast({ kind: "server", vault: { id: there.id, name: there.name } });
-      return undefined;
-    }
-    if (isLast) saveLast(undefined);
-    return { ...(await local.list()), server: answer };
+  const goneLater = (connection: Connection, vault: VaultSummary): Promise<GoneVault> => {
+    const gone = Promise.withResolvers<GoneVault>();
+    const isLast = () => {
+      const last = loadLast();
+      return last?.kind === "server" && last.vault.id === vault.id;
+    };
+    const ask = async () => {
+      const answer = await askServer(connection);
+      if (answer._tag === "Trouble") {
+        if (answer.trouble === "signedOut") {
+          await checkSignIn(loadConnection()?.tokens.access ?? "");
+        } else if (answer.trouble !== "unreachable") isOutdated(answer.trouble);
+        return;
+      }
+      const there = answer.vaults.find(({ id }) => id === vault.id);
+      if (there === undefined) {
+        const left = () => {
+          if (isLast()) saveLast(undefined);
+        };
+        gone.resolve({ list: { ...(await local.list()), server: answer }, left });
+      } else if (isLast()) {
+        // Under another name by now, the next start has it.
+        saveLast({ kind: "server", vault: { id: there.id, name: there.name } });
+      }
+    };
+    let asking: Promise<void> | undefined;
+    const askOnce = () => {
+      asking ??= ask().finally(() => {
+        asking = undefined;
+      });
+    };
+    askIfGone.set(vault.id, askOnce);
+    askOnce();
+    return gone.promise;
   };
 
   /**
@@ -819,11 +844,12 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     const server = connection.server;
     const kept = last === undefined || signedIn ? undefined : await openOn(server, last);
     if (last !== undefined && (await kept?.vault.lastTree?.()) !== undefined && kept) {
-      return { _tag: "Ready", ...kept, later: askedSince(connection, last) };
+      return { _tag: "Ready", ...kept, gone: goneLater(connection, last) };
     }
     const answer = await askServer(connection);
     if (answer._tag === "Trouble" && answer.trouble === "unreachable" && last !== undefined) {
-      return { _tag: "Ready", ...(kept ?? (await openOn(server, last))) };
+      const opened = kept ?? (await openOn(server, last));
+      return { _tag: "Ready", ...opened, gone: goneLater(connection, last) };
     }
     const vaults = answer._tag === "SignedIn" ? answer.vaults : [];
     const chosen = vaults.find((vault) => vault.id === last?.id);

@@ -20,7 +20,7 @@ import {
   placeOf,
   remoteOf,
 } from "../../adapters/remote-vault.ts";
-import type { VaultList, VaultStart } from "../../adapters/vault-source.ts";
+import type { GoneVault, VaultList, VaultStart } from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
 import { localDay } from "@kushi/core/core/tasks/index.ts";
@@ -133,8 +133,8 @@ type ListShown = {
   readonly before?: OpenVault | undefined;
 };
 
-/** A vault open as this device has it, which the server turned out not to have: `list` is what there is. */
-type VaultGone = { readonly open: OpenVault; readonly list: VaultList };
+/** A vault open as this device has it, which the server turned out not to have. */
+type VaultGone = { readonly open: OpenVault; readonly gone: GoneVault };
 
 /** `Starting`: until the source has answered. */
 type VaultState = ListShown | OpenVault | { readonly _tag: "Starting" };
@@ -423,6 +423,8 @@ const Workspace = () => {
     const at = ready && remoteOf(ready.vault)?.server;
     if (ready === undefined || at === undefined) return;
     await ready.autosaves.flush();
+    // What cannot be written keeps the page, with the notice that says so.
+    if (ready.autosaves.pending()) return;
     const signedIn = await vaultSource.server?.signIn(at);
     if (signedIn?._tag !== "Err") return;
     ready.notices.show({
@@ -439,8 +441,7 @@ const Workspace = () => {
    * gives the list that takes its place. What cannot be written there keeps it open, to be
    * copied, as does what waits to be sent.
    */
-  const vaultGone = useEffectEvent(async (gone: VaultGone, stillOpen: () => boolean) => {
-    const { open, list } = gone;
+  const vaultGone = useEffectEvent(async ({ open, gone }: VaultGone, stillOpen: () => boolean) => {
     await open.autosaves.flush();
     const remote = remoteOf(open.vault);
     const problem = t(vaultListMessages.vaultGone, {
@@ -460,12 +461,14 @@ const Workspace = () => {
     if (!stillOpen()) return undefined;
     open.layouts.pause();
     await navigate({ to: "/" });
-    return { _tag: "List", list, problem } as const;
+    gone.left();
+    return { _tag: "List", list: gone.list, problem } as const;
   });
   // Once the vault is on screen: the server may answer before it is.
+  const openedVault = ready?.vault;
   const [gone, setGone] = useState<VaultGone>();
   useEffect(() => {
-    if (gone === undefined || gone.open !== ready) return undefined;
+    if (gone === undefined || gone.open.vault !== openedVault) return undefined;
     let isOpen = true;
     void vaultGone(gone, () => isOpen).then((next) => {
       if (next !== undefined) setState(next);
@@ -473,7 +476,7 @@ const Workspace = () => {
     return () => {
       isOpen = false;
     };
-  }, [gone, ready]);
+  }, [gone, openedVault]);
 
   useEffect(() => {
     let live = true;
@@ -491,8 +494,8 @@ const Workspace = () => {
       } else startup.listShown();
       setState(next);
       if (next._tag !== "Ready" || start._tag !== "Ready") return;
-      void start.later?.then((list) => {
-        if (live && list !== undefined) setGone({ open: next, list });
+      void start.gone?.then((found) => {
+        if (live) setGone({ open: next, gone: found });
       });
     });
     return () => {

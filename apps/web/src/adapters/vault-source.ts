@@ -18,13 +18,21 @@ export type VaultStart =
       readonly vault: Vault;
       readonly capabilities?: Capabilities;
       /**
-       * What the server said since, where the vault opened as this device has
-       * it without waiting: the list to go to instead, when the vault is gone
-       * from there or not within reach of this sign-in any more; else undefined.
+       * Where the vault opened as this device has it, without the server:
+       * resolves once the server says it is gone from there, or not within
+       * reach of this sign-in any more, and never when it does not.
        */
-      readonly later?: Promise<VaultList | undefined>;
+      readonly gone?: Promise<GoneVault>;
     }
   | { readonly _tag: "List"; readonly list: VaultList };
+
+/** A vault opened as this device has it that its server turned out not to have. */
+export type GoneVault = {
+  /** What there is to open instead. */
+  readonly list: VaultList;
+  /** The app left the vault: the next start does not open it again. */
+  readonly left: () => void;
+};
 
 /** A folder on this computer the app remembers, by its name: the browser gives no path. */
 export type LocalFolder = { readonly id: string; readonly name: string };

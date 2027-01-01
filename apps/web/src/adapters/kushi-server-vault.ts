@@ -1588,8 +1588,15 @@ export const kushiServerAdapter = (
     return waits;
   };
 
-  /** Whether a change goes to the server now, rather than into the pending list. */
-  const direct = () => online && pending().length === 0;
+  /**
+   * Whether a change goes to the server now, rather than into the pending
+   * list. One made before the server was heard from, over what this device
+   * kept, goes there first: the answer may take long, and the page may be
+   * closed before it.
+   */
+  const direct = () => canSend() && (heard || listed === undefined);
+  /** The same of what cannot wait there, as it is no text. */
+  const canSend = () => online && pending().length === 0;
 
   // Every note's text -----------------------------------------------------
 
@@ -1717,7 +1724,8 @@ export const kushiServerAdapter = (
   const readEarly = async (path: NotePath) => {
     if (heard || localEntries().get(path)?.kind !== "file") return undefined;
     const note = await cache.readNote(path);
-    if (note === undefined) return undefined;
+    // Heard from while the cache was read: who was given notes early was told already.
+    if (note === undefined || heard) return undefined;
     givenEarly.set(path, note.version);
     return readFrom("cache", {
       text: note.text,
@@ -2037,7 +2045,7 @@ export const kushiServerAdapter = (
         // waiting list keeps text only.
         const text = decodeUtf8(bytes);
         await upToDate();
-        if (direct()) {
+        if (text._tag === "Ok" ? direct() : canSend()) {
           // A server failing on this one file fails only the file; the vault stays online.
           const created = reached(await ownCreate(asked, path, bytes), "file");
           if (created._tag === "Ok") {

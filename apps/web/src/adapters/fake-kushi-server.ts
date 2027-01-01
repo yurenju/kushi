@@ -13,8 +13,10 @@ import {
 import { EVENTS_PATH, type EventsBody } from "@kushi/core/sync/events-http.ts";
 import type { HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
 import {
+  API_VERSION,
   createMemoryServerVault,
   Forbidden,
+  IncompatibleApiVersion,
   type MemoryServerSeed,
   type MemoryServerVault,
   ServerFailed,
@@ -93,11 +95,15 @@ export const fakeKushiServer = (options: {
   const batchReads: (readonly NotePath[])[] = [];
   /** Whether the server cannot be reached, as when the device is offline. */
   let offline = false;
+  let apiVersion = options.apiVersion ?? API_VERSION;
   /** What waits for the server to answer again, while it holds every answer; undefined: it answers. */
-  let unanswered: (() => void)[] | undefined;
-  const answering = async () => {
-    const waiting = unanswered;
-    if (waiting !== undefined) await new Promise<void>((resolve) => waiting.push(resolve));
+  let unanswered: ((lost: boolean) => void)[] | undefined;
+  /** Waits for a hold to end: whether the request was lost in it. Only for while there is one, as a wait for nothing changes the order things happen in. */
+  const lostInHold = () => new Promise<boolean>((resolve) => unanswered?.push(resolve));
+  const endHold = (lost: boolean) => {
+    const waiting = unanswered ?? [];
+    unanswered = undefined;
+    for (const end of waiting) end(lost);
   };
   /** Whether its token endpoint errs (5xx), as when its database does. */
   let failsTokens = false;
@@ -169,14 +175,14 @@ export const fakeKushiServer = (options: {
   };
 
   const fetch: AbortableFetch = async (url, init) => {
-    await answering();
     // As the browser's fetch does with no network: the promise rejects.
-    if (offline) return Promise.reject(new TypeError("Failed to fetch"));
+    if ((unanswered !== undefined && (await lostInHold())) || offline)
+      return Promise.reject(new TypeError("Failed to fetch"));
     if (!url.startsWith(origin)) return panic(`The fake server is at ${origin}, not ${url}`);
     const path = url.slice(origin.length);
     const route = `${init.method} ${path}`;
     if (route === "GET /.well-known/kushi") {
-      return response(200, { apiVersion: options.apiVersion ?? 1 });
+      return response(200, { apiVersion });
     }
     if (route === "GET /.well-known/oauth-authorization-server") {
       return response(200, {
@@ -270,11 +276,16 @@ export const fakeKushiServer = (options: {
         call: (...args: A) => Promise<T>,
       ): ((
         ...args: A
-      ) => Promise<T | Result<never, Unauthenticated | ServerUnreachable | Forbidden>>) =>
+      ) => Promise<
+        T | Result<never, Unauthenticated | ServerUnreachable | Forbidden | IncompatibleApiVersion>
+      >) =>
       async (...args) => {
         const given = await accessToken();
-        await answering();
-        if (offline) return err(new ServerUnreachable("offline"));
+        if ((unanswered !== undefined && (await lostInHold())) || offline)
+          return err(new ServerUnreachable("offline"));
+        if (apiVersion !== API_VERSION) {
+          return err(new IncompatibleApiVersion(apiVersion, API_VERSION));
+        }
         if (!accessTokens.has(given)) return err(new Unauthenticated());
         return vaults.has(id) ? call(...args) : err(new Forbidden());
       };
@@ -354,12 +365,16 @@ export const fakeKushiServer = (options: {
     holdAnswers: () => {
       unanswered = [];
     },
-    /** The requests held are answered, and those after them as usual. */
-    answerAgain: () => {
-      const waiting = unanswered ?? [];
-      unanswered = undefined;
-      for (const answer of waiting) answer();
+    /** How many requests are held. */
+    heldAnswers: (): number => unanswered?.length ?? 0,
+    /** It is replaced by one that speaks protocol version `version`. */
+    setApiVersion: (version: number) => {
+      apiVersion = version;
     },
+    /** The requests held are answered, and those after them as usual. */
+    answerAgain: () => endHold(false),
+    /** The requests held fail without having reached it, as when their page is closed; those after them are answered. */
+    dropAnswers: () => endHold(true),
     /** The vault named `name` is deleted, or taken out of this account's reach. */
     removeVault: (name: string) => {
       for (const [id, entry] of vaults) if (entry.name === name) vaults.delete(id);

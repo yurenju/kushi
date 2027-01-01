@@ -22,7 +22,7 @@ import { agoLabel } from "../shell/sync-state.ts";
 import { useNow } from "../shell/use-now.ts";
 import { movingMessages } from "../vault/moving.messages.ts";
 import { type MadeMove, useUndoMove } from "../vault/moving.ts";
-import { useMoves } from "../vault/moves.ts";
+import { useMoves, useMovesUnderWay } from "../vault/moves.ts";
 import { useTitlesNow } from "../vault/note-titles.ts";
 import { renamingOffInMenu, useWhyRenamingOff } from "../vault/remote-status.ts";
 import { daysOf, type SentencePart } from "./activity-view.ts";
@@ -141,70 +141,71 @@ const Entries = (props: {
 }) => {
   const { read, onRead } = props;
   const [loaded, setLoaded] = useState<Loaded>({ _tag: "Loading" });
-  /** How often the entries were read again: the last begun is the one to show. */
-  const readings = useRef(0);
-  /** How often they were replaced so: a page of older ones asked for before does not go with them. */
-  const replaced = useRef(0);
-  /** The last reading again begun for a move. */
-  const afterMove = useRef<Promise<unknown>>(undefined);
+  /** `loaded` as last set, for a reading that began before it was. */
+  const latest = useRef<Loaded>(loaded);
+  const show = useCallback((next: Loaded) => {
+    latest.current = next;
+    setLoaded(next);
+  }, []);
+  /** The readings of what is shown already, one at a time: each goes on from what the one before it showed. */
+  const readings = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = <T,>(readNext: () => Promise<T>): Promise<T> => {
+    const reading = readings.current.then(readNext);
+    readings.current = reading;
+    return reading;
+  };
   const ids = useId();
   const { isMainNote } = useTitlesNow();
   const undoable = undoableMoves(loaded._tag === "Loaded" ? loaded.entries : [], isMainNote);
   const undoMove = useUndoMove();
   /** The ID of the entry being undone. */
   const [undoing, setUndoing] = useState<string | undefined>(undefined);
+  /** One is being undone, from here or from a notice, or something else is being moved. */
+  const isBusy = useMovesUnderWay().length > 0 || undoing !== undefined;
 
   useEffect(() => {
     let current = true;
     void read().then((page) => {
       if (!current) return;
       if (page._tag === "Ok") onRead(page.value.problems);
-      setLoaded(
+      show(
         page._tag === "Ok" ? { _tag: "Loaded", ...page.value, more: "idle" } : failedOf(page.error),
       );
     });
     return () => {
       current = false;
     };
-  }, [read, onRead]);
+  }, [read, onRead, show]);
 
   /** Reads the entries shown again, and those newer; undefined when they could not be read. */
-  const readAgain = async (): Promise<readonly ActivityEntry[] | undefined> => {
-    if (loaded._tag !== "Loaded") return undefined;
-    readings.current += 1;
-    const mine = readings.current;
-    const oldest = loaded.entries.at(-1);
-    const entries: ActivityEntry[] = [];
-    let before: string | undefined;
-    for (;;) {
-      const page = await read(before === undefined ? {} : { before });
-      if (page._tag === "Err") return undefined;
-      entries.push(...page.value.entries);
-      before = page.value.next;
-      const last = page.value.entries.at(-1);
-      const isAllRead =
-        oldest === undefined ||
-        last === undefined ||
-        last.at < oldest.at ||
-        entries.some(({ id }) => id === oldest.id);
-      if (before !== undefined && !isAllRead) continue;
-      if (mine === readings.current) {
-        replaced.current += 1;
+  const readAgain = () =>
+    inTurn(async (): Promise<readonly ActivityEntry[] | undefined> => {
+      if (latest.current._tag !== "Loaded") return undefined;
+      const oldest = latest.current.entries.at(-1);
+      const entries: ActivityEntry[] = [];
+      let before: string | undefined;
+      for (;;) {
+        const page = await read(before === undefined ? {} : { before });
+        if (page._tag === "Err") return undefined;
+        entries.push(...page.value.entries);
+        before = page.value.next;
+        const last = page.value.entries.at(-1);
+        const isAllRead =
+          oldest === undefined ||
+          last === undefined ||
+          last.at < oldest.at ||
+          entries.some(({ id }) => id === oldest.id);
+        if (before !== undefined && !isAllRead) continue;
         onRead(page.value.problems);
-        setLoaded({
-          _tag: "Loaded",
-          entries,
-          ...(before === undefined ? {} : { next: before }),
-          more: "idle",
-        });
+        const next = before === undefined ? {} : { next: before };
+        show({ _tag: "Loaded", entries, ...next, more: "idle" });
+        return entries;
       }
-      return entries;
-    }
-  };
+    });
 
   const moves = useMoves();
   const onMovesChanged = useEffectEvent(() => {
-    if (moves.underWay().length === 0) afterMove.current = readAgain();
+    if (moves.underWay().length === 0) void readAgain();
   });
   useEffect(() => moves.subscribe(() => onMovesChanged()), [moves]);
 
@@ -216,29 +217,31 @@ const Entries = (props: {
       const entries = await readAgain();
       return entries && undoableMoves(entries, isMainNote).has(id);
     });
-    await afterMove.current;
+    await readings.current;
     const hadFocus = document.activeElement === button;
     flushSync(() => setUndoing(undefined));
     // Undone, the button is gone: the focus stays at its entry.
     if (hadFocus && !button.isConnected && entry !== null) focusOnce(entry);
   };
 
-  const readMore = async (before: string) => {
-    const replacedBefore = replaced.current;
-    setLoaded((shown) => (shown._tag === "Loaded" ? { ...shown, more: "loading" } : shown));
-    const page = await read({ before });
-    if (replacedBefore !== replaced.current) return;
-    if (page._tag === "Ok") onRead(page.value.problems);
-    setLoaded((shown) => {
-      if (shown._tag !== "Loaded") return shown;
-      if (page._tag === "Err") return { ...shown, more: "failed" };
+  const readMore = () => {
+    if (latest.current._tag === "Loaded") show({ ...latest.current, more: "loading" });
+    return inTurn(async () => {
+      const shown = latest.current;
+      if (shown._tag !== "Loaded" || shown.next === undefined) return;
+      const page = await read({ before: shown.next });
+      if (page._tag === "Err") {
+        show({ ...shown, more: "failed" });
+        return;
+      }
+      onRead(page.value.problems);
       const { next } = page.value;
-      return {
+      show({
         _tag: "Loaded",
         entries: [...shown.entries, ...page.value.entries],
         ...(next === undefined ? {} : { next }),
         more: "idle",
-      };
+      });
     });
   };
 
@@ -297,7 +300,7 @@ const Entries = (props: {
                         (undoable.has(entry.id) || undoing === entry.id) && (
                           <UndoButton
                             made={entry.made}
-                            isUndoing={undoing !== undefined}
+                            isUndoing={isBusy}
                             describedBy={`${ids}-${entry.id}`}
                             onUndo={(made, button) => void undo(entry.id, made, button)}
                           />
@@ -319,7 +322,7 @@ const Entries = (props: {
             className="button"
             disabled={loaded.more === "loading"}
             onClick={() => {
-              if (loaded.next !== undefined) void readMore(loaded.next);
+              void readMore();
             }}
           >
             {t(activityMessages.showOlder)}

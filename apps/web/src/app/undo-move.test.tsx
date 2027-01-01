@@ -193,10 +193,7 @@ describe("復原", () => {
     await renderApp("/", ready(vault));
     await move("專案", "封存");
     await expect.poll(noticeText).toBe("已搬移到「封存」。");
-    await userEvent.click(row("專案"));
     vault.writeOutside("封存/專案/後來.md", "後來\n");
-    window.dispatchEvent(new Event("focus"));
-    await expect.element(row("後來")).toBeVisible();
 
     await userEvent.click(undoButton());
 
@@ -215,6 +212,22 @@ describe("復原", () => {
     await userEvent.click(undoButton());
     await expect.poll(noticeText).toBe("已改回「專案」。");
     expect(vault.textOf("專案/計畫.md")).toBe("[[想法]]\n");
+  });
+
+  test("a folder open in the tree stays open, and the note list stays narrowed to it", async () => {
+    const filter = "kushi-filter-folder:筆記庫";
+    localStorage.setItem(filter, "日記");
+    await renderApp("/", ready(notes()));
+    await userEvent.click(row("日記"));
+    await expect.element(row("週一")).toBeVisible();
+    await userEvent.keyboard("{F2}日誌{Enter}");
+    await expect.poll(noticeText).toBe("已改名為「日誌」。");
+    expect(localStorage.getItem(filter)).toBe("日誌");
+    await userEvent.click(undoButton());
+    await expect.poll(noticeText).toBe("已改回「日記」。");
+    await expect.element(row("日記")).toHaveAttribute("aria-expanded", "true");
+    await expect.element(row("週一")).toBeVisible();
+    expect(localStorage.getItem(filter)).toBe("日記");
   });
 
   test("its folder gone meanwhile is made again", async () => {
@@ -286,6 +299,23 @@ describe("復原 that cannot be done changes nothing and says why", () => {
     await userEvent.click(undoButton());
     await expect.poll(noticeText).toBe("「想法」沒有搬回去。找不到它，可能被刪除或移動了。");
     expect(buttons()).toEqual(["關閉"]);
+  });
+
+  test("something else has its path by now: that is left alone", async () => {
+    const vault = notes();
+    await renderApp("/", ready(vault));
+    await rename("想法", "靈感");
+    await expect.element(undoButton()).toBeVisible();
+    vault.deleteOutside("靈感.md");
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(row("靈感")).not.toBeInTheDocument();
+    vault.writeOutside("靈感.md", "別的\n");
+    await userEvent.click(undoButton());
+    await expect
+      .poll(noticeText)
+      .toContain("「靈感」沒有改回「想法」。找不到它，可能被刪除或移動了。");
+    expect(vault.textOf("靈感.md")).toBe("別的\n");
+    expect(vault.textOf("想法.md")).toBeUndefined();
   });
 
   test("a folder that stops partway says where, as any move does", async () => {

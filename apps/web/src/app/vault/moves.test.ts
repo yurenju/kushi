@@ -66,6 +66,18 @@ describe("a new note still to be named", () => {
     expect(moves.isToBeNamed(at("c/想法.md"))).toBe(false);
   });
 
+  test("is not what has its path once a listing did not have it", () => {
+    const moves = createMoves();
+    moves.toBeNamed(at("未命名.md"));
+    // One begun before it was made.
+    moves.listed(() => false);
+    expect(moves.isToBeNamed(at("未命名.md"))).toBe(true);
+    moves.listed(() => true);
+    moves.listed(() => false);
+    moves.listed(() => true);
+    expect(moves.isToBeNamed(at("未命名.md"))).toBe(false);
+  });
+
   test("is not what gets that name later", () => {
     const moves = createMoves();
     moves.toBeNamed(at("未命名.md"));

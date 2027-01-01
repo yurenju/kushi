@@ -34,11 +34,15 @@ const open = async (
   const agent = memory.asIntegrationKey("整理筆記");
   await before(agent);
   let isReachable = true;
+  let held: Promise<void> | undefined;
   const offline = async () => err(new ServerUnreachable("offline"));
   const server: ServerVault = {
     ...memory,
     list: async () => (isReachable ? memory.list() : offline()),
-    activity: async (query) => (isReachable ? memory.activity(query) : offline()),
+    activity: async (query) => {
+      await held;
+      return isReachable ? memory.activity(query) : offline();
+    },
     move: async (...args) => (isReachable ? memory.move(...args) : offline()),
   };
   const events = new EventTarget();
@@ -50,6 +54,12 @@ const open = async (
     ...app,
     memory,
     agent,
+    /** Holds every reading of the log from now on, until what it gives is called. */
+    holdLog: () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      held = promise;
+      return resolve;
+    },
     setReachable: (to: boolean) => {
       isReachable = to;
       events.dispatchEvent(new Event(to ? "online" : "offline"));
@@ -91,7 +101,39 @@ test("the notice's 復原 renames it back on the server", async () => {
   expect(await textOn(memory, "想法.md")).toBe("想\n");
 });
 
+test("the notice's 復原 leaves alone what an agent put there since", async () => {
+  const { memory, agent } = await open("/", FILES);
+  await userEvent.click(page.getByRole("treeitem", { name: "想法", exact: true }));
+  await userEvent.keyboard("{F2}靈感{Enter}");
+  await expect.element(noticeButton("復原")).toBeVisible();
+  await moveOn(agent, "靈感.md", "點子.md");
+  must(await agent.create(notePath("靈感.md"), encodeUtf8("別的")));
+  await userEvent.click(noticeButton("復原"));
+  await expect.poll(noticeText).toBe("「靈感」沒有改回「想法」。找不到它，可能被刪除或移動了。");
+  expect(await textOn(memory, "靈感.md")).toBe("別的");
+  expect(await textOn(memory, "想法.md")).toBeUndefined();
+});
+
 describe("復原 in the activity log", () => {
+  test("pressed while older entries are being read: they show all the same", async () => {
+    const { holdLog } = await open("/activity", FILES, async (agent) => {
+      for (let n = 0; n < 60; n += 1) {
+        must(await agent.create(notePath(`新/${n}.md`), encodeUtf8("")));
+      }
+      await moveOn(agent, "想法.md", "靈感.md");
+    });
+    const older = page.getByRole("button", { name: "顯示更早的紀錄" });
+    await expect.element(older).toBeVisible();
+    const release = holdLog();
+    await userEvent.click(older);
+    await userEvent.click(undoOf("把 想法.md 改名成 靈感.md"));
+    release();
+    await expect.poll(noticeText).toBe("已改回「想法」。");
+    // Two renames, the 60 notes and their folder.
+    await expect.poll(() => entries().length).toBe(63);
+    await expect.element(older).not.toBeInTheDocument();
+  });
+
   test("a rename an agent made: the last of two first, then the one before; each undo an entry of its own", async () => {
     const { memory } = await open("/activity", FILES, async (agent) => {
       await moveOn(agent, "想法.md", "靈感.md");

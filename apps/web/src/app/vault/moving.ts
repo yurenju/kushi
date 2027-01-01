@@ -59,6 +59,9 @@ import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
+import { remoteOf } from "../../adapters/remote-vault.ts";
+import type { ActivityEntry } from "@kushi/core/sync/protocol.ts";
+import { undoableMoves } from "../activity/undoable-moves.ts";
 import { movingMessages } from "./moving.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
@@ -365,12 +368,11 @@ export type MoveOptions = {
 /** A move that was made: what was at `from` is at `to`. */
 export type MadeMove = { readonly from: NotePath; readonly to: NotePath };
 
-/** Undoes a move made (`useUndoMove`). */
-export type UndoMove = (
-  made: MadeMove,
-  /** Tells, just before it moves back, whether the very thing moved is still there; undefined when that cannot be told now. */
-  isStillThere?: () => Promise<boolean | undefined>,
-) => Promise<boolean>;
+/** Tells whether the very thing that was moved is still where it was put; undefined when that cannot be told now. */
+export type StillThere = () => Promise<boolean | undefined>;
+
+/** Undoes a move made (`useUndoMove`), once it was told that it is still there. */
+export type UndoMove = (made: MadeMove, isStillThere: StillThere) => Promise<boolean>;
 
 /**
  * Moves a file or a folder of the open vault, for the file tree; a folder
@@ -501,6 +503,8 @@ const useMover = () => {
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;
+        const offersUndo = canBeUndone && !isUndo && !isFirstName && stopped === undefined;
+        const undo = offersUndo ? [undoOf({ from, to })] : [];
         // Under way before the page of a main note is at its new address.
         const sayRewritten = (descriptions: DescriptionsMoved | undefined) => {
           const isQuiet =
@@ -512,11 +516,6 @@ const useMover = () => {
             stopped !== undefined || isQuiet
               ? undefined
               : sayingOf(isUndo ? UNDONE : MADE, { from, to });
-          const undo = {
-            label: t(movingMessages.undo),
-            run: () => void undoMove({ from, to }),
-          };
-          const offersUndo = canBeUndone && !isUndo && !isFirstName && stopped === undefined;
           showRewritten(
             notices,
             result.value,
@@ -524,7 +523,7 @@ const useMover = () => {
             (path) => opening.open({ kind: "file", path }),
             {
               first,
-              actions: offersUndo ? [undo] : [],
+              actions: undo,
               onlyFirst: isUndo && stopped === undefined,
             },
           );
@@ -578,15 +577,6 @@ const useMover = () => {
     isBeingMoved(moves.underWay(), from) ||
     // To a folder that will not be there.
     moves.underWay().some((move) => isWithin(to, move.from));
-  const begin = async (from: NotePath, to: NotePath, options: Parameters<typeof moveNow>[3]) => {
-    const over = moves.begin(from, to);
-    try {
-      return await moveNow(from, to, over, options);
-    } finally {
-      over();
-    }
-  };
-
   const moveEntry = async (
     from: NotePath,
     to: NotePath,
@@ -597,7 +587,51 @@ const useMover = () => {
       showRenamingOff(notices, "underWay");
       return false;
     }
-    return begin(from, to, options);
+    const over = moves.begin(from, to);
+    try {
+      return await moveNow(from, to, over, options);
+    } finally {
+      over();
+    }
+  };
+
+  /**
+   * Tells from now on whether what was moved is still where it was put, and
+   * not something else that got its path: what the server's activity log
+   * says, where there is one, and else as far as listings can tell.
+   */
+  const stillThere = ({ from, to }: MadeMove): StillThere => {
+    const isWatchedThere = moves.watch(to);
+    const readLog = remoteOf(vault)?.activity;
+    return async () => {
+      if (readLog === undefined) {
+        // With what was put in the folder outside Kushi since, which goes back with it.
+        await listing.list();
+        return isWatchedThere();
+      }
+      const entries: ActivityEntry[] = [];
+      let before: string | undefined;
+      do {
+        const page = await readLog(before === undefined ? {} : { before });
+        if (page._tag === "Err") return undefined;
+        entries.push(...page.value.entries);
+        const made = page.value.entries.find(
+          ({ event }) =>
+            (event.type === "moveFile" || event.type === "moveFolder") &&
+            event.from === from &&
+            event.to === to,
+        );
+        if (made !== undefined) return undoableMoves(entries, () => false).has(made.id);
+        before = page.value.next;
+      } while (before !== undefined);
+      return false;
+    };
+  };
+
+  /** 復原 of what was moved just now, for its notice. */
+  const undoOf = (made: MadeMove): NoticeAction => {
+    const isStillThere = stillThere(made);
+    return { label: t(movingMessages.undo), run: () => void undoMove(made, isStillThere) };
   };
 
   const undoMove: UndoMove = async (made, isStillThere) => {
@@ -615,30 +649,32 @@ const useMover = () => {
       showClosableWarning(notices, LINKS_NOTICE, sentences(not, why), again ? [retry] : []);
       return false;
     };
-    const whyOff = () =>
-      hasToWait(back.from, back.to) ? "underWay" : whyRenamingOff(remoteViewOf(vault), back.from);
-    const off = whyOff();
+    const whyOff = () => whyRenamingOff(remoteViewOf(vault), back.from);
+    const off = hasToWait(back.from, back.to) ? "underWay" : whyOff();
     if (off !== undefined) return failed({ why: renamingOffSaid(off), again: true });
+    const over = moves.begin(back.from, back.to);
     notices.show({
       key: LINKS_NOTICE,
       tone: "info",
       text: sayingOf(UNDOING, back),
       stays: true,
     });
-    if (isStillThere !== undefined) {
+    try {
       const isThere = await isStillThere();
       const offNow = whyOff();
       if (offNow !== undefined) return failed({ why: renamingOffSaid(offNow), again: true });
       if (isThere === undefined) return failed({ why: t(movingMessages.whyFailed), again: true });
       if (!isThere) return failed(notThere());
+      return await moveNow(back.from, back.to, over, {
+        isUndo: true,
+        onNotMoved: (error) => {
+          failed(whyNotUndone(error));
+          return "said";
+        },
+      });
+    } finally {
+      over();
     }
-    return begin(back.from, back.to, {
-      isUndo: true,
-      onNotMoved: (error) => {
-        failed(whyNotUndone(error));
-        return "said";
-      },
-    });
   };
 
   return { moveEntry, undoMove };

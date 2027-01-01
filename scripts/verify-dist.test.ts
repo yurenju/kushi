@@ -176,7 +176,7 @@ describe("findProblems", () => {
     const dist = installableDist();
     dist.set(
       "_headers",
-      cspHeaders(INDEX_HTML).replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
+      cspHeaders(INDEX_HTML).replaceAll("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
     );
     expect(findProblems(dist)).toEqual(["_headers allows 'unsafe-inline' in script-src"]);
   });
@@ -199,20 +199,32 @@ describe("findProblems", () => {
     ]);
   });
 
-  test("reports Trusted Types left on for the service worker, which could then not install", () => {
+  test("reports a service worker whose policy is not the page's without Trusted Types", () => {
     const dist = installableDist();
     const problem =
-      "_headers turns on Trusted Types for sw.js, which would then load no script of its own: no new version could install";
+      "_headers does not give sw.js the page's policy without Trusted Types (scripts/app-csp.ts says why): a new version might not install";
     const headers = cspHeaders(INDEX_HTML);
-    dist.set("_headers", headers.slice(0, headers.indexOf("/sw.js")));
-    expect(findProblems(dist)).toEqual([problem]);
-    dist.set("_headers", headers.replace("  ! Content-Security-Policy\n", ""));
-    expect(findProblems(dist)).toEqual([problem]);
+    const at = headers.indexOf("/sw.js");
+    const [page, worker] = [headers.slice(0, at), headers.slice(at)];
+    for (const wrong of [
+      "",
+      // Both policies would apply.
+      worker.replace("  ! Content-Security-Policy\n", ""),
+      worker.replace(/ {2}Content-Security-Policy: .*\n/, ""),
+      worker.replace("script-src 'self'", "script-src 'self' https:"),
+      page.replace("/*\n", "/sw.js\n  ! Content-Security-Policy\n"),
+    ]) {
+      dist.set("_headers", page + wrong);
+      expect(findProblems(dist)).toEqual([problem]);
+    }
   });
 
   test("reports a line of _headers longer than Cloudflare reads", () => {
     const dist = installableDist();
-    dist.set("_headers", cspHeaders(INDEX_HTML).replace("img-src", `img-src ${"x".repeat(2000)}`));
+    dist.set(
+      "_headers",
+      cspHeaders(INDEX_HTML).replaceAll("img-src", `img-src ${"x".repeat(2000)}`),
+    );
     expect(findProblems(dist)).toEqual([
       "_headers has a line longer than the 2000 characters Cloudflare allows",
     ]);

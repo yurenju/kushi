@@ -158,10 +158,16 @@ const policyFor = (
 
 const TRUSTED_TYPES = "require-trusted-types-for";
 
-/** The app's page has Trusted Types; its service worker must not (`cspHeaders` in scripts/app-csp.ts says why). */
+const textOf = (policy: Policy): string =>
+  [...policy].map((directive) => directive.flat().join(" ")).join("; ");
+
+/** The app's page has Trusted Types; its service worker has the same policy without (`cspHeaders` in scripts/app-csp.ts says why). */
 const trustedTypesProblems = (headers: string, page: Policy): readonly string[] => {
   const worker = policyFor(headers, "/sw.js");
   const allowed = page.get("trusted-types") ?? [];
+  const forWorker = new Map(page);
+  forWorker.delete(TRUSTED_TYPES);
+  forWorker.delete("trusted-types");
   return [
     ...(page.get(TRUSTED_TYPES)?.includes("'script'") === true
       ? []
@@ -171,10 +177,10 @@ const trustedTypesProblems = (headers: string, page: Policy): readonly string[] 
       : [
           "_headers lets others make Trusted Types policies: its trusted-types is not just `default`",
         ]),
-    ...(worker?.replaces === true && !worker.policy.has(TRUSTED_TYPES)
+    ...(worker?.replaces === true && textOf(worker.policy) === textOf(forWorker)
       ? []
       : [
-          "_headers turns on Trusted Types for sw.js, which would then load no script of its own: no new version could install",
+          "_headers does not give sw.js the page's policy without Trusted Types (scripts/app-csp.ts says why): a new version might not install",
         ]),
   ];
 };

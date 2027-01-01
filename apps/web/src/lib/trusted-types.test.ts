@@ -1,3 +1,4 @@
+// In a browser, as only one can refuse what the policy does not take.
 import { afterEach, describe, expect, test } from "vitest";
 import { allowAppScripts, appScriptUrl } from "./trusted-types.ts";
 

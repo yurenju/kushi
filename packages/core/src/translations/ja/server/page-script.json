@@ -23,6 +23,10 @@
     "from": "This address is missing its setup code. Use the full address you got when you deployed the server.",
     "text": "この URL にはセットアップコードがありません。デプロイ時に表示された完全な URL を使ってください。"
   },
+  "othersSignedOut": {
+    "from": "All other browsers are signed out.",
+    "text": "ほかのブラウザはすべてサインアウトしました。"
+  },
   "accountRenamed": {
     "from": "The account name is now “{name}”.",
     "text": "アカウント名を「{name}」に変更しました。"

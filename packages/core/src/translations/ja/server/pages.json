@@ -79,6 +79,10 @@
     "from": "You can’t revoke your last passkey",
     "text": "最後のパスキーは取り消せません"
   },
+  "revokeAbout": {
+    "from": "Revoking a passkey also signs out the browsers that signed in with it.",
+    "text": "パスキーを取り消すと、そのパスキーでサインインしたブラウザもサインアウトします。"
+  },
   "addPasskey": {
     "from": "Add a passkey",
     "text": "パスキーを追加"
@@ -134,6 +138,18 @@
   "grantNotUsed": {
     "from": "No use recorded yet",
     "text": "使用記録はまだありません"
+  },
+  "signedInBrowsers": {
+    "from": "Signed-in browsers",
+    "text": "サインイン中のブラウザ"
+  },
+  "signedInBrowsersAbout": {
+    "from": "A browser signed in here can open this page for up to 7 days. Signing out doesn’t affect authorized apps; revoke those above.",
+    "text": "ここでサインインしたブラウザは、最長 7 日間このページを開けます。サインアウトしても許可したアプリには影響しません。アプリは上の一覧で取り消します。"
+  },
+  "logoutOthers": {
+    "from": "Sign out all other browsers",
+    "text": "ほかのブラウザをすべてサインアウト"
   },
   "logout": {
     "from": "Sign out",

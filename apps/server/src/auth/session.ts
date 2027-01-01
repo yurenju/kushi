@@ -41,6 +41,16 @@ export const currentAccount = async (request: Request, env: Env): Promise<Accoun
 export const sessionCookie = (token: string): string =>
   `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_S}`;
 
+/** Ends the account's sessions in every browser but the one that sent the request. */
+export const endOtherSessions = async (
+  request: Request,
+  env: Env,
+  account: Account,
+): Promise<void> => {
+  const token = sessionToken(request);
+  if (token !== undefined) await accounts(env).endOtherSessions(account.id, token);
+};
+
 /** Ends the request's session; returns the Set-Cookie value that clears it. */
 export const endSession = async (request: Request, env: Env): Promise<string> => {
   const token = sessionToken(request);

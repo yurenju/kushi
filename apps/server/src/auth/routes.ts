@@ -9,7 +9,14 @@ import type { Env } from "../env.ts";
 import { CALLBACK_PATH } from "../google/api.ts";
 import { googleRoute } from "../google/routes.ts";
 import { revokeGrant } from "../oauth/grants.ts";
-import { accounts, currentAccount, endSession, relyingParty, sessionCookie } from "./session.ts";
+import {
+  accounts,
+  currentAccount,
+  endOtherSessions,
+  endSession,
+  relyingParty,
+  sessionCookie,
+} from "./session.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { reply } from "../reply.ts";
@@ -198,6 +205,10 @@ const signedInRoute = async (
       InvalidName: () =>
         problem(400, t(authRoutesMessages.accountNameLength, { max: MAX_NAME_LENGTH })),
     });
+  }
+  if (route === "POST /auth/logout/others") {
+    await endOtherSessions(request, env, account);
+    return reply(200, {});
   }
   if (route === "POST /auth/passkeys/options") {
     return reply(200, options(await store.passkeyOptions(account.id, rp)));

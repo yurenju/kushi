@@ -385,7 +385,8 @@ export class AccountObject extends DurableObject {
 
   /**
    * Finishes a registration a code started: sets up the owner, or adds a
-   * passkey to the owner's account. Uses up the code, and signs in.
+   * passkey to the owner's account. Uses up the code, and signs in. Recovery
+   * signs out every other browser: whoever has the lost passkeys may be in one.
    */
   async register(
     code: string,
@@ -421,7 +422,8 @@ export class AccountObject extends DurableObject {
         );
       }
       this.insertPasskey(accountId, row);
-      this.insertSession(sessionHash, accountId);
+      this.sql.exec("DELETE FROM sessions WHERE account_id = ?", accountId);
+      this.insertSession(sessionHash, accountId, row.id);
     });
     return { _tag: "SignedIn", session };
   }
@@ -503,6 +505,11 @@ export class AccountObject extends DurableObject {
     }
     const session = randomToken();
     const sessionHash = await sha256Hex(session);
+    // Checked again with nothing in between: a passkey revoked while it was
+    // verified has had its sessions ended, and must not start another.
+    const revoked =
+      this.sql.exec("SELECT 1 FROM passkeys WHERE id = ?", passkey.id).toArray().length === 0;
+    if (revoked) return { _tag: "UnknownPasskey" };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
         "UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?",
@@ -510,21 +517,22 @@ export class AccountObject extends DurableObject {
         Date.now(),
         passkey.id,
       );
-      this.insertSession(sessionHash, passkey.account_id);
+      this.insertSession(sessionHash, passkey.account_id, passkey.id);
     });
     return { _tag: "SignedIn", session };
   }
 
   // Sessions -------------------------------------------------------------
 
-  private insertSession(tokenHash: string, accountId: string): void {
+  private insertSession(tokenHash: string, accountId: string, passkeyId: string): void {
     const now = Date.now();
     this.sql.exec("DELETE FROM sessions WHERE expires_at < ?", now);
     this.sql.exec(
-      "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)",
+      "INSERT INTO sessions (token_hash, account_id, expires_at, passkey_id) VALUES (?, ?, ?, ?)",
       tokenHash,
       accountId,
       now + SESSION_TTL_MS,
+      passkeyId,
     );
   }
 
@@ -542,6 +550,15 @@ export class AccountObject extends DurableObject {
 
   async endSession(token: string): Promise<void> {
     this.sql.exec("DELETE FROM sessions WHERE token_hash = ?", await sha256Hex(token));
+  }
+
+  /** Ends the account's sessions but the one of `token`. */
+  async endOtherSessions(accountId: string, token: string): Promise<void> {
+    this.sql.exec(
+      "DELETE FROM sessions WHERE account_id = ? AND token_hash != ?",
+      accountId,
+      await sha256Hex(token),
+    );
   }
 
   // The account ----------------------------------------------------------
@@ -582,14 +599,24 @@ export class AccountObject extends DurableObject {
     return { _tag: "Renamed" };
   }
 
-  /** Revokes one of the account's passkeys, but never the last one. */
+  /**
+   * Revokes one of the account's passkeys, but never the last one. Ends the
+   * sessions signed in with it, and those not known to be another's.
+   */
   revokePasskey(accountId: string, passkeyId: string): Revoked {
     const passkeys = this.sql
       .exec<{ id: string }>("SELECT id FROM passkeys WHERE account_id = ?", accountId)
       .toArray();
     if (!passkeys.some((passkey) => passkey.id === passkeyId)) return { _tag: "NotFound" };
     if (passkeys.length === 1) return { _tag: "LastPasskey" };
-    this.sql.exec("DELETE FROM passkeys WHERE id = ?", passkeyId);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM passkeys WHERE id = ?", passkeyId);
+      this.sql.exec(
+        "DELETE FROM sessions WHERE account_id = ? AND (passkey_id = ? OR passkey_id IS NULL)",
+        accountId,
+        passkeyId,
+      );
+    });
     return { _tag: "Revoked" };
   }
 

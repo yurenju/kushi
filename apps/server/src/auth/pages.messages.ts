@@ -65,6 +65,10 @@ export const pagesMessages = defineMessages("pages", {
     about: "Tooltip of the disabled button that would revoke the only passkey",
     en: "You can’t revoke your last passkey",
   },
+  revokeAbout: {
+    about: "Under the list of passkeys, in small type",
+    en: "Revoking a passkey also signs out the browsers that signed in with it.",
+  },
   addPasskey: {
     about: "Button under the list: the browser makes one more passkey",
     en: "Add a passkey",
@@ -117,6 +121,20 @@ export const pagesMessages = defineMessages("pages", {
   grantNotUsed: {
     about: "Last line of an app that has not been used since Kushi keeps track",
     en: "No use recorded yet",
+  },
+  signedInBrowsers: {
+    about:
+      "Heading at the bottom of the account page, over the two buttons that end sign-ins on the server's pages",
+    en: "Signed-in browsers",
+  },
+  signedInBrowsersAbout: {
+    about:
+      "Under that heading, in small type. This page is the account page; the apps are those in the list “Authorized apps” above",
+    en: "A browser signed in here can open this page for up to 7 days. Signing out doesn’t affect authorized apps; revoke those above.",
+  },
+  logoutOthers: {
+    about: "Button: ends the sign-in on the server's pages in every browser but this one, at once",
+    en: "Sign out all other browsers",
   },
   logout: {
     about:

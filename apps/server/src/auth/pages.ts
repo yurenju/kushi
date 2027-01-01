@@ -174,7 +174,7 @@ legend { font: var(--ui-section); color: var(--ink-muted); padding: 0; margin-bo
 label.choice { display: flex; gap: 8px; align-items: center; font: var(--ui-body); color: var(--ink); }
 label.choice.nested { padding-inline-start: 24px; }
 input[type="radio"], input[type="checkbox"] { accent-color: var(--ink); min-height: auto; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 2px; }
 code { font-family: var(--font-mono); font-size: 0.88em; }
 pre {
@@ -333,6 +333,8 @@ ${KEYS_SCRIPT}${GOOGLE_SCRIPT}if (!supported()) {
     run(button, async () => {
       const revoked = await post("/auth/passkeys/" + button.dataset.revoke, undefined, "DELETE");
       if (!revoked.ok) return say(await problemOf(revoked));
+      // Here, not once reloaded: that may be the sign-in page, which has no list.
+      await forget(rpId, button.dataset.revoke);
       location.reload();
     });
   }
@@ -351,6 +353,11 @@ ${KEYS_SCRIPT}${GOOGLE_SCRIPT}if (!supported()) {
       }).catch(() => {});
     }
     say(${written("accountRenamed", "{ name: body.name }")});
+  });
+  run(document.querySelector("#logout-others"), async () => {
+    const ended = await post("/auth/logout/others");
+    if (!ended.ok) return say(await problemOf(ended));
+    say(${written("othersSignedOut")});
   });
   run(document.querySelector("#logout"), async () => {
     await post("/auth/logout");
@@ -576,13 +583,21 @@ ${muted(pagesMessages.renameAbout)}
 <ul class="passkeys">
 ${account.passkeys.map((passkey) => passkeyItem(ui, passkey, !only)).join("\n")}
 </ul>
+${muted(pagesMessages.revokeAbout)}
 ${anyWeak ? muted(pagesMessages.weakAbout) : ""}
 <button type="button" id="add" data-passkey>${ui.html(pagesMessages.addPasskey)}</button>
 ${firstVault ?? ""}
 ${grantsSection(ui, grants)}
 ${keysSection(ui, keys, vaults, missing, Date.now())}
 ${google}
-<footer><button type="button" id="logout">${ui.html(pagesMessages.logout)}</button></footer>`,
+<footer>
+<h2>${ui.html(pagesMessages.signedInBrowsers)}</h2>
+${muted(pagesMessages.signedInBrowsersAbout)}
+<div class="actions">
+<button type="button" id="logout-others">${ui.html(pagesMessages.logoutOthers)}</button>
+<button type="button" id="logout">${ui.html(pagesMessages.logout)}</button>
+</div>
+</footer>`,
   );
 };
 

@@ -138,25 +138,40 @@ test.each([
 });
 
 test.each([
-  ["2026-12-27", "2026-12-27"],
-  ["2026-12-26", "2026-12-20"],
-  ["2027-01-01", "2026-12-27"],
-  ["0000-01-01", "0000-01-01"],
-])("the week of %s begins on the Sunday %s", (day, sunday) => {
-  expect(weekStart(day)).toBe(sunday);
+  ["sunday", "2026-12-27", "2026-12-27"],
+  ["sunday", "2026-12-26", "2026-12-20"],
+  ["sunday", "2027-01-01", "2026-12-27"],
+  ["sunday", "0000-01-01", "0000-01-01"],
+  ["monday", "2026-12-27", "2026-12-21"],
+  ["monday", "2026-12-28", "2026-12-28"],
+  ["monday", "2027-01-03", "2026-12-28"],
+  ["monday", "0000-01-02", "0000-01-01"],
+  ["monday", "0000-01-03", "0000-01-03"],
+  ["monday", "9999-12-31", "9999-12-27"],
+] as const)("with weeks from %s, that of %s begins on %s", (startsOn, day, first) => {
+  expect(weekStart(day, startsOn)).toBe(first);
 });
 
 test.each([
-  ["2026-12-23", 1, "2026-12-30"],
-  ["2026-12-31", -1, "2026-12-24"],
+  ["sunday", "2026-12-23", 1, "2026-12-30"],
+  ["sunday", "2026-12-31", -1, "2026-12-24"],
   // The first week and the last are short: the same day of the week may not be there.
-  ["0000-01-05", -1, "0000-01-01"],
-  ["0000-01-01", -1, undefined],
-  ["9999-12-25", 1, "9999-12-31"],
-  ["9999-12-26", 1, undefined],
-])("from %s, %i weeks away is %s", (day, count, expected) => {
-  expect(weekAway(day, count === 1 ? 1 : -1)).toBe(expected);
-});
+  ["sunday", "0000-01-05", -1, "0000-01-01"],
+  ["sunday", "0000-01-01", -1, undefined],
+  ["sunday", "9999-12-25", 1, "9999-12-31"],
+  ["sunday", "9999-12-26", 1, undefined],
+  ["monday", "2026-12-27", 1, "2027-01-03"],
+  ["monday", "2027-01-03", -1, "2026-12-27"],
+  ["monday", "0000-01-03", -1, "0000-01-01"],
+  ["monday", "0000-01-02", -1, undefined],
+  ["monday", "9999-12-26", 1, "9999-12-31"],
+  ["monday", "9999-12-27", 1, undefined],
+] as const)(
+  "with weeks from %s, from %s, %i weeks away is %s",
+  (startsOn, day, count, expected) => {
+    expect(weekAway(day, count, startsOn)).toBe(expected);
+  },
+);
 
 test("a week is seven days, over a month's end too, and the last one those there are", () => {
   expect(daysOfWeek("2026-12-27")).toEqual([

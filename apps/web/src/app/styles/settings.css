@@ -234,6 +234,11 @@
     color: var(--ink);
   }
 
+  &:has(:disabled) {
+    color: var(--ink-faint);
+    cursor: default;
+  }
+
   &:has(:focus-visible) {
     z-index: 1;
     outline: 2px solid var(--focus-ring);
@@ -246,7 +251,7 @@
     inset: 0;
     margin: 0;
     opacity: 0;
-    cursor: pointer;
+    cursor: inherit;
   }
 
   /* The ground is not drawn there: the choice is told by its colours. */

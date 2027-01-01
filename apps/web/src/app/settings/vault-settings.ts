@@ -8,6 +8,7 @@ import {
   changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
+  changeWeekStartsOn,
   emptySettingsFile,
   type FolderPlace,
   followMoves,
@@ -21,11 +22,13 @@ import {
 import { DEFAULT_MAX_EDGE, type MaxEdge } from "@kushi/core/core/images/index.ts";
 import { noPublishing, type PublishingSettings } from "@kushi/core/core/publishing/index.ts";
 import type { DailyNotesSubfolders } from "@kushi/core/core/daily-notes/index.ts";
+import { DEFAULT_WEEK_START, type WeekStartsOn } from "@kushi/core/core/tasks/index.ts";
 import type { FileVersion, Moved, NotePath, Vault } from "@kushi/core/core/vault/index.ts";
 import { match, panic } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import type { Notices } from "../notice/notices.ts";
+import { keepWeekStart, keptWeekStart } from "./kept-week-start.ts";
 import { settingsMessages } from "./settings.messages.ts";
 
 /** Why the settings that go with the vault are not known, and cannot be changed, now. */
@@ -52,6 +55,8 @@ export type SettingsShown = {
   readonly publishing: PublishingSettings;
   /** How large images converted to WebP (轉成 WebP) are at most; `DEFAULT_MAX_EDGE` too while it is not known. */
   readonly maxEdge: MaxEdge;
+  /** The day weeks start on (一週從哪天開始); while it is not known, what this device last knew it to be. */
+  readonly weekStartsOn: WeekStartsOn;
   /** Undefined while they can be changed. */
   readonly off: SettingsOff | undefined;
 };
@@ -90,6 +95,8 @@ export type VaultSettings = {
   ) => Promise<void>;
   /** Has images converted to WebP be `maxEdge` pixels long at most, as `setDailyNotesFolder` does. */
   readonly setMaxEdge: (maxEdge: MaxEdge) => Promise<void>;
+  /** Has weeks start on `weekStartsOn`, as `setDailyNotesFolder` does. */
+  readonly setWeekStartsOn: (weekStartsOn: WeekStartsOn) => Promise<void>;
   /**
    * Kushi moved or renamed these: the folders and the templates among them, or
    * inside one of them, follow, all in one change; with those moved before
@@ -192,6 +199,7 @@ export const createVaultSettings = (options: {
     taskTemplate: undefined,
     publishing: noPublishing,
     maxEdge: DEFAULT_MAX_EDGE,
+    weekStartsOn: keptWeekStart(vault.name),
     off: { _tag: "NotRead" },
   };
   const listeners = new Set<() => void>();
@@ -210,8 +218,11 @@ export const createVaultSettings = (options: {
       taskTemplate: taskFolders.template,
       publishing,
       maxEdge: images.maxEdge ?? DEFAULT_MAX_EDGE,
+      weekStartsOn:
+        read._tag === "Read" ? (read.file.weekStartsOn ?? DEFAULT_WEEK_START) : shown.weekStartsOn,
       off: read._tag === "Read" ? undefined : read.off,
     };
+    if (read._tag === "Read") keepWeekStart(vault.name, next.weekStartsOn);
     // Read again and the same: nothing on screen is to be drawn again.
     if (
       next.off === undefined &&
@@ -222,6 +233,7 @@ export const createVaultSettings = (options: {
       next.taskFolder === shown.taskFolder &&
       next.taskTemplate === shown.taskTemplate &&
       next.maxEdge === shown.maxEdge &&
+      next.weekStartsOn === shown.weekStartsOn &&
       JSON.stringify(next.publishing) === JSON.stringify(shown.publishing)
     ) {
       return;
@@ -329,6 +341,11 @@ export const createVaultSettings = (options: {
       set({
         isIn: ({ images }) => (images.maxEdge ?? DEFAULT_MAX_EDGE) === maxEdge,
         change: (file, at) => changeMaxEdge(file, maxEdge, at),
+      }),
+    setWeekStartsOn: (weekStartsOn) =>
+      set({
+        isIn: (file) => (file.weekStartsOn ?? DEFAULT_WEEK_START) === weekStartsOn,
+        change: (file, at) => changeWeekStartsOn(file, weekStartsOn, at),
       }),
     moved: async (moves) => {
       let concerned = true;

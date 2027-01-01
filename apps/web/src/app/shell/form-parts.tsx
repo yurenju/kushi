@@ -74,6 +74,7 @@ export const SegmentedChoice = <Choice extends string>(props: {
   readonly labelledBy: string;
   readonly options: readonly { readonly choice: Choice; readonly label: string }[];
   readonly chosen: Choice;
+  readonly disabled?: boolean;
   readonly onChoose: (choice: Choice) => void;
 }) => {
   const name = useId();
@@ -85,6 +86,7 @@ export const SegmentedChoice = <Choice extends string>(props: {
             type="radio"
             name={name}
             checked={choice === props.chosen}
+            disabled={props.disabled}
             onChange={() => props.onChoose(choice)}
           />
           {label}

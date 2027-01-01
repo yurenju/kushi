@@ -36,7 +36,7 @@ const stored = (vault: MemoryVault): unknown => {
 test("is 2560 until another is chosen; a choice is written at once, and the rest of the file stays", async () => {
   const vault = await open({ calendar: { weekStart: 1 } });
   const headings = textsOf(".settings-page h2");
-  expect(headings.indexOf("圖片")).toBe(headings.indexOf("這台裝置") - 1);
+  expect(headings.indexOf("圖片")).toBe(headings.indexOf("日、週、月") - 1);
   await expect.element(size("2560 px")).toBeChecked();
   expect(stored(vault)).toBeUndefined();
   for (const [name, maxEdge] of [

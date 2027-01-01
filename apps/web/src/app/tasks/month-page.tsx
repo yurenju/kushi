@@ -8,15 +8,9 @@ import {
   monthOf,
   monthWeeks,
 } from "@kushi/core/core/daily-notes/index.ts";
-import {
-  type Day,
-  daysOfWeek,
-  type Task,
-  tasksInWeek,
-  weekStart,
-} from "@kushi/core/core/tasks/index.ts";
+import { type Day, type Task, tasksInWeek } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { dateInFull, monthName, weekdayInitial } from "../days/day-text.ts";
+import { anyWeek, dateInFull, monthName, weekdayInitial } from "../days/day-text.ts";
 import { EventRow, inColor } from "../events/event-row.tsx";
 import { eventsMessages } from "../events/events.messages.ts";
 import { EventsEnded } from "../events/events-ended.tsx";
@@ -24,6 +18,7 @@ import { type DayEvent, useEvents } from "../events/use-events.ts";
 import { monthAt } from "../panes/month-item.ts";
 import { useOpening, usePaneItem } from "../panes/panes.tsx";
 import { pageMessages } from "../routes/routes.messages.ts";
+import { useSettingsShown } from "../settings/vault-settings.ts";
 import { DayLink } from "../vault/day-link.tsx";
 import { NoNote } from "../vault/no-note.tsx";
 import { DayTasks } from "./day-tasks.tsx";
@@ -37,7 +32,7 @@ import "../styles/task-month.css";
 
 /**
  * 一個月 (Month View, docs/design-system.md): the weeks a month has days in,
- * from Sunday, each day with its events and the tasks a week has on it
+ * each day with its events and the tasks a week has on it
  * (`tasksInWeek`), as many as there is room for. In a narrow pane and on a
  * phone, a day only has dots, and the one chosen has both under the month.
  */
@@ -50,9 +45,6 @@ export const MonthPage = () => {
     <NoNote key={item.month}>{t(pageMessages.noteNotFound)}</NoNote>
   );
 };
-
-/** Any week, from its Sunday: the heads of the columns are written from it. */
-const A_WEEK = daysOfWeek(weekStart("2026-12-23"));
 
 const rowsOf = (weeks: number): CSSProperties & { readonly "--weeks": number } => ({
   "--weeks": weeks,
@@ -73,8 +65,9 @@ const MonthShown = (props: {
   if (came.month !== month) setCame({ month, today });
   const grid = useRef<HTMLOListElement>(null);
   const { narrow, lines } = useMonthRoom(grid);
-  const weeks = monthWeeks(month);
-  const chosen = dayInMonth(month, props.chosen, came.today);
+  const { weekStartsOn } = useSettingsShown();
+  const weeks = monthWeeks(month, weekStartsOn);
+  const chosen = dayInMonth(month, props.chosen, came.today, weekStartsOn);
   const days = weeks.flat().filter((day) => day !== undefined);
   const [first, last] = [days[0] ?? chosen, days.at(-1) ?? chosen];
   const eventsOn = useEvents(first, last);
@@ -97,7 +90,7 @@ const MonthShown = (props: {
       <EventsEnded first={first} last={last} today={today} />
       {offNotice}
       <div className="month-weekdays" aria-hidden="true">
-        {A_WEEK.map((day) => (
+        {anyWeek(weekStartsOn).map((day) => (
           <span key={day}>{weekdayInitial(day)}</span>
         ))}
       </div>

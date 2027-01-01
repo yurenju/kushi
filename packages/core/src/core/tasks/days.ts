@@ -47,23 +47,37 @@ export const dayAway = (day: Day, count: number): Day | undefined => {
 const daysAfter = (day: Day, count: number): Day =>
   dayAway(day, count) ?? panic(`no day ${count} days after ${day}`);
 
-/** The day the week of `day` begins on: its Sunday, or the first day there is a way to write. */
-export const weekStart = (day: Day): Day => dayAway(day, -sinceSunday(day)) ?? "0000-01-01";
+/** The days a week can start on (一週從哪天開始), as the settings file names them. */
+export const WEEK_STARTS = ["sunday", "monday"] as const;
+
+export type WeekStartsOn = (typeof WEEK_STARTS)[number];
+
+/** What weeks start on until another is chosen. */
+export const DEFAULT_WEEK_START: WeekStartsOn = "sunday";
+
+/** How many days after the Sunday of its week, from Sunday to Saturday, `day` is. */
+const sinceSunday = (day: Day): number => momentOfDay(day).getUTCDay();
+
+/** How many days after the first of its week `day` is, in weeks that start on `startsOn`. */
+export const sinceWeekStart = (day: Day, startsOn: WeekStartsOn): number =>
+  (sinceSunday(day) + (startsOn === "monday" ? 6 : 0)) % 7;
+
+/** The day the week of `day` begins on, or the first day there is a way to write. */
+export const weekStart = (day: Day, startsOn: WeekStartsOn): Day =>
+  dayAway(day, -sinceWeekStart(day, startsOn)) ?? "0000-01-01";
 
 /**
  * The same day of the week after that of `day`, or before it: the nearest
  * there is a way to write, and undefined when no day of that week has one.
  */
-export const weekAway = (day: Day, count: 1 | -1): Day | undefined => {
-  const first = weekStart(day);
-  const inWeek = count === 1 ? dayAway(first, 7 - sinceSunday(first)) : dayAway(first, -1);
+export const weekAway = (day: Day, count: 1 | -1, startsOn: WeekStartsOn): Day | undefined => {
+  const first = weekStart(day, startsOn);
+  const inWeek =
+    count === 1 ? dayAway(first, 7 - sinceWeekStart(first, startsOn)) : dayAway(first, -1);
   return inWeek === undefined
     ? undefined
     : (dayAway(day, 7 * count) ?? (count === 1 ? "9999-12-31" : "0000-01-01"));
 };
-
-/** How many days after the Sunday of its week `day` is. */
-export const sinceSunday = (day: Day): number => momentOfDay(day).getUTCDay();
 
 /** The seven days from `first` on, but those past the last there is a way to write. */
 export const daysOfWeek = (first: Day): readonly Day[] =>
@@ -77,7 +91,8 @@ export type QuickDay = { readonly name: "today" | "tomorrow" | "nextMonday"; rea
 
 /**
  * 今天, 明天 and 下週一, the first Monday after today: on a Monday, the one a
- * week away; on a Sunday it is 明天, and not offered again.
+ * week away; on a Sunday it is 明天, and not offered again. Whatever day
+ * weeks start on, it is the same.
  */
 export const quickDays = (today: Day): readonly QuickDay[] => {
   const tomorrow = daysAfter(today, 1);

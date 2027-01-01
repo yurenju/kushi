@@ -290,6 +290,7 @@ describe("what is there", () => {
       "每日筆記",
       "任務的目錄",
       "圖片",
+      "日、週、月",
       "這台裝置",
       "Kushi 伺服器",
       "關於",
@@ -301,6 +302,7 @@ describe("what is there", () => {
       "放在哪裡",
       "主筆記的範本",
       "轉成 WebP 時的大小",
+      "一週從哪天開始",
       "外觀",
       "操作方式",
       "語言",
@@ -314,7 +316,14 @@ describe("what is there", () => {
   test("for a vault on this computer, no 離線存取 nor server", async () => {
     await renderApp("/settings", onThisComputer());
     await expect.element(title()).toBeVisible();
-    expect(sections()).toEqual(["每日筆記", "任務的目錄", "圖片", "這台裝置", "關於"]);
+    expect(sections()).toEqual([
+      "每日筆記",
+      "任務的目錄",
+      "圖片",
+      "日、週、月",
+      "這台裝置",
+      "關於",
+    ]);
     expect(rows()).toEqual([
       "目錄",
       "子目錄",
@@ -322,6 +331,7 @@ describe("what is there", () => {
       "放在哪裡",
       "主筆記的範本",
       "轉成 WebP 時的大小",
+      "一週從哪天開始",
       "外觀",
       "操作方式",
       "語言",
@@ -358,8 +368,8 @@ describe("in the phone layout", () => {
     const toTap = [
       ...document.querySelectorAll(".settings-page :is(label, button, a), .top-bar-button"),
     ];
-    // The daily notes' folder, three rules and template, five sizes of a WebP, three themes, three ways to point, the language, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
-    expect(toTap).toHaveLength(24);
+    // The daily notes' folder, three rules and template, five sizes of a WebP, two days weeks start on, three themes, three ways to point, the language, 離線存取, the account page, 檢查更新, 強制重設 and ‹.
+    expect(toTap).toHaveLength(26);
     for (const each of toTap) {
       const { width, height } = each.getBoundingClientRect();
       expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);

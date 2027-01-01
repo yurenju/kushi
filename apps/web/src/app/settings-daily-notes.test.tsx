@@ -368,6 +368,7 @@ test("the first write failed on a real folder leaves no file behind, and goes th
       taskTemplate: undefined,
       publishing: noPublishing,
       maxEdge: 2560,
+      weekStartsOn: "sunday",
       off: undefined,
     });
     await settings.setDailyNotesFolder(notePath("日記"));

@@ -63,6 +63,8 @@ export {
   SERVER_METHODS,
   SERVER_ROUTES,
   type ServerRoute,
+  TOKEN_REFUSALS,
+  type TokenRefusal,
 } from "./kinds/server-request.ts";
 export {
   BATCH_BYTES,

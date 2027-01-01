@@ -18,6 +18,7 @@ import { settingsMessages } from "./settings.messages.ts";
 import { SignOutRow } from "./sign-out.tsx";
 import { TaskFoldersSection } from "./task-folders-section.tsx";
 import { ThemeChoices } from "./theme-choices.tsx";
+import { WeekStartSection } from "./week-start-section.tsx";
 import "../styles/settings.css";
 
 /**
@@ -44,6 +45,7 @@ export const SettingsPage = () => {
       <TaskFoldersSection />
       <PublishingSection />
       <ImagesSection />
+      <WeekStartSection />
       <Section
         name={t(settingsMessages.thisDevice)}
         description={t(settingsMessages.thisDeviceAbout)}

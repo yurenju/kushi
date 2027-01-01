@@ -18,6 +18,7 @@ import { UpdaterContext } from "./app/update/update-context.ts";
 import { createUpdater } from "./app/update/updater.ts";
 import { watchForUpdates } from "./app/update/watch.ts";
 import { setInterface } from "./lib/i18n/index.ts";
+import { allowAppScripts } from "./lib/trusted-types.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 
 const root = document.querySelector("#root") ?? panic("index.html has no #root element");
@@ -30,6 +31,9 @@ const diagnostics = createDiagnostics({
   settings: { read: readSetting, write: writeSetting },
 });
 diagnostics.start();
+
+// Before anything that starts a worker or registers the service worker.
+allowAppScripts(globalThis);
 
 // Before anything that has text: it waits for the translations, which
 // index.html asked for before this code was there.

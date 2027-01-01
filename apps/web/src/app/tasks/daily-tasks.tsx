@@ -5,6 +5,7 @@ import { eventsMessages } from "../events/events.messages.ts";
 import { EventsEnded } from "../events/events-ended.tsx";
 import { useEvents } from "../events/use-events.ts";
 import { taskPageAt, useOpening } from "../panes/panes.tsx";
+import { useSettingsShown } from "../settings/vault-settings.ts";
 import { AddRow } from "./add-row.tsx";
 import { TaskGroup } from "./task-group.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
@@ -25,7 +26,7 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
   const { listed, rows, over } = useTaskList(props.clock);
   const opening = useOpening();
   // All of its week, so that turning to the next day has its events at once.
-  const week = daysOfWeek(weekStart(day));
+  const week = daysOfWeek(weekStart(day, useSettingsShown().weekStartsOn));
   const events = useEvents(week[0] ?? day, week.at(-1) ?? day)(day);
   return (
     <div className="daily-tasks">

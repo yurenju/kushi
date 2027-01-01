@@ -19,19 +19,8 @@ import { BackIcon, ChevronRightIcon } from "../icons.tsx";
 import { useSettingsShown } from "../settings/vault-settings.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { dateInFull, monthName, weekdayInitial, weekdayName } from "../days/day-text.ts";
+import { anyWeek, dateInFull, monthName, weekdayInitial, weekdayName } from "../days/day-text.ts";
 import { dailyNotesMessages } from "./daily-notes.messages.ts";
-
-/** Any week, from its Sunday: the heads of the columns are written from it. */
-const A_WEEK: readonly Day[] = [
-  "2026-12-20",
-  "2026-12-21",
-  "2026-12-22",
-  "2026-12-23",
-  "2026-12-24",
-  "2026-12-25",
-  "2026-12-26",
-];
 
 /** The days that have a daily note, from the vault as listed, and whether that is all of them. */
 const useDaysWithNotes = (): { readonly days: ReadonlySet<Day>; readonly known: boolean } => {
@@ -94,13 +83,20 @@ export const Calendar = (props: {
   /** The day the keys move from; its month is the one on screen. */
   const [at, setAt] = useState(shown);
   const month = monthOf(at);
-  const weeks = monthWeeks(month);
+  const { weekStartsOn } = useSettingsShown();
+  const weeks = monthWeeks(month, weekStartsOn);
+  const heads = anyWeek(weekStartsOn);
   const { days, known } = useDaysWithNotes();
   const titleId = useId();
   const grid = useRef<HTMLTableElement>(null);
   const movedByKey = useRef(false);
+  const drawnFrom = useRef(weekStartsOn);
   useLayoutEffect(() => {
-    if (!movedByKey.current) return;
+    // Weeks that start on another day now have another day where the focus is.
+    const isShifted =
+      drawnFrom.current !== weekStartsOn && grid.current?.contains(document.activeElement) === true;
+    drawnFrom.current = weekStartsOn;
+    if (!movedByKey.current && !isShifted) return;
     movedByKey.current = false;
     dayToFocus(grid.current)?.focus();
   });
@@ -145,7 +141,7 @@ export const Calendar = (props: {
         <table ref={grid} role="grid" aria-labelledby={titleId} onKeyDown={onKeyDown}>
           <thead>
             <tr>
-              {A_WEEK.map((day) => (
+              {heads.map((day) => (
                 <th key={day} scope="col" abbr={weekdayName(day)}>
                   {weekdayInitial(day)}
                 </th>
@@ -153,13 +149,14 @@ export const Calendar = (props: {
             </tr>
           </thead>
           <tbody>
-            {weeks.map((week) => (
-              <tr key={week.find((day) => day !== undefined)}>
+            {weeks.map((week, row) => (
+              // By its place: weeks that come to start on another day keep the focus in the grid.
+              <tr key={row}>
                 {week.map((day, weekday) =>
                   day === undefined ? (
-                    <td key={A_WEEK[weekday]} />
+                    <td key={weekday} />
                   ) : (
-                    <td key={A_WEEK[weekday]} role="gridcell" aria-selected={day === shown}>
+                    <td key={weekday} role="gridcell" aria-selected={day === shown}>
                       <button
                         type="button"
                         className="calendar-day"

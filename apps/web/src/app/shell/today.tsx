@@ -2,13 +2,22 @@ import type { ReactNode } from "react";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { inUse, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { monthOf } from "@kushi/core/core/daily-notes/index.ts";
-import { type Day, isDay, localDay, weekStart } from "@kushi/core/core/tasks/index.ts";
+import {
+  type Day,
+  isDay,
+  localDay,
+  weekStart,
+  type WeekStartsOn,
+} from "@kushi/core/core/tasks/index.ts";
 import { useOpening, usePaneLayout, usePanes } from "../panes/panes.tsx";
+import { useSettingsShown, useVaultSettings } from "../settings/vault-settings.ts";
 import { useToday } from "../tasks/use-today.ts";
 import { DayLink, useOpenDay } from "../vault/day-link.tsx";
 
-const isWeekOf = (item: PaneItem, day: Day): boolean =>
-  item.kind === "week" && isDay(item.day) && weekStart(item.day) === weekStart(day);
+const isWeekOf = (item: PaneItem, day: Day, startsOn: WeekStartsOn): boolean =>
+  item.kind === "week" &&
+  isDay(item.day) &&
+  weekStart(item.day, startsOn) === weekStart(day, startsOn);
 
 const isMonthOf = (item: PaneItem, day: Day): boolean =>
   item.kind === "month" && item.month === monthOf(day);
@@ -27,7 +36,8 @@ export const TodayLink = (props: {
   const { clock, ...rest } = props;
   const today = useToday(clock);
   const item = shownIn(inUse(usePaneLayout().layout));
-  const isIn = isWeekOf(item, today) || isMonthOf(item, today);
+  const { weekStartsOn } = useSettingsShown();
+  const isIn = isWeekOf(item, today, weekStartsOn) || isMonthOf(item, today);
   return <DayLink day={today} {...rest} {...(isIn ? { "aria-current": "page" } : {})} />;
 };
 
@@ -41,9 +51,12 @@ export const useOpenToday = (clock: Clock): (() => void) => {
 export const useOpenThisWeek = (clock: Clock): (() => void) => {
   const panes = usePanes();
   const opening = useOpening();
+  const settings = useVaultSettings();
   return () => {
     const day = localDay(clock.now());
-    if (!isWeekOf(shownIn(inUse(panes.now())), day)) opening.open({ kind: "week", day });
+    const { weekStartsOn } = settings.getSnapshot();
+    if (isWeekOf(shownIn(inUse(panes.now())), day, weekStartsOn)) return;
+    opening.open({ kind: "week", day });
   };
 };
 

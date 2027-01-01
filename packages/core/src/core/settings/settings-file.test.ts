@@ -8,6 +8,7 @@ import {
   changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
+  changeWeekStartsOn,
   emptySettingsFile,
   followMoves,
   VAULT_TOP,
@@ -376,6 +377,36 @@ describe("how large images converted to WebP are", () => {
       expect(parseSettingsFile(text)).toMatchObject({
         _tag: "Err",
         error: { problem: { _tag: "Malformed", where: "images.maxEdge" } },
+      });
+    },
+  );
+});
+
+describe("the day weeks start on", () => {
+  test("is at the top level, with all else as it was; a file that does not say so is left not saying it", () => {
+    expect(read(EXAMPLE).weekStartsOn).toBeUndefined();
+    expect(writeSettingsFile(read(EXAMPLE))).toBe(EXAMPLE);
+    const text = JSON.stringify({ ...JSON.parse(EXAMPLE), calendar: { later: 1 } });
+    const written = writeSettingsFile(changeWeekStartsOn(read(text), "monday", at("10:00")));
+    expect(JSON.parse(written)).toEqual({
+      version: 1,
+      changedAt: "2026-12-23T10:00:00.000Z",
+      dailyNotes: { folder: "日記" },
+      weekStartsOn: "monday",
+      calendar: { later: 1 },
+    });
+    expect(read(written).weekStartsOn).toBe("monday");
+    const back = writeSettingsFile(changeWeekStartsOn(read(written), "sunday", at("11:00")));
+    expect(read(back).weekStartsOn).toBe("sunday");
+  });
+
+  test.each([["saturday"], ["Monday"], [1], [null]])(
+    "%s is none: the file is not read",
+    (weekStartsOn) => {
+      const text = JSON.stringify({ ...JSON.parse(EXAMPLE), weekStartsOn });
+      expect(parseSettingsFile(text)).toMatchObject({
+        _tag: "Err",
+        error: { problem: { _tag: "Malformed", where: "weekStartsOn" } },
       });
     },
   );

@@ -99,6 +99,21 @@ describe("日｜週｜月", () => {
     await expect.element(entry()).toHaveAttribute("aria-current", "page");
   });
 
+  test("with weeks from Monday, a Sunday is in the week before it: 今天 and the command 一週 go by that", async () => {
+    const { router } = await openAppOn(
+      diary({ [SETTINGS]: settings({ folder: "日記" }, { weekStartsOn: "monday" }) }),
+      "/week/2026-12-21",
+      new Date(2026, 11, 27, 9),
+    );
+    await expect.poll(range).toBe("12/21 – 12/27");
+    await expect.element(entry()).toHaveAttribute("aria-current", "page");
+    await runInPalette("一週");
+    expect(addressOf(router)).toBe("/week/2026-12-21");
+    await userEvent.click(page.getByRole("button", { name: "下一週" }));
+    await expect.poll(range).toBe("12/28 – 1/3");
+    await expect.element(entry()).not.toHaveAttribute("aria-current");
+  });
+
   test("on a phone are under the top bar", async () => {
     await showOnPhone();
     const { router } = await openAppOn(diary({ [NOTE]: "早\n" }), `/n/${NOTE}`);

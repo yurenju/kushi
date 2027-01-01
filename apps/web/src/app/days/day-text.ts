@@ -1,11 +1,14 @@
 /** How the interface writes a day, as each language does: a task's in its row, one in full, a month's name. */
 import {
   type Day,
+  daysOfWeek,
   dayToSay,
   isYearAway,
   momentOfDay,
   type QuickDay,
   type TaskStatus,
+  weekStart,
+  type WeekStartsOn,
 } from "@kushi/core/core/tasks/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { daysMessages } from "./days.messages.ts";
@@ -31,6 +34,10 @@ export const weekdayShort = (day: Day): string => written(day, { weekday: "short
 
 /** The day of the week as the head of a calendar's column: 「三」. */
 export const weekdayInitial = (day: Day): string => written(day, { weekday: "narrow" });
+
+/** The days of any week that starts on `startsOn`: the heads of a calendar's columns are written from them. */
+export const anyWeek = (startsOn: WeekStartsOn): readonly Day[] =>
+  daysOfWeek(weekStart("2026-12-23", startsOn));
 
 const shortDate = (day: Day, more: Intl.DateTimeFormatOptions): string =>
   written(day, { month: isChinese() ? "numeric" : "short", day: "numeric", ...more });

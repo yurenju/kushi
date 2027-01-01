@@ -22,31 +22,66 @@ type Token = {
   readonly name: string;
   readonly expires: boolean;
   readonly permissions: readonly string[];
+  /** Whether anything of Kushi is in its reach, to read or to change. */
+  readonly reachesKushi: boolean;
 };
 
+const BUCKET = "com.cloudflare.edge.r2.bucket.";
+
+/** Whether `policy` is for R2 buckets by name, none of them in `buckets`. */
+const onlyOtherBuckets = (
+  policy: Readonly<Record<string, unknown>>,
+  buckets: readonly string[],
+): boolean => {
+  const resources = isRecord(policy["resources"]) ? Object.keys(policy["resources"]) : [];
+  return (
+    resources.length > 0 &&
+    resources.every(
+      (each) =>
+        each.startsWith(BUCKET) &&
+        !each.includes("*") &&
+        !buckets.some((bucket) => each.endsWith(`_${bucket}`)),
+    )
+  );
+};
+
+/** Calls AI models, and nothing else. */
+const isForModels = (permission: string): boolean =>
+  /^(Individual )?AI Gateway Run$/.test(permission);
+
 /** Undefined when what it may do is not all told: that must not pass for doing nothing. */
-const tokenOf = (listed: Readonly<Record<string, unknown>>): Token | undefined => {
-  const policies = records(listed["policies"]).filter(({ effect }) => effect !== "deny");
-  const permissions = policies.flatMap((policy) => {
-    const names = records(policy["permission_groups"]).map(({ name }) => name);
-    return names.length === 0 ? [undefined] : names;
-  });
-  const told = permissions.filter((name) => typeof name === "string");
-  return told.length === 0 || told.length < permissions.length
+const tokenOf = (
+  listed: Readonly<Record<string, unknown>>,
+  buckets: readonly string[],
+): Token | undefined => {
+  const policies = records(listed["policies"])
+    .filter(({ effect }) => effect !== "deny")
+    .map((policy) => ({
+      names: records(policy["permission_groups"]).map(({ name }) => name),
+      elsewhere: onlyOtherBuckets(policy, buckets),
+    }));
+  const names = policies.flatMap((policy) => policy.names);
+  const told = names.filter((name) => typeof name === "string");
+  const isTold = told.length === names.length && policies.every((each) => each.names.length > 0);
+  return policies.length === 0 || !isTold
     ? undefined
     : {
         name: String(listed["name"]),
         expires: typeof listed["expires_on"] === "string",
         permissions: told,
+        reachesKushi: policies.some(
+          (each) => !each.elsewhere && !each.names.every((name) => isForModels(String(name))),
+        ),
       };
 };
 
 /**
- * Whether the token can do more than read. Of any kind: one for DNS could send
- * the domain elsewhere, and a list of the harmful kinds would miss some.
+ * Whether the token could change Kushi: it can do more than read. Of any kind,
+ * as one for DNS could send the domain elsewhere, and a list of the harmful
+ * kinds would miss some.
  */
-const canChange = ({ permissions }: Token): boolean =>
-  permissions.some((name) => !/\bRead\b/.test(name));
+const canChange = ({ permissions, reachesKushi }: Token): boolean =>
+  reachesKushi && permissions.some((name) => !/\bRead\b/.test(name) && !isForModels(name));
 
 /** Every setting of the account the command checks. */
 export const cloudflareItems = async (
@@ -123,13 +158,14 @@ export const cloudflareItems = async (
       ];
     }),
   );
-  return [...worker, ...buckets, ...(await tokenItems(ask, account))];
+  return [...worker, ...buckets, ...(await tokenItems(ask, account, deployment.buckets))];
 };
 
 /** What the account's and the owner's API tokens may do, and whether they end. */
 const tokenItems = async (
   ask: (path: string) => Promise<Answer>,
   account: string,
+  buckets: readonly string[],
 ): Promise<readonly Item[]> => {
   /** Every token listed at `path`; why not, when they cannot be. */
   const list = async (path: string): Promise<readonly Token[] | string> => {
@@ -143,7 +179,7 @@ const tokenItems = async (
         return "Cloudflare did not list every token.";
       }
       for (const each of listed) {
-        const token = tokenOf(each);
+        const token = tokenOf(each, buckets);
         if (token === undefined)
           return `What the token "${String(each["name"])}" may do is not told.`;
         tokens.push(token);
@@ -163,10 +199,14 @@ const tokenItems = async (
     {
       name: "Cloudflare: API tokens without an end date",
       expected: [],
-      actual: of(() => tokens.filter(({ expires }) => !expires).map(({ name }) => name)),
+      actual: of(() =>
+        tokens
+          .filter(({ expires, reachesKushi }) => reachesKushi && !expires)
+          .map(({ name }) => name),
+      ),
     },
     {
-      name: "Cloudflare: API tokens that can do more than read",
+      name: "Cloudflare: API tokens that could change Kushi",
       expected: [EXPECTED.deployToken],
       actual: of(() => tokens.filter(canChange).map(({ name }) => name)),
     },

@@ -275,10 +275,10 @@ test("an empty list where there must be something is not read: the token may not
   });
 
   expect(output).toContain("NOT READ  Cloudflare: domains of the Worker");
-  expect(output).toContain("NOT READ  Cloudflare: API tokens that can do more than read");
+  expect(output).toContain("NOT READ  Cloudflare: API tokens that could change Kushi");
 });
 
-test("API tokens without an end, or that can do more than read, are found on every page", async () => {
+test("API tokens without an end, or that could change Kushi, are found on every page", async () => {
   const { output } = await check(({ cloudflare }) => {
     cloudflare["tokens"] = [
       DEPLOY,
@@ -301,6 +301,33 @@ test("a token that can change the domain's DNS is found", async () => {
   expect(output).toContain('actual:   ["dns", "kushi GitHub Actions"]');
 });
 
+test("a token that reaches nothing of Kushi is left out", async () => {
+  const bucket = (name: string, of: string) => ({
+    name,
+    policies: [
+      {
+        effect: "allow",
+        permission_groups: [{ name: "Workers R2 Storage Bucket Item Write" }],
+        resources: { [`com.cloudflare.edge.r2.bucket.${ACCOUNT}_default_${of}`]: "*" },
+      },
+    ],
+  });
+  const { output } = await check(({ cloudflare }) => {
+    cloudflare["tokens"] = [
+      DEPLOY,
+      bucket("podcast", "podcast-media"),
+      bucket("ours", "kushi-attachments"),
+      bucket("every", "*"),
+      token("models", ["AI Gateway Run"], false),
+    ];
+  });
+
+  expect(output).toContain('end date\n    expected: []\n    actual:   ["every", "ours"]');
+  expect(output).toContain('actual:   ["every", "kushi GitHub Actions", "ours"]');
+  expect(output).not.toContain("podcast");
+  expect(output).not.toContain("models");
+});
+
 test("a token whose permissions are not all told is not read", async () => {
   for (const policies of [
     undefined,
@@ -311,7 +338,7 @@ test("a token whose permissions are not all told is not read", async () => {
       cloudflare["tokens"] = [DEPLOY, { name: "odd", expires_on: "2027-12-31", policies }];
     });
 
-    expect(output).toContain("NOT READ  Cloudflare: API tokens that can do more than read");
+    expect(output).toContain("NOT READ  Cloudflare: API tokens that could change Kushi");
     expect(output).toContain('What the token "odd" may do is not told.');
   }
 });

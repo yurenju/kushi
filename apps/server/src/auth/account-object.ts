@@ -753,19 +753,11 @@ export class AccountObject extends DurableObject {
     );
   }
 
-  /**
-   * Whether the refresh token `hash` is of a grant whose time was up by now.
-   * The provider refuses one in its last minute already.
-   */
-  refreshTokenExpired(hash: string): boolean {
+  /** Whether the grant's time is up. The provider refuses one in its last minute already. */
+  grantExpired(grantId: string): boolean {
     return (
       this.sql
-        .exec(
-          `SELECT 1 FROM grants
-           WHERE (current_refresh_hash = ?1 OR previous_refresh_hash = ?1) AND expires_at <= ?2`,
-          hash,
-          Date.now() + 60_000,
-        )
+        .exec("SELECT 1 FROM grants WHERE id = ? AND expires_at <= ?", grantId, Date.now() + 60_000)
         .toArray().length > 0
     );
   }

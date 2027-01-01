@@ -218,6 +218,25 @@ describe("the Diagnostic Log says why a grant ended", () => {
     expect(log.grantsEnded()).toMatchObject([{ reason: "reused", grant: grantIdOf(first) }]);
   });
 
+  test("nothing for a grant that had expired already, whatever token of it comes", async () => {
+    const at = clock();
+    const given = await authorize(owner, { access: "read", vaults: "all" });
+    const first = await authorize(owner, { access: "read", vaults: "all" });
+    const second = await refreshed(APP, first.refresh_token);
+    await refreshed(APP, second.refresh_token);
+    at(31);
+    const log = captureLog();
+
+    await refresh(APP, first.refresh_token);
+    await giveBack(APP, given.refresh_token);
+
+    expect(await log.settled(2)).toMatchObject([
+      { status: 400, refused: "refresh_token_expired" },
+      { status: 200 },
+    ]);
+    expect(log.grantsEnded()).toEqual([]);
+  });
+
   test("nothing, when nothing ended", async () => {
     const tokens = await authorize(owner, { access: "read", vaults: "all" });
     const log = captureLog();

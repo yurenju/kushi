@@ -28,7 +28,8 @@ export const grantOf = (token: string): { id: string; accountId: string } | unde
 /**
  * Ends a grant: the provider revokes its tokens, the account forgets it, and
  * its live connections close, as a socket already open never shows a token
- * again. `request` is the one that ends it, and the log says why.
+ * again. `request` is the one that ends it, and the log says why, unless the
+ * grant had expired and only its remains go.
  */
 const endGrant = async (
   request: Request,
@@ -37,9 +38,10 @@ const endGrant = async (
   grant: { readonly id: string; readonly accountId: string },
   reason: GrantEnd,
 ): Promise<void> => {
-  await oauth.revokeGrant(grant.id, grant.accountId);
-  logGrantEnded(request, grant.id, reason);
   const store = accounts(env);
+  const expired = await store.grantExpired(grant.id);
+  await oauth.revokeGrant(grant.id, grant.accountId);
+  if (!expired) logGrantEnded(request, grant.id, reason);
   await store.forgetGrant(grant.id);
   const vaults = await store.vaults(grant.accountId);
   await Promise.all(
@@ -128,21 +130,24 @@ const tokenEndpoint = async (
   const presented = grantType === "refresh_token" ? form?.get("refresh_token") : undefined;
   const presentedHash = typeof presented === "string" ? await sha256Hex(presented) : null;
   const store = accounts(env);
+  const named = typeof presented === "string" ? grantOf(presented) : undefined;
+  // Asked before the grant is forgotten, and used when the provider refuses:
+  // KV drops a grant as it expires, and the provider then finds none.
+  const expired = named !== undefined && (await store.grantExpired(named.id));
 
   if (presentedHash !== null) {
     const stolen = await store.retiredRefreshToken(presentedHash);
     if (stolen !== undefined) {
       await endGrant(request, env, oauth.helpers(), stolen, "reused");
       // The provider now answers invalid_grant itself, with its CORS headers.
-      return answer();
+      const refused = await answer();
+      if (expired) logRefused(request, "refresh_token_expired");
+      return refused;
     }
   }
 
   const response = await answer();
-  // KV drops a grant as it expires, and the provider then finds none.
-  if (!response.ok && presentedHash !== null && (await store.refreshTokenExpired(presentedHash))) {
-    logRefused(request, "refresh_token_expired");
-  }
+  if (!response.ok && expired) logRefused(request, "refresh_token_expired");
   if (!response.ok || (grantType !== "refresh_token" && grantType !== "authorization_code")) {
     return response;
   }

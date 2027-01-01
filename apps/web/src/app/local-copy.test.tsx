@@ -1331,6 +1331,27 @@ describe("renaming and moving, with a folder on the computer", () => {
     expect(await filesOn(server)).toEqual(files);
   });
 
+  test("a rename undone, from its notice or the activity log, is undone by the server, and the folder follows", async () => {
+    const { server, device, moves } = await syncedToFolder();
+    await userEvent.click(row("日記"));
+    await userEvent.click(row("散步"), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
+    await userEvent.keyboard("走路{Enter}");
+    await expect.poll(noticeText, SYNCED).toContain("已改名為「走路」。");
+    await userEvent.click(page.getByRole("status").getByRole("button", { name: "復原" }));
+    await expect.poll(noticeText, SYNCED).toContain("已改回「散步」。");
+    expect(moves.at(-1)).toEqual(["日記/走路.md", "日記/散步.md", "rewrite"]);
+    expect(await textOn(server, "a.md")).toBe("見 [[散步]]\n");
+    expect(await textAt(device.folder, "a.md")).toBe("見 [[散步]]\n");
+
+    // The rename back is the newest entry: undone in turn, the note is 走路 again.
+    await chooseInVaultMenu("活動紀錄");
+    await userEvent.click(page.getByRole("main").getByRole("button", { name: "復原" }).first());
+    await expect.poll(noticeText, SYNCED).toContain("已改回「走路」。");
+    expect(await textOn(server, "a.md")).toBe("見 [[走路]]\n");
+    expect(await textAt(device.folder, "a.md")).toBe("見 [[走路]]\n");
+  });
+
   test("the note open moved with its folder, it goes on at its new path", async () => {
     const { server, device, moves, clock } = await syncedToFolder();
     await userEvent.click(row("日記"));
@@ -1342,7 +1363,7 @@ describe("renaming and moving, with a folder on the computer", () => {
     await expect.element(page.getByRole("dialog").getByRole("combobox")).toHaveFocus();
     await userEvent.keyboard("封存{Enter}");
 
-    await expect.poll(noticeText, SYNCED).toContain("沒有需要更新的連結。");
+    await expect.poll(noticeText, SYNCED).toContain("已搬移到「封存」。");
     expect(moves).toEqual([["日記", "封存/日記", "rewrite"]]);
     await expect.element(row("散步")).toBeVisible();
     await typeAtStart("更");

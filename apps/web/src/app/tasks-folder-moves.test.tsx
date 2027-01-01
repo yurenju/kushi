@@ -50,8 +50,8 @@ const rename = async (name: string, to: string) => {
   await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
   await userEvent.keyboard(`${to}{Enter}`);
 };
-/** A move is over: the notice says how the links went. */
-const moved = () => expect.poll(notices).toMatch(/連結/);
+/** A move is over: the notice says so. */
+const moved = () => expect.poll(notices).toMatch(/已(改名為|搬移到)/);
 
 describe("in local mode", () => {
   const open = async (tasks: string, files?: Readonly<Record<string, string>>, path = "/tasks") =>

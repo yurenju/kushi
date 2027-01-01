@@ -188,6 +188,9 @@ describe("a folder already there", () => {
     expect(vault.textOf("專案/菜園/README.md")).toMatch(/^計畫內容\n\n想吃到/);
     expect(vault.textOf("專案/菜園/計畫.md")).toBeUndefined();
     expect(vault.textOf("連過去.md")).toBe("[計畫](專案/菜園/README.md)\n");
+    // Undone, the task would have no main note.
+    await expect.poll(notices).toContain("更新了 1 篇筆記的連結。");
+    await expect.element(page.getByRole("button", { name: "復原" })).not.toBeInTheDocument();
   });
 
   test("of another task cannot be chosen, and says whose it is", async () => {

@@ -171,6 +171,9 @@ export const whyRenamingOff = (
 export const renamingOffInMenu = (why: RenamingOffNow | undefined): string | undefined =>
   why && t(RENAMING_OFF[why].inMenu);
 
+/** `why` it cannot be, as a sentence of its own. */
+export const renamingOffSaid = (why: RenamingOffNow): string => t(RENAMING_OFF[why].said);
+
 /** Why it cannot (`whyRenamingOff`), as menus say it. */
 export const renamingOff = (remote: RemoteView | undefined, path?: NotePath): string | undefined =>
   renamingOffInMenu(whyRenamingOff(remote, path));
@@ -190,7 +193,7 @@ export const useWhyRenamingOff = () => useWhyRenamingOffIn(useVault());
 
 /** Says why renaming and moving are off (`whyRenamingOff`), in a notice that goes by itself. */
 export const showRenamingOff = (notices: Notices, why: RenamingOffNow): void =>
-  notices.show({ key: "renaming-off", tone: "info", text: t(RENAMING_OFF[why].said) });
+  notices.show({ key: "renaming-off", tone: "info", text: renamingOffSaid(why) });
 
 /**
  * The account page (帳號頁) on `server`, where the account, passkeys, grants

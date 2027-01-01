@@ -5,7 +5,13 @@
  * those under way, for what is renamed to show its new name at once.
  */
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
-import { folderOf, isWithin, movedAlong, type NotePath } from "@kushi/core/core/vault/index.ts";
+import {
+  folderOf,
+  isWithin,
+  movedAlong,
+  nameOf,
+  type NotePath,
+} from "@kushi/core/core/vault/index.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 
 /** A move or rename under way: what is at `from` is there until it is made. */
@@ -32,11 +38,16 @@ export type Moves = {
    * now on took it, that very file and not another that had its path.
    */
   readonly follow: (path: NotePath) => () => NotePath;
+  /** Kushi made a new note at `path` under a name of its own (未命名), for the person to name. */
+  readonly toBeNamed: (path: NotePath) => void;
+  /** Whether what is at `path` is such a note, not named since. */
+  readonly isToBeNamed: (path: NotePath) => boolean;
 };
 
 export const createMoves = (): Moves => {
   const made: (readonly [from: NotePath, to: NotePath])[] = [];
   let underWay: readonly MoveUnderWay[] = [];
+  let unnamed: readonly NotePath[] = [];
   const listeners = new Set<() => void>();
   const setUnderWay = (now: readonly MoveUnderWay[]) => {
     underWay = now;
@@ -53,7 +64,14 @@ export const createMoves = (): Moves => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    add: (moves) => void made.push(...moves),
+    add: (moves) => {
+      for (const [from, to] of moves) {
+        made.push([from, to]);
+        unnamed = unnamed.flatMap((path) =>
+          path === from && nameOf(from) !== nameOf(to) ? [] : [movedAlong(path, from, to)],
+        );
+      }
+    },
     placesOf: (path) =>
       made
         .flatMap(([from], index) =>
@@ -62,6 +80,10 @@ export const createMoves = (): Moves => {
             : [],
         )
         .toReversed(),
+    toBeNamed: (path) => {
+      unnamed = [...unnamed, path];
+    },
+    isToBeNamed: (path) => unnamed.includes(path),
     follow: (path) => {
       const since = made.length;
       return () => made.slice(since).reduce((at, [was, is]) => movedAlong(at, was, is), path);

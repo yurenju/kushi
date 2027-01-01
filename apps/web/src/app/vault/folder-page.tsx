@@ -264,7 +264,7 @@ export const FolderPage = (props: {
     setNaming(undefined);
     if (refocus) focusMenu();
     const to = name === undefined ? from : childPath(folderOf(from), name);
-    if (to !== from) void moveEntry(from, to, () => props.onMoved(from, to));
+    if (to !== from) void moveEntry(from, to, { onMoved: () => props.onMoved(from, to) });
   };
 
   /** Resolves to false when the name was taken outside Kushi meanwhile: the box stays (`RenameBox`). */

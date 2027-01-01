@@ -97,14 +97,16 @@ describe("in local mode", () => {
     clock.advance(5_000);
     expect(storedFile(vault).tasks.map(({ changes }) => changes.length)).toEqual([2, 1, 2, 2, 1]);
     expect(changesOf(vault, "買茶")).toEqual([{ description: REWRITTEN[0] }]);
-    await expect.poll(notices).toBe("更新了 3 個任務說明裡的連結。");
+    await expect.poll(notices).toBe("已改名為「紅茶」。更新了 3 個任務說明裡的連結。復原");
   });
 
   test("notes and tasks both: one notice says both", async () => {
     await open(undefined, { "a.md": "[[茶]]" });
     await expect.element(titleOf("買茶")).toBeVisible();
     await renameTea();
-    await expect.poll(notices).toBe("更新了 1 篇筆記的連結。更新了 3 個任務說明裡的連結。");
+    await expect
+      .poll(notices)
+      .toBe("已改名為「紅茶」。更新了 1 篇筆記的連結。更新了 3 個任務說明裡的連結。復原");
   });
 
   test("a folder renamed: a link by its path follows, in the one change with the linked folder", async () => {
@@ -127,7 +129,7 @@ describe("in local mode", () => {
     const { vault } = await open(text);
     await expect.element(titleOf("還書")).toBeVisible();
     await renameTea();
-    await expect.poll(notices).toBe("沒有需要更新的連結。");
+    await expect.poll(notices).toBe("已改名為「紅茶」。復原");
     expect(vault.textOf(taskStorePath)).toBe(text);
   });
 
@@ -142,7 +144,9 @@ describe("in local mode", () => {
       await expect.poll(() => vault.textOf(RED)).toBe("茶的內容\n");
       await expect
         .poll(notices)
-        .toMatch(/^更新了 1 篇筆記的連結。任務檔案不能修改，任務說明裡的連結沒有更新。/);
+        .toMatch(
+          /^已改名為「紅茶」。更新了 1 篇筆記的連結。任務檔案不能修改，任務說明裡的連結沒有更新。/,
+        );
       expect(vault.textOf(taskStorePath)).toBe(text);
       expect(vault.textOf("a.md")).toBe("[[紅茶]]");
     },
@@ -196,7 +200,7 @@ describe("on a Kushi server", () => {
   test("the server changes the descriptions as it moves, once, the app writes nothing, and it is said", async () => {
     const app = await open();
     await renameTea();
-    await expect.poll(notices).toBe("更新了 3 個任務說明裡的連結。");
+    await expect.poll(notices).toBe("已改名為「紅茶」。更新了 3 個任務說明裡的連結。復原");
     app.clock.advance(5_000);
     expect(await app.descriptions()).toEqual(REWRITTEN);
     expect(await app.changeCounts()).toEqual([2, 1, 2, 2, 1]);

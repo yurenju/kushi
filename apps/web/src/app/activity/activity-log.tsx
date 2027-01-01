@@ -1,5 +1,14 @@
-import { useHeadingFocus } from "../shell/page-focus.ts";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { focusOnce, useHeadingFocus } from "../shell/page-focus.ts";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import type { Clock } from "@kushi/core/core/saving/index.ts";
 import { match } from "@kushi/core/lib/result/index.ts";
 import type {
@@ -11,7 +20,13 @@ import type {
 import { PaneLink } from "../panes/pane-link.tsx";
 import { agoLabel } from "../shell/sync-state.ts";
 import { useNow } from "../shell/use-now.ts";
+import { movingMessages } from "../vault/moving.messages.ts";
+import { type MadeMove, useUndoMove } from "../vault/moving.ts";
+import { useMoves } from "../vault/moves.ts";
+import { useTitlesNow } from "../vault/note-titles.ts";
+import { renamingOffInMenu, useWhyRenamingOff } from "../vault/remote-status.ts";
 import { daysOf, type SentencePart } from "./activity-view.ts";
+import { undoableMoves } from "./undoable-moves.ts";
 import "../styles/activity.css";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
@@ -41,7 +56,8 @@ type Filter = "all" | "problems";
  * area (ActivityLog in docs/design-system.md): a heading, the switch
  * between 全部 and 只看問題, then the entries grouped by day, newest
  * first, each a time, a sentence whose paths open their files, details,
- * and the device or integration key that made it.
+ * and the device or integration key that made it. A rename or a move that
+ * can be undone (`undoableMoves`) has 復原.
  */
 export const ActivityLog = (props: {
   readonly vaultName: string;
@@ -111,7 +127,7 @@ const LastSynced = (props: { readonly at: Date; readonly clock: Clock }) => (
   </p>
 );
 
-/** The log's entries, read when shown, and a page more each time asked. */
+/** The log's entries, read when shown, and a page more each time asked; read again each time something was moved in Kushi. */
 const Entries = (props: {
   readonly vaultName: string;
   readonly read: ReadActivity;
@@ -125,6 +141,18 @@ const Entries = (props: {
 }) => {
   const { read, onRead } = props;
   const [loaded, setLoaded] = useState<Loaded>({ _tag: "Loading" });
+  /** How often the entries were read again: the last begun is the one to show. */
+  const readings = useRef(0);
+  /** How often they were replaced so: a page of older ones asked for before does not go with them. */
+  const replaced = useRef(0);
+  /** The last reading again begun for a move. */
+  const afterMove = useRef<Promise<unknown>>(undefined);
+  const ids = useId();
+  const { isMainNote } = useTitlesNow();
+  const undoable = undoableMoves(loaded._tag === "Loaded" ? loaded.entries : [], isMainNote);
+  const undoMove = useUndoMove();
+  /** The ID of the entry being undone. */
+  const [undoing, setUndoing] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let current = true;
@@ -140,9 +168,66 @@ const Entries = (props: {
     };
   }, [read, onRead]);
 
+  /** Reads the entries shown again, and those newer; undefined when they could not be read. */
+  const readAgain = async (): Promise<readonly ActivityEntry[] | undefined> => {
+    if (loaded._tag !== "Loaded") return undefined;
+    readings.current += 1;
+    const mine = readings.current;
+    const oldest = loaded.entries.at(-1);
+    const entries: ActivityEntry[] = [];
+    let before: string | undefined;
+    for (;;) {
+      const page = await read(before === undefined ? {} : { before });
+      if (page._tag === "Err") return undefined;
+      entries.push(...page.value.entries);
+      before = page.value.next;
+      const last = page.value.entries.at(-1);
+      const isAllRead =
+        oldest === undefined ||
+        last === undefined ||
+        last.at < oldest.at ||
+        entries.some(({ id }) => id === oldest.id);
+      if (before !== undefined && !isAllRead) continue;
+      if (mine === readings.current) {
+        replaced.current += 1;
+        onRead(page.value.problems);
+        setLoaded({
+          _tag: "Loaded",
+          entries,
+          ...(before === undefined ? {} : { next: before }),
+          more: "idle",
+        });
+      }
+      return entries;
+    }
+  };
+
+  const moves = useMoves();
+  const onMovesChanged = useEffectEvent(() => {
+    if (moves.underWay().length === 0) afterMove.current = readAgain();
+  });
+  useEffect(() => moves.subscribe(() => onMovesChanged()), [moves]);
+
+  const undo = async (id: string, made: MadeMove, button: HTMLElement) => {
+    const entry = button.closest("li");
+    setUndoing(id);
+    // Read again just before: another may have its path since the log was read.
+    await undoMove(made, async () => {
+      const entries = await readAgain();
+      return entries && undoableMoves(entries, isMainNote).has(id);
+    });
+    await afterMove.current;
+    const hadFocus = document.activeElement === button;
+    flushSync(() => setUndoing(undefined));
+    // Undone, the button is gone: the focus stays at its entry.
+    if (hadFocus && !button.isConnected && entry !== null) focusOnce(entry);
+  };
+
   const readMore = async (before: string) => {
+    const replacedBefore = replaced.current;
     setLoaded((shown) => (shown._tag === "Loaded" ? { ...shown, more: "loading" } : shown));
     const page = await read({ before });
+    if (replacedBefore !== replaced.current) return;
     if (page._tag === "Ok") onRead(page.value.problems);
     setLoaded((shown) => {
       if (shown._tag !== "Loaded") return shown;
@@ -187,7 +272,7 @@ const Entries = (props: {
                     <span className="activity-dot" aria-hidden="true" />
                   )}
                   <div className="activity-line">
-                    <p className="activity-what">
+                    <p id={`${ids}-${entry.id}`} className="activity-what">
                       {entry.sentence.map((part, index) => (
                         <SentencePiece key={index} part={part} />
                       ))}
@@ -206,7 +291,18 @@ const Entries = (props: {
                         ))}
                       </ul>
                     )}
-                    <p className="activity-actor">{entry.actor}</p>
+                    <div className="activity-foot">
+                      <p className="activity-actor">{entry.actor}</p>
+                      {entry.made !== undefined &&
+                        (undoable.has(entry.id) || undoing === entry.id) && (
+                          <UndoButton
+                            made={entry.made}
+                            isUndoing={undoing !== undefined}
+                            describedBy={`${ids}-${entry.id}`}
+                            onUndo={(made, button) => void undo(entry.id, made, button)}
+                          />
+                        )}
+                    </div>
                   </div>
                 </li>
               ))}
@@ -234,6 +330,39 @@ const Entries = (props: {
         <p className="activity-note">{t(activityMessages.noOlder)}</p>
       )}
     </>
+  );
+};
+
+/** 復原 on a rename or a move: off while it cannot be renamed, which it says why beside it, and while one is being undone. */
+const UndoButton = (props: {
+  readonly made: MadeMove;
+  readonly isUndoing: boolean;
+  /** The id of what says what it undoes. */
+  readonly describedBy: string;
+  readonly onUndo: (made: MadeMove, button: HTMLElement) => void;
+}) => {
+  const reasonId = useId();
+  const whyOff = useWhyRenamingOff()(props.made.to);
+  const reason = props.isUndoing ? undefined : renamingOffInMenu(whyOff);
+  const isOff = props.isUndoing || reason !== undefined;
+  return (
+    <div className="activity-undo">
+      {reason !== undefined && <span id={reasonId}>{reason}</span>}
+      <button
+        type="button"
+        className="button"
+        // Still focusable, so the reason is read out with it.
+        aria-disabled={isOff ? true : undefined}
+        aria-describedby={
+          reason === undefined ? props.describedBy : `${props.describedBy} ${reasonId}`
+        }
+        onClick={({ currentTarget }) => {
+          if (!isOff) props.onUndo(props.made, currentTarget);
+        }}
+      >
+        {t(movingMessages.undo)}
+      </button>
+    </div>
   );
 };
 

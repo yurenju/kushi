@@ -316,7 +316,7 @@ describe("after renaming", () => {
     await userEvent.keyboard("{F2}靈感{Enter}");
     await expect.element(row("靈感")).toBeVisible();
     expect(vault.textOf("靈感.md")).toBe("# 在 Obsidian 改過\n");
-    await expect.poll(noticeText).toBe("沒有需要更新的連結。");
+    await expect.poll(noticeText).toBe("已改名為「靈感」。復原");
   });
 
   test("a move that fails says so, and leaves the file where it was", async () => {

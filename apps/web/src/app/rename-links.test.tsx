@@ -59,7 +59,7 @@ describe("renaming a file rewrites the links to it", () => {
       .toBe("今天的[[靈感|點子]]，見 [[靈感#第一節]]。\r\n");
     expect(vault.textOf("寫作.md")).toBe("```\n[[想法]]\n```\n![[靈感]] 和 [[寫作]]\n");
     expect(vault.textOf("日記/週二.md")).toBe("﻿沒有連結。\n");
-    await expect.poll(noticeText).toBe("更新了 2 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已改名為「靈感」。更新了 2 篇筆記的連結。復原");
   });
 
   test("an image embed is rewritten with its size", async () => {
@@ -114,7 +114,7 @@ describe("renaming a file rewrites the links to it", () => {
     await expect.poll(heldReads).toBe(4);
     expect(noticeText()).toBe("正在檢查連結 0/4");
     releaseReads();
-    await expect.poll(noticeText).toBe("更新了 2 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已改名為「靈感」。更新了 2 篇筆記的連結。復原");
     expect(vault.textOf("日記/週一.md")).toContain("[[靈感|點子]]");
   });
 
@@ -137,10 +137,10 @@ describe("renaming a file rewrites the links to it", () => {
     await expect.poll(() => held.length).toBe(1);
     expect(noticeText()).toBe("正在更新連結 1/2");
     held.splice(0).forEach((release) => release());
-    await expect.poll(noticeText).toBe("更新了 2 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已改名為「靈感」。更新了 2 篇筆記的連結。復原");
   });
 
-  test("a rename no link points to changes no note and says no link needed updating", async () => {
+  test("a rename no link points to changes no note, and says nothing of links", async () => {
     const vault = links();
     const before = vault.versionOf("日記/週一.md") ?? panic("no note");
     await renderApp("/", ready(vault));
@@ -148,7 +148,7 @@ describe("renaming a file rewrites the links to it", () => {
     await userEvent.click(row("週二"));
     await userEvent.keyboard("{F2}週三{Enter}");
     await expect.element(row("週三")).toBeVisible();
-    await expect.poll(noticeText).toBe("沒有需要更新的連結。");
+    await expect.poll(noticeText).toBe("已改名為「週三」。復原");
     expect(vault.versionOf("日記/週一.md")).toEqual(before);
   });
 
@@ -173,7 +173,7 @@ describe("renaming a file rewrites the links to it", () => {
     );
     await userEvent.click(row("想法"));
     await userEvent.keyboard("{F2}靈感{Enter}");
-    await expect.poll(noticeText).toBe("更新了 2 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已改名為「靈感」。更新了 2 篇筆記的連結。復原");
     expect(vault.textOf("日記/週一.md")).toBe(
       "外面加的一行。\n今天的[[靈感|點子]]，見 [[靈感#第一節]]。\r\n",
     );
@@ -261,7 +261,9 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     const vault = boards({ "寫作.md": "[[想法]]" });
     await renderApp("/", ready(vault));
     await rename("想法", "靈感");
-    await expect.poll(noticeText).toBe("更新了 1 篇筆記和 1 個 Canvas 的連結。");
+    await expect
+      .poll(noticeText)
+      .toBe("已改名為「靈感」。更新了 1 篇筆記和 1 個 Canvas 的連結。復原");
     expect(vault.textOf("板.canvas")).toBe(board("靈感.md", "圖/一.png", "靈感"));
     expect(vault.textOf("寫作.md")).toBe("[[靈感]]");
     expect(vault.textOf("別的.canvas")).toBe('{"nodes":[]}');
@@ -272,7 +274,7 @@ describe("renaming a file is followed by the canvases (白板) that show it", ()
     await renderApp("/", ready(vault));
     await userEvent.click(row("圖"));
     await rename("一.png", "壹");
-    await expect.poll(noticeText).toBe("更新了 2 個 Canvas 的連結。");
+    await expect.poll(noticeText).toBe("已改名為「壹.png」。更新了 2 個 Canvas 的連結。復原");
     expect(vault.textOf("板.canvas")).toBe(board("想法.md", "圖/壹.png"));
 
     await rename("圖", "附件");
@@ -352,7 +354,7 @@ describe("renaming a file rewrites the links in the open note through the editor
     await userEvent.click(row("想法"), { button: "right", force: true });
     await userEvent.click(page.getByRole("menuitem", { name: /改名/ }));
     await userEvent.keyboard("新的靈感{Enter}");
-    await expect.poll(noticeText).toBe("更新了 1 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已改名為「新的靈感」。更新了 1 篇筆記的連結。復原");
   };
 
   test("keeps what was typed, saves both together and keeps no conflict copy", async () => {

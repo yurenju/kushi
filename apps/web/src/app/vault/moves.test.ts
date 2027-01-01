@@ -54,3 +54,23 @@ describe("the moves under way", () => {
     expect(["a/bc", "a/x.md"].map((path) => isBeingMoved(moves, at(path)))).toEqual([false, false]);
   });
 });
+
+describe("a new note still to be named", () => {
+  test("is so wherever it is moved, until it gets another name", () => {
+    const moves = createMoves();
+    moves.toBeNamed(at("a/未命名.md"));
+    moves.add([[at("a/未命名.md"), at("b/未命名.md")]]);
+    moves.add([[at("b"), at("c")]]);
+    expect(moves.isToBeNamed(at("c/未命名.md"))).toBe(true);
+    moves.add([[at("c/未命名.md"), at("c/想法.md")]]);
+    expect(moves.isToBeNamed(at("c/想法.md"))).toBe(false);
+  });
+
+  test("is not what gets that name later", () => {
+    const moves = createMoves();
+    moves.toBeNamed(at("未命名.md"));
+    moves.add([[at("未命名.md"), at("想法.md")]]);
+    moves.add([[at("想法.md"), at("未命名.md")]]);
+    expect(moves.isToBeNamed(at("未命名.md"))).toBe(false);
+  });
+});

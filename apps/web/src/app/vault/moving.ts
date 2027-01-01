@@ -11,6 +11,7 @@ import {
   isCanvas,
   isWithin,
   type CreateFolderError,
+  filesIn as filesUnder,
   type MoveError,
   moveFolder,
   movedWhole,
@@ -30,7 +31,13 @@ import { CannotTakeName } from "../../adapters/local-copy-rename.ts";
 import { NotOnServer } from "../../adapters/local-copy.ts";
 import { adapterIn } from "@kushi/core/sync/remote-sync.ts";
 import { filesIn, useOpening, usePanes } from "../panes/panes.tsx";
-import { type NoticeAction, type Notices, useNotices } from "../notice/notices.ts";
+import {
+  type NoticeAction,
+  type Notices,
+  showClosableWarning,
+  useNotices,
+} from "../notice/notices.ts";
+import { sentences } from "../joining.ts";
 import {
   type LinkProgress,
   moveOnServerRewritingLinks,
@@ -42,7 +49,7 @@ import { useMatchedRecords } from "../tasks/matched-records.ts";
 import { useTaskStore } from "../tasks/task-store.ts";
 import { useComingBack } from "./coming-back.ts";
 import { isBeingMoved, useMoves } from "./moves.ts";
-import { showRenamingOff } from "./remote-status.ts";
+import { remoteViewOf, renamingOffSaid, showRenamingOff, whyRenamingOff } from "./remote-status.ts";
 import { moveCanvasPlaces } from "../canvas/canvas-places.ts";
 import { useNoteTitles } from "./note-titles.ts";
 import { useRecentNotes } from "./recent-notes.ts";
@@ -110,6 +117,53 @@ const showNotMoved = (
     actions: [{ label: t(commonMessages.close), run: () => notices.dismiss(key) }],
   });
 };
+
+/** What a move that was made says: what has which name, or is where, now. */
+const MADE = {
+  renamed: movingMessages.renamed,
+  moved: movingMessages.moved,
+  movedToTop: movingMessages.movedToTop,
+};
+/** The same of one undone (復原), and while it is being. */
+const UNDONE = {
+  renamed: movingMessages.renamedBack,
+  moved: movingMessages.movedBack,
+  movedToTop: movingMessages.movedBackToTop,
+};
+const UNDOING = {
+  renamed: movingMessages.renamingBack,
+  moved: movingMessages.movingBack,
+  movedToTop: movingMessages.movingBackToTop,
+};
+
+/** Of `said`, what it says of the move from `from` to `to`. */
+const sayingOf = (said: typeof MADE | typeof UNDONE | typeof UNDOING, { from, to }: MadeMove) => {
+  const folder = folderOf(to);
+  if (folder === folderOf(from)) return t(said.renamed, { name: shownName(to) });
+  return folder === undefined ? t(said.movedToTop) : t(said.moved, { folder: nameOf(folder) });
+};
+
+/** Why an undo was not made, and whether trying again may help. */
+type NotUndone = { readonly why: string; readonly again: boolean };
+
+/** What is said of one that is not where it was put: it, and not what has its path by now, was to go back. */
+const notThere = (): NotUndone => ({ why: t(movingMessages.whyGone), again: false });
+
+const whyNotUndone = (error: CreateFolderError | MoveError): NotUndone =>
+  match(error, {
+    AlreadyExists: () => ({ why: t(movingMessages.whyExists), again: true }),
+    FileNotFound: notThere,
+    ChangedOutside: () => ({ why: t(movingMessages.whyChanging), again: true }),
+    VaultAccessFailed: ({ cause }) => {
+      if (cause instanceof CannotTakeName) {
+        return { why: t(movingMessages.whyBadName), again: true };
+      }
+      if (cause instanceof NotOnServer) {
+        return { why: t(movingMessages.whyUnsynced, { file: shownName(cause.path) }), again: true };
+      }
+      return { why: t(movingMessages.whyFailed), again: true };
+    },
+  });
 
 /**
  * Says a folder's move stopped partway: which file did not move, and why;
@@ -189,16 +243,17 @@ const ofTasks = (descriptions: DescriptionsMoved | undefined): readonly string[]
   ...(descriptions?.left === true ? [t(movingMessages.tasksLeft)] : []),
 ];
 
-/** `sentences`, one after the other. */
-const together = (sentences: readonly string[]): string =>
-  sentences.reduce((first, second) => t(movingMessages.andTasks, { first, second }));
+/** `texts`, one after the other. */
+const together = (texts: readonly string[]): string =>
+  texts.reduce((first, second) => t(movingMessages.andTasks, { first, second }));
 
 /**
- * How rewriting the links went: how many notes, canvases and tasks changed, or that none
- * needed to, so the person knows nothing was left out. Notes whose links could not be written are listed by path
- * (two may share a name), each opening its note, and the notice stays
- * until closed. `first` is said before all that, and one that stays has
- * `actions` before its 關閉.
+ * Says `first`, what was done, then how rewriting the links went: how many
+ * notes, canvases and tasks changed. Notes whose links could not be written
+ * are listed by path (two may share a name), each opening its note, and the
+ * notice stays until closed. `actions` are its buttons, before 關閉 on one
+ * that stays. With `onlyFirst`, no links are spoken of but those not
+ * updated. With nothing to say there is no notice.
  */
 export const showRewritten = (
   notices: Notices,
@@ -212,9 +267,15 @@ export const showRewritten = (
   {
     first,
     actions = [],
-  }: { readonly first?: string; readonly actions?: readonly NoticeAction[] } = {},
+    onlyFirst = false,
+  }: {
+    readonly first?: string | undefined;
+    readonly actions?: readonly NoticeAction[];
+    readonly onlyFirst?: boolean;
+  } = {},
 ) => {
-  const tasks = [...(first === undefined ? [] : [first]), ...ofTasks(descriptions)];
+  const done = first === undefined ? [] : [first];
+  const tasks = ofTasks(descriptions);
   const close = { label: t(commonMessages.close), run: () => notices.dismiss(LINKS_NOTICE) };
   const buttons = [...actions, close];
   if (notRewritten.length > 0) {
@@ -224,6 +285,7 @@ export const showRewritten = (
       tone: "warn",
       // The list of what was left comes right after the text.
       text: together([
+        ...done,
         ...tasks,
         rewritten === 0
           ? left
@@ -241,13 +303,22 @@ export const showRewritten = (
     return;
   }
   const files = rewritten === 0 ? [] : [ofLinkingFiles(UPDATED, rewritten, rewrittenCanvases)];
-  const said = [...files, ...tasks];
-  const text = said.length === 0 ? t(movingMessages.noLinks) : together(said);
-  notices.show(
-    descriptions?.left === true
-      ? { key: LINKS_NOTICE, tone: "warn", text, actions: buttons }
-      : { key: LINKS_NOTICE, tone: "info", text },
-  );
+  if (descriptions?.left === true) {
+    const text = together([...done, ...files, ...tasks]);
+    notices.show({ key: LINKS_NOTICE, tone: "warn", text, actions: buttons });
+    return;
+  }
+  const said = onlyFirst ? done : [...done, ...files, ...tasks];
+  if (said.length === 0) {
+    notices.dismiss(LINKS_NOTICE);
+    return;
+  }
+  notices.show({
+    key: LINKS_NOTICE,
+    tone: "info",
+    text: together(said),
+    ...(actions.length === 0 ? {} : { actions }),
+  });
 };
 
 /** How often, in notes read, the progress is shown again. */
@@ -263,9 +334,13 @@ export const progressShownIn =
   };
 
 /** Moving files in a folder: the steps, and every file's path before and after. */
-const folderMoveOf = (folder: VaultFolder, to: NotePath) => {
+const folderMoveOf = (
+  folder: VaultFolder,
+  to: NotePath,
+  mayBeThere?: (folder: NotePath) => boolean,
+) => {
   const plan = planFolderMove(folder, to);
-  return { moves: plan.files, move: (vault: Vault) => moveFolder(vault, plan) };
+  return { moves: plan.files, move: (vault: Vault) => moveFolder(vault, plan, mayBeThere) };
 };
 
 /** Moving one file. */
@@ -277,6 +352,26 @@ const fileMoveOf = (from: NotePath, to: NotePath) => ({
 /** Who says why a move failed: `onNotMoved` has said it, or the notice is to. */
 export type NotMovedSaid = "said" | "showNotice";
 
+/** What goes with a move (`useMoveEntry`). */
+export type MoveOptions = {
+  /** Called once everything moved. */
+  readonly onMoved?: () => void;
+  /** Told why the move failed first, and may say it itself in place of the notice. */
+  readonly onNotMoved?: (error: CreateFolderError | MoveError) => NotMovedSaid;
+  /** Whether its notice offers 復原; true when not given. */
+  readonly canBeUndone?: boolean;
+};
+
+/** A move that was made: what was at `from` is at `to`. */
+export type MadeMove = { readonly from: NotePath; readonly to: NotePath };
+
+/** Undoes a move made (`useUndoMove`). */
+export type UndoMove = (
+  made: MadeMove,
+  /** Tells, just before it moves back, whether the very thing moved is still there; undefined when that cannot be told now. */
+  isStillThere?: () => Promise<boolean | undefined>,
+) => Promise<boolean>;
+
 /**
  * Moves a file or a folder of the open vault, for the file tree; a folder
  * moves with everything in it, file by file (`moveFolder`). First every
@@ -284,7 +379,9 @@ export type NotMovedSaid = "said" | "showNotice";
  * then the files move, and the links to them in every note are rewritten
  * (ADR 0009), all of a folder's moves at once, the progress and how many
  * notes changed shown in a notice, along with the notes whose links could
- * not be written; an open note moved goes on at its new path (address,
+ * not be written, and a button that undoes it (復原), unless only a part of a
+ * folder moved or a new note got its first name, which is only spoken of for
+ * the links to it; an open note moved goes on at its new path (address,
  * breadcrumb and saving), and pages further back in the history find what
  * moved (`Moves`); `onMoved` is called; and the vault is listed
  * again, so the tree, link suggestions and embeds have the new names. The
@@ -297,16 +394,24 @@ export type NotMovedSaid = "said" | "showNotice";
  * From the start what is renamed is shown by its new name (`useShownPath`),
  * and until it is over neither it, what is in it nor a folder it is in is
  * moved again, nor anything into it: a notice says so, and it resolves to false.
- * `onNotMoved`, when given, is told why a move failed first, and may say
- * it itself in place of the notice (`NotMovedSaid`). Resolves to whether
- * everything moved.
+ * Resolves to whether everything moved.
  */
 export const useMoveEntry = (): ((
   from: NotePath,
   to: NotePath,
-  onMoved?: () => void,
-  onNotMoved?: (error: CreateFolderError | MoveError) => NotMovedSaid,
-) => Promise<boolean>) => {
+  options?: MoveOptions,
+) => Promise<boolean>) => useMover().moveEntry;
+
+/**
+ * Undoes a rename or a move (復原): moves what it moved back, the way any
+ * move goes, so the links go back too and what was written since stays. Its
+ * notice takes the place of the one it was asked from: that it is going on,
+ * then that it is done, or why it is not, with 再試一次 where that may
+ * help. Resolves to whether it was done.
+ */
+export const useUndoMove = (): UndoMove => useMover().undoMove;
+
+const useMover = () => {
   const vault = useVault();
   const capabilities = useCapabilities();
   const { autosaves, openNotes, leftNotes } = useSaving();
@@ -326,20 +431,25 @@ export const useMoveEntry = (): ((
     from: NotePath,
     to: NotePath,
     over: () => void,
-    onMoved?: () => void,
-    onNotMoved?: (error: CreateFolderError | MoveError) => NotMovedSaid,
+    { onMoved, onNotMoved, canBeUndone = true, isUndo = false }: MoveOptions & { isUndo?: boolean },
   ): Promise<boolean> => {
     const operation = recorder.start("EntryMoved");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
     const { renameWithLinks } = adapter.capabilities;
     // One in the folder that only a listing tells of would be left behind by its open editor.
-    if (listing.provisional()) await listing.firstEnded;
+    if (listing.provisional() || listing.tree() === undefined) await listing.firstEnded;
     operation.step("save");
     await autosaves.flush();
     operation.step("move");
-    const folder = folderAt(listing.tree() ?? [], from);
+    const tree = listing.tree() ?? [];
+    const folder = folderAt(tree, from);
+    // Left behind by the move undone, for a file Kushi does not list (`.DS_Store`).
+    const isLeftEmpty = (path: NotePath) => {
+      const there = folderAt(tree, path);
+      return isUndo && there !== undefined && filesUnder(there.children).length === 0;
+    };
     const { moves: paths, move } =
-      folder === undefined ? fileMoveOf(from, to) : folderMoveOf(folder, to);
+      folder === undefined ? fileMoveOf(from, to) : folderMoveOf(folder, to, isLeftEmpty);
     const tasksFollow = renameWithLinks === undefined ? undefined : tasks.beforeServerMove();
     // Listed before a file can be picked to move; with no listing, no link is rewritten.
     const files = listing.files() ?? vaultFilesOf([]);
@@ -369,6 +479,7 @@ export const useMoveEntry = (): ((
     switch (result._tag) {
       case "Ok": {
         const { moved, plan, stopped, rewritten, notRewritten } = result.value;
+        const isFirstName = moves.isToBeNamed(from) && nameOf(from) !== nameOf(to);
         operation.end({
           ...about,
           outcome: stopped === undefined ? "moved" : "partly",
@@ -391,10 +502,33 @@ export const useMoveEntry = (): ((
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;
         // Under way before the page of a main note is at its new address.
-        const sayRewritten = (descriptions: DescriptionsMoved | undefined) =>
-          showRewritten(notices, result.value, descriptions, (path) =>
-            opening.open({ kind: "file", path }),
+        const sayRewritten = (descriptions: DescriptionsMoved | undefined) => {
+          const isQuiet =
+            isFirstName &&
+            rewritten + notRewritten.length === 0 &&
+            ofTasks(descriptions).length === 0;
+          // Stopped partway, another notice says what moved.
+          const first =
+            stopped !== undefined || isQuiet
+              ? undefined
+              : sayingOf(isUndo ? UNDONE : MADE, { from, to });
+          const undo = {
+            label: t(movingMessages.undo),
+            run: () => void undoMove({ from, to }),
+          };
+          const offersUndo = canBeUndone && !isUndo && !isFirstName && stopped === undefined;
+          showRewritten(
+            notices,
+            result.value,
+            descriptions,
+            (path) => opening.open({ kind: "file", path }),
+            {
+              first,
+              actions: offersUndo ? [undo] : [],
+              onlyFirst: isUndo && stopped === undefined,
+            },
           );
+        };
         if (isByServer) sayRewritten(result.value.descriptions);
         const following = tasksFollow
           ? tasksFollow.made(plan)
@@ -439,19 +573,73 @@ export const useMoveEntry = (): ((
         return unreachable(result);
     }
   };
-  return async (from, to, onMoved, onNotMoved) => {
-    // Begun from a box or a dialog open since before the move under way.
-    // Nor to a folder that will not be there.
-    const isGoing = moves.underWay().some((move) => isWithin(to, move.from));
-    if (isGoing || isBeingMoved(moves.underWay(), from)) {
-      showRenamingOff(notices, "underWay");
-      return false;
-    }
+  /** Whether a move from `from` to `to` has to wait for one under way: it may take either elsewhere. */
+  const hasToWait = (from: NotePath, to: NotePath): boolean =>
+    isBeingMoved(moves.underWay(), from) ||
+    // To a folder that will not be there.
+    moves.underWay().some((move) => isWithin(to, move.from));
+  const begin = async (from: NotePath, to: NotePath, options: Parameters<typeof moveNow>[3]) => {
     const over = moves.begin(from, to);
     try {
-      return await moveNow(from, to, over, onMoved, onNotMoved);
+      return await moveNow(from, to, over, options);
     } finally {
       over();
     }
   };
+
+  const moveEntry = async (
+    from: NotePath,
+    to: NotePath,
+    options: MoveOptions = {},
+  ): Promise<boolean> => {
+    // Begun from a box or a dialog open since before the move under way.
+    if (hasToWait(from, to)) {
+      showRenamingOff(notices, "underWay");
+      return false;
+    }
+    return begin(from, to, options);
+  };
+
+  const undoMove: UndoMove = async (made, isStillThere) => {
+    const back = { from: made.to, to: made.from };
+    const failed = ({ why, again }: NotUndone): false => {
+      const name = shownName(back.from);
+      const not =
+        folderOf(back.from) === folderOf(back.to)
+          ? t(movingMessages.notRenamedBack, { name, old: shownName(back.to) })
+          : t(movingMessages.notMovedBack, { name });
+      const retry = {
+        label: t(commonMessages.tryAgain),
+        run: () => void undoMove(made, isStillThere),
+      };
+      showClosableWarning(notices, LINKS_NOTICE, sentences(not, why), again ? [retry] : []);
+      return false;
+    };
+    const whyOff = () =>
+      hasToWait(back.from, back.to) ? "underWay" : whyRenamingOff(remoteViewOf(vault), back.from);
+    const off = whyOff();
+    if (off !== undefined) return failed({ why: renamingOffSaid(off), again: true });
+    notices.show({
+      key: LINKS_NOTICE,
+      tone: "info",
+      text: sayingOf(UNDOING, back),
+      stays: true,
+    });
+    if (isStillThere !== undefined) {
+      const isThere = await isStillThere();
+      const offNow = whyOff();
+      if (offNow !== undefined) return failed({ why: renamingOffSaid(offNow), again: true });
+      if (isThere === undefined) return failed({ why: t(movingMessages.whyFailed), again: true });
+      if (!isThere) return failed(notThere());
+    }
+    return begin(back.from, back.to, {
+      isUndo: true,
+      onNotMoved: (error) => {
+        failed(whyNotUndone(error));
+        return "said";
+      },
+    });
+  };
+
+  return { moveEntry, undoMove };
 };

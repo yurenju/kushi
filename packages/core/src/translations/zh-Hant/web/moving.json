@@ -103,10 +103,6 @@
     "from": "Updating links {done}/{total}",
     "text": "正在更新連結 {done}/{total}"
   },
-  "noLinks": {
-    "from": "No links needed updating.",
-    "text": "沒有需要更新的連結。"
-  },
   "notesUpdated": {
     "from": {
       "one": "Updated the links in {count} note.",
@@ -201,5 +197,77 @@
   "movingNow": {
     "from": "Moving…",
     "text": "正在搬移…"
+  },
+  "renamed": {
+    "from": "Renamed to “{name}”.",
+    "text": "已改名為「{name}」。"
+  },
+  "moved": {
+    "from": "Moved to “{folder}”.",
+    "text": "已搬移到「{folder}」。"
+  },
+  "movedToTop": {
+    "from": "Moved to the top of the vault.",
+    "text": "已搬移到最上層。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "renamingBack": {
+    "from": "Renaming back to “{name}”…",
+    "text": "正在改回「{name}」…"
+  },
+  "movingBack": {
+    "from": "Moving back to “{folder}”…",
+    "text": "正在搬回「{folder}」…"
+  },
+  "movingBackToTop": {
+    "from": "Moving back to the top of the vault…",
+    "text": "正在搬回最上層…"
+  },
+  "renamedBack": {
+    "from": "Renamed back to “{name}”.",
+    "text": "已改回「{name}」。"
+  },
+  "movedBack": {
+    "from": "Moved back to “{folder}”.",
+    "text": "已搬回「{folder}」。"
+  },
+  "movedBackToTop": {
+    "from": "Moved back to the top of the vault.",
+    "text": "已搬回最上層。"
+  },
+  "notRenamedBack": {
+    "from": "“{name}” wasn’t renamed back to “{old}”.",
+    "text": "「{name}」沒有改回「{old}」。"
+  },
+  "notMovedBack": {
+    "from": "“{name}” wasn’t moved back.",
+    "text": "「{name}」沒有搬回去。"
+  },
+  "whyExists": {
+    "from": "Something else is where it was.",
+    "text": "原來的位置已經有別的東西。"
+  },
+  "whyGone": {
+    "from": "It can’t be found. It may have been deleted or moved.",
+    "text": "找不到它，可能被刪除或移動了。"
+  },
+  "whyChanging": {
+    "from": "It keeps being changed elsewhere.",
+    "text": "它一直在別的地方被改。"
+  },
+  "whyBadName": {
+    "from": "This computer can’t use the old name.",
+    "text": "這台電腦不能用原來的名稱。"
+  },
+  "whyUnsynced": {
+    "from": "“{file}” isn’t synced to the server.",
+    "text": "「{file}」沒有同步到伺服器。"
+  },
+  "whyFailed": {
+    "from": "The vault can’t be changed right now.",
+    "text": "現在沒辦法修改筆記庫。"
   }
 }

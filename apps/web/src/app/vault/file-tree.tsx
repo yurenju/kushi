@@ -495,7 +495,7 @@ export const FileTree = (props: {
     // Under its new name, the row is on screen once the vault is listed again.
     if (refocus) focusNext.current = to;
     if (to === from) return;
-    void moveEntry(from, to, () => followMove(from, to)).then((moved) => {
+    void moveEntry(from, to, { onMoved: () => followMove(from, to) }).then((moved) => {
       if (moved || !refocus) return;
       focusNext.current = undefined;
       focusRow(from);

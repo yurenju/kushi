@@ -35,7 +35,12 @@ const browserProvider = playwright({
   // Less motion asked for: a test then neither waits for an animation before
   // it can click, nor finds things halfway. Those of an animation ask for it (`showMotion`).
   contextOptions: { reducedMotion: "reduce" },
-  launchOptions: browserLaunchOptions(testBrowserName, process.platform, process.arch),
+  launchOptions: browserLaunchOptions(
+    testBrowserName,
+    process.platform,
+    process.arch,
+    process.env["KUSHI_CHROMIUM_PATH"],
+  ),
 });
 
 export default defineConfig({

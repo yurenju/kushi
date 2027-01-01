@@ -279,6 +279,7 @@ stage_token() {
   note "舊版介面叫 Workers Scripts → Edit，現在標成 Legacy，不要選它。"
   step "再加兩列：Workers KV Storage 選 Edit、Workers R2 Storage 選 Edit（OAuth 的 KV 與附件的 R2）。"
   step "如果找得到 Account Settings，再加一列 Read。"
+  step "再加一個範圍是 zone 的 policy，只選 yurenju.me，勾 Workers Routes 的 Edit。少了它，部署會停在設定 kushi.yurenju.me 那一步。"
   step "Account Resources 選 Include → 剛剛那個帳號，不要選 All accounts。"
   step "Continue to summary → Create Token，複製 token（只會顯示這一次）。"
   ask_secret CLOUDFLARE_API_TOKEN "貼上 API token（輸入不會顯示）："
@@ -371,7 +372,7 @@ stage_deploy() {
     say "部署成功、Worker 建立之後，把 token 降回最小權限："
     open_url "https://dash.cloudflare.com/?to=/:account/api-tokens"
     step "編輯「kushi GitHub Actions」，取消 Workers 的 Admin，再加一個 policy：範圍選 Specified Workers 和 kushi，勾 Workers 的 Editor。"
-    note "KV Storage 與 R2 Storage 的 Edit 留著。只改權限的話 token 的值不變，GitHub secret 不用重設。"
+    note "KV Storage、R2 Storage 與 Workers Routes 的 Edit 留著。只改權限的話 token 的值不變，GitHub secret 不用重設。"
     if ! confirm "已經降回 Editor 了嗎？"; then
       SKIPPED+=("把 Cloudflare token 的 Workers 從 Admin 降回 Editor（只限 kushi）")
     fi

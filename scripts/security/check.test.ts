@@ -67,6 +67,7 @@ const DEPLOY = token("kushi GitHub Actions", [
   "Individual Workers Editor",
   "Workers KV Storage Write",
   "Workers R2 Storage Write",
+  "Workers Routes Write",
 ]);
 
 /** What Cloudflare gives as `result`, by path in the account. */

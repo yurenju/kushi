@@ -124,11 +124,11 @@ Kushi 用自己的[雲端環境](https://code.claude.com/docs/en/cloud-environme
 | Network access         | Limited                                                             | 只連得到列出來的主機                                                                                                                 |
 | Allow package managers | 不勾                                                                | 預設的清單有 `*.amazonaws.com`、`storage.googleapis.com` 這種誰都能放資料的主機，資料可以從那裡流出去                                |
 | Allowed domains        | `registry.npmjs.org`                                                | `pnpm install`、Corepack 下載 pnpm、`pnpm audit`                                                                                     |
-|                        | `cdn.playwright.dev`、`playwright.download.prss.microsoft.com`      | 瀏覽器測試用的 Chromium 和 Firefox                                                                                                   |
+|                        | `cdn.playwright.dev`、`playwright.download.prss.microsoft.com`      | 瀏覽器測試用的 Firefox                                                                                                               |
 |                        | `kushi.yurenju.me`                                                  | `pnpm diagnostics` 讀 source map，把 stack 換回原始碼。攻擊測試只在本機跑，不對它做                                                  |
 | Network secrets        | host `api.cloudflare.com`，只有 Workers Observability Read 的 token | 查診斷紀錄，見 [agents/diagnostics.md](agents/diagnostics.md)。token 留在 session 外面，agent 讀不到值                               |
 | Environment variables  | `CLOUDFLARE_ACCOUNT_ID`、`KUSHI_LOGS_TOKEN=network-secret`          | 查診斷紀錄。第一個不是秘密，第二個是佔位值。每個 session 都讀得到環境變數，真的 token 不要放這裡                                     |
-|                        | `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw`                                  | 容器裝好的 Chromium 不是 repo 要的版本                                                                                               |
+|                        | `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw`                                  | Firefox 裝在這裡。預設的目錄不一定寫得進去                                                                                           |
 | Setup script           | 見下面                                                              | repo 要 Node 24，容器預設是 22；pnpm 的版本由 `package.json` 決定。瀏覽器的版本跟著 repo 變，所以不在這裡裝，照 `CLAUDE.md` 的步驟裝 |
 
 Setup script（放進 `/root/.local/bin`，因為它在 PATH 裡排在預設的 Node 22 前面）：
@@ -139,6 +139,7 @@ ln -sf /opt/node24/bin/node /root/.local/bin/node
 /opt/node24/bin/corepack enable --install-directory /root/.local/bin pnpm
 ```
 
+- Playwright 的 Chromium 在這裡裝不起來，因為它的下載會轉到 `storage.googleapis.com`。那是誰都能放資料的主機，所以不開放（2027-01-01 決定）。瀏覽器測試改用容器裝好的 Chromium：`KUSHI_CHROMIUM_PATH=/opt/pw-browsers/chromium_headless_shell`，repo 指定的版本由 CI 跑。Firefox 裝得起來。
 - GitHub 不用列：session 經過 Anthropic 的 GitHub proxy 連到專案設定的 repo，憑證留在外面。
 - 部署的 token、檢查用的 token 和 1Password 都不放進雲端環境。
 - 環境在專案的 Project settings → Environment 選，只有新的討論串會用到。

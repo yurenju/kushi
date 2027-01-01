@@ -102,6 +102,15 @@ test("Chromium on Windows on ARM runs in the installed Edge, elsewhere in Playwr
   expect(browserLaunchOptions("chromium", "linux", "x64")).toEqual({});
 });
 
+test("KUSHI_CHROMIUM_PATH runs Chromium from that file, and leaves Firefox alone", () => {
+  const path = "/opt/pw-browsers/chromium";
+  expect(browserLaunchOptions("chromium", "linux", "x64", path)).toEqual({ executablePath: path });
+  expect(browserLaunchOptions("chromium", "linux", "x64", "")).toEqual({});
+  expect(browserLaunchOptions("firefox", "linux", "x64", path)).toEqual(
+    browserLaunchOptions("firefox", "linux", "x64"),
+  );
+});
+
 test("KUSHI_EXPECT_RED gives up on a missing element after 1 second; otherwise nothing changes", () => {
   expect(redRunOptions("1")).toEqual({ actionTimeout: 1_000 });
   expect(redRunOptions(undefined)).toEqual({});

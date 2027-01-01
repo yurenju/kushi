@@ -23,5 +23,6 @@ export const EXPECTED = {
     "Individual Workers Editor",
     "Workers KV Storage Write",
     "Workers R2 Storage Write",
+    "Workers Routes Write",
   ],
 } as const;

@@ -6,11 +6,13 @@
 // hands, and the whole grant ends (spec #146, user story 19).
 import type { GrantSummary, OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { Env } from "../env.ts";
+import { type GrantEnd, logGrantEnded, logRefused } from "../diagnostics/request-log.ts";
 import { type AsyncResult, err, fromPromise, ok } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { browserOnSystem, deviceNameOf } from "@kushi/core/sync/device-name.ts";
 import { accounts } from "../auth/session.ts";
-import { OAUTH_ROUTES, oauthHelpers } from "./provider.ts";
+import { providerGrants } from "./grant-lifetime.ts";
+import { OAUTH_ROUTES, oauthHelpers, type OnRefused } from "./provider.ts";
 import { sha256Hex } from "../sha256.ts";
 
 /**
@@ -26,15 +28,20 @@ export const grantOf = (token: string): { id: string; accountId: string } | unde
 /**
  * Ends a grant: the provider revokes its tokens, the account forgets it, and
  * its live connections close, as a socket already open never shows a token
- * again.
+ * again. `request` is the one that ends it, and the log says why, unless the
+ * grant had expired and only its remains go.
  */
 const endGrant = async (
+  request: Request,
   env: Env,
   oauth: OAuthHelpers,
   grant: { readonly id: string; readonly accountId: string },
+  reason: GrantEnd,
 ): Promise<void> => {
-  await oauth.revokeGrant(grant.id, grant.accountId);
   const store = accounts(env);
+  const expired = await store.grantExpired(grant.id);
+  await oauth.revokeGrant(grant.id, grant.accountId);
+  if (!expired) logGrantEnded(request, grant.id, reason);
   await store.forgetGrant(grant.id);
   const vaults = await store.vaults(grant.accountId);
   await Promise.all(
@@ -73,9 +80,13 @@ const issuedRefreshToken = async (response: Response): Promise<string | undefine
   return typeof token === "string" ? token : undefined;
 };
 
-/** What the Worker hands requests to: the OAuth provider. */
-export type Provider = {
-  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
+/** The OAuth provider, for one origin. */
+export type OAuth = {
+  /** What the Worker hands a request to; with `onRefused`, which hears why, for that request alone. */
+  readonly provider: (onRefused?: OnRefused) => {
+    fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
+  };
+  readonly helpers: () => OAuthHelpers;
 };
 
 /**
@@ -89,14 +100,15 @@ export type Provider = {
 const revocation = async (
   request: Request,
   env: Env,
-  ctx: ExecutionContext,
-  provider: Provider,
-  oauth: () => OAuthHelpers,
+  oauth: OAuth,
+  answer: () => Promise<Response>,
   token: string,
 ): Promise<Response> => {
   const grant = await accounts(env).grantOfRefreshToken(await sha256Hex(token));
-  const response = await provider.fetch(request, env, ctx);
-  if (response.ok && grant !== undefined) await endGrant(env, oauth(), grant);
+  const response = await answer();
+  if (response.ok && grant !== undefined) {
+    await endGrant(request, env, oauth.helpers(), grant, "signedOut");
+  }
   return response;
 };
 
@@ -105,29 +117,37 @@ const tokenEndpoint = async (
   request: Request,
   env: Env,
   ctx: ExecutionContext,
-  provider: Provider,
-  oauth: () => OAuthHelpers,
+  oauth: OAuth,
 ): Promise<Response> => {
+  const answer = (): Promise<Response> =>
+    oauth.provider((reason) => logRefused(request, reason)).fetch(request, env, ctx);
   const form = await formOf(request);
   const grantType = form?.get("grant_type");
   const givenBack = form?.get("token");
   if (!grantType && typeof givenBack === "string") {
-    return revocation(request, env, ctx, provider, oauth, givenBack);
+    return revocation(request, env, oauth, answer, givenBack);
   }
   const presented = grantType === "refresh_token" ? form?.get("refresh_token") : undefined;
   const presentedHash = typeof presented === "string" ? await sha256Hex(presented) : null;
   const store = accounts(env);
+  const named = typeof presented === "string" ? grantOf(presented) : undefined;
+  // Asked before the grant is forgotten, and used when the provider refuses:
+  // KV drops a grant as it expires, and the provider then finds none.
+  const expired = named !== undefined && (await store.grantExpired(named.id));
 
   if (presentedHash !== null) {
     const stolen = await store.retiredRefreshToken(presentedHash);
     if (stolen !== undefined) {
-      await endGrant(env, oauth(), stolen);
+      await endGrant(request, env, oauth.helpers(), stolen, "reused");
       // The provider now answers invalid_grant itself, with its CORS headers.
-      return provider.fetch(request, env, ctx);
+      const refused = await answer();
+      if (expired) logRefused(request, "refresh_token_expired");
+      return refused;
     }
   }
 
-  const response = await provider.fetch(request, env, ctx);
+  const response = await answer();
+  if (!response.ok && expired) logRefused(request, "refresh_token_expired");
   if (!response.ok || (grantType !== "refresh_token" && grantType !== "authorization_code")) {
     return response;
   }
@@ -148,14 +168,13 @@ export const trackGrants = async (
   request: Request,
   env: Env,
   ctx: ExecutionContext,
-  provider: Provider,
-  oauth: () => OAuthHelpers,
+  oauth: OAuth,
 ): Promise<Response> => {
   const url = new URL(request.url);
   if (url.pathname === OAUTH_ROUTES.token && request.method === "POST") {
-    return tokenEndpoint(request, env, ctx, provider, oauth);
+    return tokenEndpoint(request, env, ctx, oauth);
   }
-  const response = await provider.fetch(request, env, ctx);
+  const response = await oauth.provider().fetch(request, env, ctx);
   const token = isResource(url.pathname) ? bearer(request) : undefined;
   const grant = token === undefined ? undefined : grantOf(token);
   if (grant !== undefined && response.status !== 401) {
@@ -195,13 +214,7 @@ export const accountGrants = async (
   oauth: OAuthHelpers,
   accountId: string,
 ): Promise<GrantView[]> => {
-  const grants: GrantSummary[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await oauth.listUserGrants(accountId, cursor === undefined ? {} : { cursor });
-    grants.push(...page.items);
-    cursor = page.cursor;
-  } while (cursor !== undefined);
+  const grants = await providerGrants(oauth, accountId);
   const lastUsed = await accounts(env).grantsLastUsed(accountId);
   return grants
     .map((grant): GrantView => ({
@@ -237,8 +250,9 @@ export class GrantNotFound {
   constructor(readonly grantId: string) {}
 }
 
-/** Revokes one of the account's grants: its tokens stop working at once. */
+/** Revokes one of the account's grants, as `request` asks: its tokens stop working at once. */
 export const revokeGrant = async (
+  request: Request,
   env: Env,
   oauth: OAuthHelpers,
   accountId: string,
@@ -246,7 +260,7 @@ export const revokeGrant = async (
 ): AsyncResult<void, GrantNotFound> => {
   const grants = await accountGrants(env, oauth, accountId);
   if (!grants.some((grant) => grant.id === grantId)) return err(new GrantNotFound(grantId));
-  await endGrant(env, oauth, { id: grantId, accountId });
+  await endGrant(request, env, oauth, { id: grantId, accountId }, "revoked");
   return ok(undefined);
 };
 

@@ -289,7 +289,7 @@ const signedInRoute = async (
   }
   const grant = /^DELETE \/auth\/grants\/([\w-]+)$/.exec(route);
   if (grant?.[1] !== undefined) {
-    const revoked = await revokeGrant(env, oauth, account.id, grant[1]);
+    const revoked = await revokeGrant(request, env, oauth, account.id, grant[1]);
     return match(revoked, {
       Ok: () => reply(200, {}),
       Err: () => problem(404, t(authRoutesMessages.noGrant)),

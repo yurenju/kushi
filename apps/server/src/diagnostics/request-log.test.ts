@@ -16,7 +16,18 @@ import { apiPaths } from "@kushi/core/sync/http-server-vault.ts";
 import { call, createIntegrationKey } from "../access/testing.ts";
 import handler from "../index.ts";
 import { mcpClient, parsed, registerMcpClient, TASK } from "../mcp/testing.ts";
-import { authorize, type Browser, createVault, ORIGIN, signedInOwner } from "../oauth/testing.ts";
+import {
+  APP,
+  authorize,
+  type Browser,
+  createVault,
+  exchange,
+  giveBack,
+  ORIGIN,
+  refresh,
+  refreshed,
+  signedInOwner,
+} from "../oauth/testing.ts";
 import { captureLog } from "./testing.ts";
 
 let owner: Browser;
@@ -31,6 +42,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const create = (path: string, content = "內容", headers: Record<string, string> = {}) =>
@@ -234,7 +246,7 @@ describe("a request to the API", () => {
 });
 
 describe("signing in and granting access", () => {
-  test("have only their kind, status and duration", async () => {
+  test("have only their kind, status and duration, and why a token was refused", async () => {
     const log = captureLog();
     await owner.get("/login?next=%2Faccount");
     await owner.get("/auth/account");
@@ -255,10 +267,56 @@ describe("signing in and granting access", () => {
     const envelope = ["_tag", "id", "at", "source", "environment", "operation"];
     for (const event of events) {
       expect(Object.keys(event).toSorted()).toEqual(
-        [...envelope, "route", "status", "durationMs"].toSorted(),
+        [
+          ...envelope,
+          "route",
+          "status",
+          "durationMs",
+          ...(event.route === "token" ? ["refused"] : []),
+        ].toSorted(),
       );
     }
     expect(log.lines.join("\n")).not.toMatch(/secret|someone|next/);
+  });
+
+  test("a refresh refused as its grant expired says so, also once KV has dropped the grant", async () => {
+    const tokens = await authorize(owner, { access: "read", vaults: "all" });
+    const [account, grant] = tokens.refresh_token.split(":");
+    const log = captureLog();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 24 * 60 * 60 * 1000 });
+
+    await refresh(APP, tokens.refresh_token);
+    await env.OAUTH_KV.delete(`grant:${account}:${grant}`);
+    await refresh(APP, tokens.refresh_token);
+
+    const expired = { route: "token", status: 400, refused: "refresh_token_expired" };
+    expect(await log.settled(2)).toMatchObject([expired, expired]);
+  });
+
+  test("other refusals have their own reasons, and a token given has none", async () => {
+    const tokens = await authorize(owner, { access: "read", vaults: "all" });
+    const log = captureLog();
+
+    const { refresh_token: next } = await refreshed(APP, tokens.refresh_token);
+    await refresh(APP, `${next}x`);
+    await refresh({ ...APP, clientId: "no-such-client" }, next);
+    await exchange(APP, "account:grant:code", "verifier");
+    await giveBack(APP, next);
+    await refresh(APP, next);
+    // One the log has no word for.
+    await worker.default.fetch(`${ORIGIN}/oauth/token`, { method: "POST", body: "{}" });
+
+    const events = await log.settled(7);
+    expect(events.map((event) => event.refused)).toEqual([
+      undefined,
+      "refresh_token_mismatch",
+      "client_not_found",
+      "grant_not_found",
+      undefined,
+      "grant_not_found",
+      "other",
+    ]);
+    expect(log.lines.join("\n")).not.toContain(next);
   });
 });
 

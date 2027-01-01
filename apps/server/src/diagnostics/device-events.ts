@@ -21,7 +21,7 @@ export const isDeviceEvents = (path: string): boolean =>
 /**
  * Logs the events in the body, a `DiagnosticsBody` a device that may read
  * `vault` sent. Left out are those of a kind this server does not know, those
- * that say they are the server's own, and those more than seven days old by
+ * that say they are the server's own or are of a kind only it records, and those more than seven days old by
  * the device's own clock, which may be wrong. Each is logged as about
  * `vault`, whatever it says, with when it was sent and received.
  */
@@ -45,7 +45,8 @@ export const deviceEvents = async (request: Request, vault: string): Promise<Res
   }
   const receivedAt = Date.now();
   for (const event of parseSentEvents(events)) {
-    if (event.source === "server" || event._tag === "ServerRequest") continue;
+    if (event.source === "server") continue;
+    if (event._tag === "ServerRequest" || event._tag === "GrantEnded") continue;
     if (event.at < sentAt - EVENT_AGE_MS) continue;
     logEvent({ ...event, vault: diagnosticId(vault), sentAt, receivedAt });
   }

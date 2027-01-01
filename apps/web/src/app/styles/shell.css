@@ -650,6 +650,13 @@ p.breadcrumb,
   }
 }
 
+/* Over the commands, in the phone layout: 命令. */
+.quick-switcher-heading {
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  font: var(--ui-group);
+  color: var(--ink-muted);
+}
+
 .quick-switcher-status {
   margin: var(--space-2);
   color: var(--ink-muted);

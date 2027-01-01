@@ -150,7 +150,7 @@ type QuickSwitcherProps = {
  * Deleting the `>` goes back to notes, typing one goes to commands.
  *
  * In the phone layout it is search (搜尋), over the whole window above the
- * keyboard: 取消 at the box's right and the system's back close it too.
+ * keyboard, and with no `>` finds commands too, listed under 命令 after the notes: 取消 at the box's right and the system's back close it too.
  */
 export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const { opening, commands, onClose } = props;
@@ -209,10 +209,17 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const shown: Shown =
     files === undefined ? { _tag: "Listing" } : { _tag: "Found", notes: found() };
   const notes = shown._tag === "Found" ? shown.notes : [];
-  const foundCommands: readonly FoundCommand[] =
+  /** What of the query names a command; undefined while it is for notes alone. A phone's one box finds both. */
+  const forCommands =
     mode === "commands"
-      ? findCommands(listedCommands(commands), query.slice(COMMAND_PREFIX.length), commandTitle)
-      : [];
+      ? query.slice(COMMAND_PREFIX.length)
+      : phone && query.trim() !== ""
+        ? query
+        : undefined;
+  const foundCommands: readonly FoundCommand[] =
+    forCommands === undefined
+      ? []
+      : findCommands(listedCommands(commands), forCommands, commandTitle);
   // Not while a token is looked for: Enter right after pasting it would create a note.
   const creating =
     mode === "notes" && byToken._tag !== "Searching" && ofToken.length === 0
@@ -220,8 +227,9 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
       : undefined;
   /** Where the created note goes, when the create row can be chosen. */
   const creatable = creating?.path._tag === "Ok" ? creating.path.value : undefined;
-  const choices =
-    mode === "commands" ? foundCommands.length : notes.length + (creatable === undefined ? 0 : 1);
+  /** The row that creates a note is after the notes and the commands. */
+  const creates = notes.length + foundCommands.length;
+  const choices = creates + (creatable === undefined ? 0 : 1);
   const activeIndex = Math.max(0, Math.min(active, choices - 1));
   const chosen = activeIndex < choices ? activeIndex : undefined;
   const optionId = (index: number) => `${ids}-option-${index}`;
@@ -256,16 +264,13 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
     runnable(commands, command)?.();
   };
 
-  /** Runs the command at `index`, or opens the note there, or creates one from the row after them; a note `beside` the pane in use. */
+  /** Opens the note at `index`, or runs the command there, or creates a note from the row after them; a note `beside` the pane in use. */
   const choose = (index: number | undefined, beside = false) => {
     if (index === undefined) return;
-    if (mode === "commands") {
-      const command = foundCommands[index]?.command;
-      if (command !== undefined) run(command);
-      return;
-    }
     const note = notes[index];
+    const command = foundCommands[index - notes.length]?.command;
     if (note !== undefined) openAt(note.target.path, beside);
+    else if (command !== undefined) run(command);
     else if (creatable !== undefined) void create(creatable, beside);
   };
 
@@ -333,25 +338,6 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
         aria-label={t(MODES[mode].list)}
         className="quick-switcher-list"
       >
-        {foundCommands.map(({ command, titleMatches }, index) => {
-          const shortcut = shortcutLabel(command, platform());
-          return (
-            <li
-              key={command}
-              id={optionId(index)}
-              role="option"
-              className="quick-switcher-option"
-              aria-selected={index === chosen}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => run(command)}
-            >
-              <span className="quick-switcher-name">
-                <Marked text={commandTitle(command)} ranges={titleMatches} />
-              </span>
-              {shortcut !== "" && <span className="quick-switcher-shortcut">{shortcut}</span>}
-            </li>
-          );
-        })}
         {notes.map((note, index) => (
           <li
             key={note.target.path}
@@ -392,15 +378,40 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             <FoundPlace className="quick-switcher-folder" path={path} spaced={phone} />
           </li>
         ))}
+        {mode === "notes" && foundCommands.length > 0 && (
+          <li role="presentation" className="quick-switcher-heading">
+            {t(quickSwitcherMessages.commandsHeading)}
+          </li>
+        )}
+        {foundCommands.map(({ command, titleMatches }, row) => {
+          const index = notes.length + row;
+          const shortcut = shortcutLabel(command, platform());
+          return (
+            <li
+              key={command}
+              id={optionId(index)}
+              role="option"
+              className="quick-switcher-option"
+              aria-selected={index === chosen}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => run(command)}
+            >
+              <span className="quick-switcher-name">
+                <Marked text={commandTitle(command)} ranges={titleMatches} />
+              </span>
+              {shortcut !== "" && <span className="quick-switcher-shortcut">{shortcut}</span>}
+            </li>
+          );
+        })}
         {creating !== undefined && (
           <li
-            id={optionId(notes.length)}
+            id={optionId(creates)}
             role="option"
             className="quick-switcher-option quick-switcher-create"
-            aria-selected={chosen === notes.length}
+            aria-selected={chosen === creates}
             aria-disabled={creatable === undefined}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => choose(notes.length)}
+            onClick={() => choose(creates)}
           >
             <span className="quick-switcher-name">
               {t(quickSwitcherMessages.create, { name: creating.name })}

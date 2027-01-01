@@ -228,8 +228,8 @@ export const TaskDescription = (props: {
         t(readOnly || reading ? tasksMessages.noDescription : tasksMessages.addDescription)
       }
       onFocus={() => {
-        // Read, it has the focus for its keys to scroll.
-        if (view.current?.element.isContentEditable === true) props.onFocus?.();
+        // Read (閱讀), it has the focus only for its keys to scroll.
+        if (view.current?.element.hasAttribute("data-reading") !== true) props.onFocus?.();
       }}
       onMouseDown={(event: MouseEvent) => {
         // Beside or under the text is the text's too.

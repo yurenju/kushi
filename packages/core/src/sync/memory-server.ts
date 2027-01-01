@@ -356,7 +356,8 @@ export const createMemoryServerVault = (
 
   /**
    * Forgets what is kept no longer: the trash and the old versions of
-   * attachments, canvases and the task store past 30 days, and the changes and reports past 90.
+   * attachments, canvases and the task store past 30 days, every version of a
+   * file that left the trash, and the changes and reports past 90.
    */
   const purge = () => {
     forgetOldChanges();
@@ -372,6 +373,7 @@ export const createMemoryServerVault = (
             (version.text && !(version.passing && forgetsOldText(path))),
         ),
       );
+      if (!files.has(path) && !trash.some((entry) => entry.path === path)) history.delete(path);
     }
   };
 
@@ -400,6 +402,8 @@ export const createMemoryServerVault = (
       title: text ? titleOfBytes(content) : null,
     };
     const over = files.get(path)?.hash;
+    // What a file here before left behind is not this one's.
+    if (over === undefined && history.has(path)) purge();
     files.set(path, file);
     remember(path, over, file, device, fresh);
     return file;
@@ -482,6 +486,7 @@ export const createMemoryServerVault = (
 
   /** Moves everything at or inside `from` to `to`, logged as one move by `actor`. */
   const moveEntries = (from: NotePath, to: NotePath, folder: boolean, actor: ActivityActor) => {
+    purge();
     for (const [path, file] of [...files].filter(([each]) => isWithin(each, from))) {
       files.delete(path);
       files.set(movedAlong(path, from, to), file);
@@ -719,12 +724,13 @@ export const createMemoryServerVault = (
         const place = placeFor(entry.path);
         if (place._tag === "Err") return place;
         addFolders(place.value, actor);
-        trash = trash.filter((each) => each !== entry);
         const { path } = entry;
         const written = writtenOf(
           path,
           store(path, entry.content, device, true, clock(), entry.text),
         );
+        // Only now: in neither place, the file would leave its history behind.
+        trash = trash.filter((each) => each !== entry);
         logged({ type: "create", entry: { kind: "file", path, ...written } }, actor);
         return ok({ path, ...written });
       },

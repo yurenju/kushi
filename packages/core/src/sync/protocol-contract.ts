@@ -1007,6 +1007,47 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       );
     });
 
+    test("a file that left the trash leaves no history to what is put at its path next", async () => {
+      const server = await open({ files: {} });
+      const moved = notePath("c.md");
+      for (const path of ["a.md", "b.md"]) {
+        unwrap(await server.create(notePath(path), bytes("秘密")));
+        unwrap(await server.deleteFile(notePath(path), await versionAt(server, path)));
+      }
+      unwrap(await server.create(moved, bytes("搬來的")));
+      await later(31 * DAY);
+
+      unwrap(await server.create(notePath("a.md"), bytes("新的")));
+      unwrap(await server.move(moved, notePath("b.md"), { links: "keep" }));
+
+      expect(await versionTexts(server, "a.md")).toEqual(["新的"]);
+      expect(await versionTexts(server, "b.md")).toEqual(["搬來的"]);
+    });
+
+    test("a file deleted and put back at its path keeps the history there", async () => {
+      const server = await open({ files: {} });
+      unwrap(await server.create(notePath("a.md"), bytes("一")));
+      unwrap(await server.deleteFile(notePath("a.md"), await versionAt(server, "a.md")));
+      unwrap(await server.create(notePath("a.md"), bytes("二")));
+      await later(31 * DAY);
+      await writeText(server, "a.md", "三");
+      expect(await versionTexts(server, "a.md")).toEqual(["三", "二", "一"]);
+    });
+
+    test("a file in the trash keeps its history when a folder made at its path moves", async () => {
+      const server = await open({ files: {} });
+      unwrap(await server.create(notePath("a.md"), bytes("一")));
+      unwrap(await server.deleteFile(notePath("a.md"), await versionAt(server, "a.md")));
+      unwrap(await server.createFolder(notePath("a.md")));
+      unwrap(await server.move(notePath("a.md"), notePath("b.md"), { links: "keep" }));
+      await later(DAY);
+
+      const [trashed] = unwrap(await server.trash());
+      unwrap(await server.restoreTrashed(trashed?.id ?? panic("nothing in the trash")));
+
+      expect(await versionTexts(server, "a.md")).toEqual(["一", "一"]);
+    });
+
     test("a file in the trash keeps its history where it was when the folder it was in moves", async () => {
       const server = await open({ files: { "旅行/b.md": "留著" } });
       unwrap(await server.create(notePath("旅行/a.md"), bytes("一")));

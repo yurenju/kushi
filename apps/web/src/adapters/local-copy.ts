@@ -1365,7 +1365,7 @@ export const localCopyAdapter = (
 
   /**
    * NoteTooLarge for a canvas (白板) over a note's limit, which Kushi only
-   * reads: synced, each save of it would stay on the server for good
+   * reads: synced, each save of it would stay on the server for months
    * (`exceededEditLimit`). A note that large is written and listed as left
    * unsynced, and what another program writes syncs whatever its size.
    */

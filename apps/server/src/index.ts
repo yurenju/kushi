@@ -11,7 +11,7 @@ import { keyRequest } from "./access/key-requests.ts";
 import { authPage } from "./auth/pages.ts";
 import { authRoute } from "./auth/routes.ts";
 import { loggingRequest } from "./diagnostics/request-log.ts";
-import { cleanupObject } from "./cleanup/cleanup-object.ts";
+import { cleanupObject } from "./cleanup/claim.ts";
 import type { Env } from "./env.ts";
 import { answeringOwnDocuments, clientDocument } from "./oauth/clients.ts";
 import { authorizePage } from "./oauth/consent.ts";

@@ -12,6 +12,7 @@ import { type ErrorBody, HASH_HEADER } from "@kushi/core/sync/http-server-vault.
 import { isKeptAsText, mayKeepText } from "@kushi/core/sync/kept-text.ts";
 import { exceededLimit, SIZE_LIMITS, type SizeLimits } from "@kushi/core/sync/limits.ts";
 import type { ContentHash, Written } from "@kushi/core/sync/protocol.ts";
+import { claimAttachment } from "../cleanup/claim.ts";
 import type { Env } from "../env.ts";
 import { sha256Hex } from "../sha256.ts";
 import type { Outcome, StoredContent, VaultObject } from "../vault/vault-object.ts";
@@ -119,8 +120,9 @@ export const storeUpload = async (
       ? vault.create(path, content, actor, landing.conflictOf)
       : vault.write(path, content, landing.expected, actor);
   }
-  const bucket = env.ATTACHMENTS;
-  if ((await bucket.head(hash)) === null) await bucket.put(hash, content, { sha256: hash });
+  if (!(await claimAttachment(env, hash))) {
+    await env.ATTACHMENTS.put(hash, content, { sha256: hash });
+  }
   return landAttachment(vault, path, hash, landing, actor);
 };
 
@@ -156,9 +158,8 @@ const streamAttachment = async (
   hash: ContentHash,
   length: number,
 ): Promise<Outcome<null>> => {
-  const bucket = env.ATTACHMENTS;
   const mismatch = refused({ error: "hash_mismatch" });
-  if ((await bucket.head(hash)) !== null) {
+  if (await claimAttachment(env, hash)) {
     return (await digestOf(body)).hash === hash ? { _tag: "Ok", value: null } : mismatch;
   }
   const digest = new crypto.DigestStream("SHA-256");
@@ -182,7 +183,7 @@ const streamAttachment = async (
     .pipeTo(sized.writable)
     .catch(() => undefined);
   const put = await fromPromise(
-    () => bucket.put(hash, sized.readable, { sha256: hash }),
+    () => env.ATTACHMENTS.put(hash, sized.readable, { sha256: hash }),
     (cause) => cause,
   );
   await piped;

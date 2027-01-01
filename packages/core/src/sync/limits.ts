@@ -59,7 +59,7 @@ export const exceededLimit = (
  * The limit `content`, which Kushi's own editor writes at `path`, is over.
  * As `exceededLimit`, but a canvas (白板) is held to a note's limit too: a
  * larger one the server keeps as an attachment, where every save of the many
- * drawing makes would stay for good. One that large is only read.
+ * drawing makes would stay for months. One that large is only read.
  */
 export const exceededEditLimit = (
   path: string,

@@ -267,7 +267,8 @@ describe("a vault restored", () => {
     expect(await vaultOf(id).list()).toEqual(before);
     expect(await vaultOf(id).history(notePath("note.md"))).toMatchObject({ value: [{}] });
     expect(await vaultOf(id).trash()).toMatchObject([{ path: "old.png" }]);
-    expect(await clean()).toMatchObject({ unused: 0 });
+    expect(await clean()).toMatchObject({ unused: 0, versions: 0 });
+    expect(await vaultOf(id).trash()).toMatchObject([{ path: "old.png" }]);
 
     // 30 days on, what was in the trash before is forgotten as ever.
     token = await later(30 * DAY + 1);
@@ -342,7 +343,7 @@ describe("30 days after it was deleted", () => {
     expect(await clean()).toMatchObject({ purged: 0, unused: 1 });
 
     await later(30 * DAY);
-    expect(await clean()).toMatchObject({ unused: 1, due: 1 });
+    expect(await clean()).toMatchObject({ unused: 1, due: 1, deleted: 1 });
   });
 
   test("the only vault deleted, the cleanup still goes through the attachments", async () => {
@@ -351,6 +352,6 @@ describe("30 days after it was deleted", () => {
     await put(id, "picture.png", "a picture");
     await remove(id);
     await later(30 * DAY);
-    expect(await clean()).toMatchObject({ outcome: "found", vaults: 0, purged: 1, unused: 1 });
+    expect(await clean()).toMatchObject({ outcome: "done", vaults: 0, purged: 1, unused: 1 });
   });
 });

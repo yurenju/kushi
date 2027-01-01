@@ -69,7 +69,7 @@ export const startsNewVersion = (
 /**
  * Whether the old versions of the file at `path` are kept only as long as an
  * attachment's (`KEPT_MS`), though they are text: those of the files Kushi
- * itself writes again and again. A note's stay for good, also once it is
+ * itself writes again and again. A note's stay as long as the file, also once it is
  * renamed to such a file: only versions saved while it was one (`passing`) go.
  */
 export const forgetsOldText = (path: string): boolean => path === taskStorePath || isCanvas(path);

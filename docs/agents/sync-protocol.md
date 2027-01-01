@@ -76,7 +76,7 @@ MCP 的工具（`apps/server/src/mcp/`）不走 HTTP，直接呼叫 Durable Obje
 
 - `files.text` 有文字的不一定是筆記：任務檔案和 Canvas（`.canvas`）的文字也存在這裡（`sync/kept-text.ts` 的 `isKeptAsText`），改了檔名的檔案也會帶著它。只給筆記的功能（搜尋、連結、批次讀取）要用路徑判斷（`isNote`、SQL 的 `A_NOTE`），不能只看有沒有文字。反過來，`text` 是 `null` 的 Canvas 也存在：改版前寫入的、超過筆記上限的、不是 UTF-8 的，內容在 R2。
 - 連結索引（`links` 表）只記每篇筆記的連結寫了哪些**名稱**（`linkNameOf`），不記指到哪個檔案。所以 `mayLinkTo` 回答的是候選，可能比真的連到的多：由 client 讀候選的文字、照自己的檔案清單判斷（`notesLinkingTo`），它那邊還沒同步的新增、改名、刪除才會算對。
-- 任務檔案和 Canvas 雖然是文字，舊版本只留 30 天（`sync/history.ts` 的 `forgetsOldText`，SQL 的 `PASSES`）。看的是版本存下時的路徑，記在 `history.passing`，加上現在的路徑：筆記改名成 Canvas，之前的版本照樣永遠留著；Canvas 改名成筆記，之後也不再過期。
+- 任務檔案和 Canvas 雖然是文字，舊版本只留 30 天（`sync/history.ts` 的 `forgetsOldText`，SQL 的 `PASSES`）。看的是版本存下時的路徑，記在 `history.passing`，加上現在的路徑：筆記改名成 Canvas，之前的版本照樣跟著檔案留著；Canvas 改名成筆記，之後也不再過期。檔案離開垃圾桶時，它所有的歷史一起刪掉（SQL 的 `LEFT_BEHIND`）；那個路徑現在有檔案，或垃圾桶裡還有從那裡刪除的檔案時不刪。
 - `move` 改寫連結時可能要等 R2（讀 Canvas、存超過上限的改寫結果），所以它試一次、缺什麼就去拿、再從頭試一次：每一次都在同一個 transaction 裡重新檢查版本並完成所有修改，等待的時候沒有任何東西改到一半。
 - 寫入變更紀錄都經過 `log()`。只有伺服器自己要用的欄位（例如 `delete` 的 `kind`）可以放進存下來的 JSON，`changesSince` 和即時推送用 `parseChangeEvent` 讀回存下來的 JSON，只留協定的欄位，所以這種欄位不能和協定的欄位同名。
 - 新的資料要跟變更紀錄和回報一樣只留 90 天（見 ADR 0016）時，清理加進 `forgetOldChanges`：定期的 `purge` 會呼叫它，讀變更紀錄和活動紀錄前也會，只加進 `purge` 的話讀取時會讀到過期的資料。

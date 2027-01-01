@@ -18,9 +18,12 @@ import { refusal } from "./answers.ts";
 
 const TYPE = "image/webp";
 
+/** Where R2 keeps thumbnails: below it, a folder for each way of making them. */
+export const THUMBNAILS = "thumbnails/";
+
 /** Where R2 keeps the thumbnail of the image `hash`. Another way of making them needs another prefix. */
 const keyOf = (hash: ContentHash) =>
-  `thumbnails/${THUMBNAIL_SIZE}x${THUMBNAIL_SIZE}-cover-webp/${hash}`;
+  `${THUMBNAILS}${THUMBNAIL_SIZE}x${THUMBNAIL_SIZE}-cover-webp/${hash}`;
 
 /** The hash of the image whose thumbnail R2 keeps at `key`, made in this way or another; undefined when `key` is no thumbnail's. */
 export const thumbnailOf = (key: string): ContentHash | undefined =>

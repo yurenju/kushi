@@ -13,9 +13,11 @@ import {
   type Operation,
   OPERATION_HEADER,
   type RecordedPath,
+  type Recorder,
   REQUEST_HEADER,
   SERVER_METHODS,
   type ServerRoute,
+  type TokenRefusal,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import type { Env } from "../env.ts";
@@ -26,11 +28,12 @@ type RequestEvent = NewEvent<"ServerRequest">;
 type Told = Partial<
   Pick<
     RequestEvent,
-    "vault" | "path" | "to" | "tool" | "outcome" | "google" | "events" | "publishing"
+    "vault" | "path" | "to" | "tool" | "outcome" | "google" | "events" | "publishing" | "refused"
   >
 >;
 
 type Answering = {
+  readonly recorder: Recorder;
   readonly operation: Operation<"ServerRequest">;
   /** What the handlers told of the request so far. */
   told: Told;
@@ -72,6 +75,26 @@ export const logPublishing = (
   request: Request,
   publishing: NonNullable<Told["publishing"]>,
 ): void => tell(request, { publishing });
+
+/** Tells why the token endpoint refused `request`. */
+export const logRefused = (request: Request, refused: TokenRefusal): void =>
+  tell(request, { refused });
+
+/** Why a grant ended before its time. */
+export type GrantEnd = NewEvent<"GrantEnded">["reason"];
+
+/** Logs, in an event of its own, that `request` ended the grant with the ID `grant`. */
+export const logGrantEnded = (request: Request, grant: string, reason: GrantEnd): void => {
+  const entry = answering.get(request);
+  const id = diagnosticId(grant);
+  if (entry === undefined || id === undefined) return;
+  entry.recorder.record({
+    _tag: "GrantEnded",
+    operation: entry.operation.id,
+    grant: id,
+    reason,
+  });
+};
 
 type Callback = (...args: unknown[]) => unknown;
 const isCallback = (value: unknown): value is Callback => typeof value === "function";
@@ -118,7 +141,7 @@ const routeOf = (path: string): ServerRoute => {
   return path === "/account" || path.startsWith("/auth/") ? "account" : "app";
 };
 
-/** The routes of which only the kind, the status and the duration are logged; and for MCP, the tool. */
+/** The routes of which only the kind, the status and the duration are logged; for MCP, the tool; and for `token`, why it was refused. */
 const BARE: ReadonlySet<ServerRoute> = new Set([
   "sign-in",
   "account",
@@ -145,10 +168,11 @@ export const loggingRequest = async (
   if (isDeviceEvents(pathname)) return answer();
   const route = routeOf(pathname);
   const isBare = BARE.has(route);
-  const operation = serverRecorder(env, ctx).start("ServerRequest", {
+  const recorder = serverRecorder(env, ctx);
+  const operation = recorder.start("ServerRequest", {
     operation: isBare ? undefined : diagnosticId(request.headers.get(OPERATION_HEADER)),
   });
-  const entry: Answering = { operation, told: {}, running: undefined };
+  const entry: Answering = { recorder, operation, told: {}, running: undefined };
   answering.set(request, entry);
   if (route !== "vaults" && API_ROUTES.some((each) => each === route)) operation.step("authorize");
   const end = (status: number): void =>

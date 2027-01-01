@@ -24,6 +24,7 @@ import {
   type PasskeyAlgorithm,
 } from "./algorithms.ts";
 import { ACCOUNT_MIGRATIONS } from "./account-migrations.ts";
+import { grantExpiry } from "../oauth/grant-lifetime.ts";
 import { sha256Hex } from "../sha256.ts";
 import { type Ability, type Reach, reachedVaults } from "../access/access.ts";
 import {
@@ -679,7 +680,7 @@ export class AccountObject extends DurableObject {
 
   // OAuth grants ---------------------------------------------------------
   // The OAuth provider keeps the grants; this keeps what it does not: when
-  // each was last used, and the refresh tokens it has retired.
+  // each began and was last used, and the refresh tokens it has retired.
 
   /**
    * Records that the token endpoint issued the refresh token `issuedHash` for
@@ -690,8 +691,12 @@ export class AccountObject extends DurableObject {
    */
   refreshTokenIssued(grant: GrantRef, presentedHash: string | null, issuedHash: string): void {
     const known = this.sql
-      .exec<{ current_refresh_hash: string; previous_refresh_hash: string | null }>(
-        "SELECT current_refresh_hash, previous_refresh_hash FROM grants WHERE id = ?",
+      .exec<{
+        current_refresh_hash: string;
+        previous_refresh_hash: string | null;
+        started_at: number | null;
+      }>(
+        "SELECT current_refresh_hash, previous_refresh_hash, started_at FROM grants WHERE id = ?",
         grant.id,
       )
       .toArray()[0];
@@ -707,18 +712,61 @@ export class AccountObject extends DurableObject {
         grant.accountId,
       );
     }
+    const now = Date.now();
+    // A code is traded once, as the grant begins.
+    const startedAt = presentedHash === null ? now : (known?.started_at ?? null);
     this.sql.exec(
-      `INSERT INTO grants (id, account_id, current_refresh_hash, previous_refresh_hash, last_used_at)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO grants
+         (id, account_id, current_refresh_hash, previous_refresh_hash, last_used_at, started_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          current_refresh_hash = excluded.current_refresh_hash,
          previous_refresh_hash = excluded.previous_refresh_hash,
-         last_used_at = excluded.last_used_at`,
+         last_used_at = excluded.last_used_at,
+         started_at = excluded.started_at,
+         expires_at = excluded.expires_at`,
       grant.id,
       grant.accountId,
       issuedHash,
       presentedHash,
-      Date.now(),
+      now,
+      startedAt,
+      startedAt === null ? null : grantExpiry(startedAt, now),
+    );
+  }
+
+  /** When the grant began; null when that was not kept yet. */
+  grantStartedAt(grantId: string): number | null {
+    return (
+      this.sql
+        .exec<{ started_at: number | null }>("SELECT started_at FROM grants WHERE id = ?", grantId)
+        .toArray()[0]?.started_at ?? null
+    );
+  }
+
+  /** Keeps when a grant from before that was kept began. */
+  grantStarted(grantId: string, startedAt: number): void {
+    this.sql.exec(
+      "UPDATE grants SET started_at = ? WHERE id = ? AND started_at IS NULL",
+      startedAt,
+      grantId,
+    );
+  }
+
+  /**
+   * Whether the refresh token `hash` is of a grant whose time was up by now.
+   * The provider refuses one in its last minute already.
+   */
+  refreshTokenExpired(hash: string): boolean {
+    return (
+      this.sql
+        .exec(
+          `SELECT 1 FROM grants
+           WHERE (current_refresh_hash = ?1 OR previous_refresh_hash = ?1) AND expires_at <= ?2`,
+          hash,
+          Date.now() + 60_000,
+        )
+        .toArray().length > 0
     );
   }
 

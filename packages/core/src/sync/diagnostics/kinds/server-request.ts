@@ -82,6 +82,37 @@ export const MCP_TOOLS = [
 ] as const;
 
 /**
+ * Why the token endpoint refused a request. The words are the OAuth
+ * provider's own (`internal.reason` of its `onError`), for those that tell
+ * something about a grant or its client; any other is told as "other".
+ */
+export const TOKEN_REFUSALS = [
+  /** The grant was not used for too long, or reached the longest it may last. */
+  "refresh_token_expired",
+  /** There is no such grant, or no longer: a `GrantEnded` may say why. */
+  "grant_not_found",
+  /** The grant is there, and the token is none of its two newest. */
+  "refresh_token_mismatch",
+  "refresh_token_missing",
+  "refresh_token_malformed",
+  /** The grant is another client's. */
+  "client_mismatch",
+  "client_not_found",
+  "client_id_missing",
+  /** The client's metadata document could not be read. */
+  "metadata_resolution_failed",
+  // Trading an authorization code for the first tokens.
+  "code_mismatch",
+  /** The code came a second time; the provider ends the grant. */
+  "code_replayed",
+  "code_verifier_mismatch",
+  /** KV took no more writes for the moment; the client may try again. */
+  "kv_rate_limited",
+  "other",
+] as const;
+export type TokenRefusal = (typeof TOKEN_REFUSALS)[number];
+
+/**
  * A request the server answered. An operation whose ID is the client's when
  * the request names one, so it joins what the device recorded of it.
  */
@@ -111,4 +142,6 @@ export const serverRequest = {
   events: field.optional(field.number),
   /** For `publish`, `unpublish` and `github-token`: how it went, or what the app is told was wrong. */
   publishing: field.optional(field.oneOf(["ok", ...PUBLISHING_PROBLEMS])),
+  /** For `token`: why it was refused. */
+  refused: field.optional(field.oneOf(TOKEN_REFUSALS)),
 };

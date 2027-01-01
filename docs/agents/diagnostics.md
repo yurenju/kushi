@@ -108,6 +108,24 @@ pnpm --silent diagnostics --rows --from 10m |
 - 找不到（只出現「建立〈f-…〉」）：檔案已經刪除、改名或搬走，或是裝置剛第一次打開這個筆記庫，還沒拿到密鑰，等幾秒再貼一次。改名和搬移的事件同時帶新舊兩個代號，可以用新的那個再找。
 - 目錄的代號 `d-…` 不能這樣找。
 
+### 登入失效
+
+app 和 MCP client 每次換 token 是一個 `route=token` 的請求。授權 30 天沒換 token 就過期，從登入算起最長 180 天（[ADR 0012](../adr/0012-passkey-only-login-with-the-server-as-its-own-oauth-server.md)）。
+
+授權提早結束時，伺服器記一筆 `GrantEnded`，和結束它的請求有相同的操作 ID。`grant` 是授權的 ID，和帳號頁 HTML 裡的 `data-grant-id` 相同。`reason`：
+
+- `revoked`：使用者在帳號頁撤銷。
+- `signedOut`：在裝置上登出，app 把 refresh token 還回來。
+- `reused`：已經換掉的 refresh token 又被拿來用。可能是外洩，也可能是 client 把舊的 token 存回去，例如從備份還原。
+
+換 token 失敗時，`ServerRequest` 的 `refused` 是原因，用的是 `@cloudflare/workers-oauth-provider` 自己的字，清單在 `packages/core/src/sync/diagnostics/kinds/server-request.ts`。比較容易看錯的：
+
+- `refresh_token_expired`：過期，太久沒用或滿 180 天。
+- `grant_not_found`：授權已經不在。往前找 `GrantEnded`，`reused` 的那一筆和它在同一個操作裡。沒有找到時，可能是 7 天前就結束了、同一個 MCP client 重新授權而取代了舊的，或是這個期限上線前就沒再換過 token 的舊授權過期了。失敗的請求不記是哪一個授權，因為 token 已經驗證不了，只能用時間對照。
+- `refresh_token_mismatch`：授權還在，但這不是它最新的兩個 token，也不是伺服器記得的舊 token。
+- `client_not_found`：MCP client 的註冊不見了，要重新註冊再授權。
+- `other`：清單以外的原因，多半是請求的格式不對。
+
 ### Google Calendar 的行程
 
 app 向伺服器要行程的請求是 `route=events`，伺服器那一筆 `ServerRequest` 多兩個欄位：

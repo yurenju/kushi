@@ -36,8 +36,11 @@ export const captureLog = () => {
     /** Each line printed, whole. */
     lines,
     events,
+    /** The grants the server told had ended. */
+    grantsEnded: (): SentEvent<"GrantEnded">[] =>
+      all().flatMap((event) => (event._tag === "GrantEnded" ? [event] : [])),
     /** The events devices sent, as the server wrote them. */
-    fromDevices: (): SentEvent[] => all().filter((event) => event._tag !== "ServerRequest"),
+    fromDevices: (): SentEvent[] => all().filter((event) => event.source !== "server"),
     /** The events once there are `count` of them: they are written after the answer. */
     settled: (count: number): Promise<SentEvent<"ServerRequest">[]> =>
       vi.waitFor(() => {

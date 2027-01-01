@@ -532,6 +532,17 @@ describe("a problem marker (問題標記)", () => {
     expect(markersOn(server)).toEqual([]);
   });
 
+  test("made once the sign-in is known to have ended is told as waiting, not as offline", async () => {
+    const server = serverOf();
+    const { diagnostics } = await newDevice(server).signIn();
+    await diagnostics.send();
+    server.revokeAll();
+    window.dispatchEvent(new Event("online"));
+    await expect.poll(syncState).toBe("Refused");
+    await markProblem("");
+    await expect.element(page.getByText(WAITING)).toBeVisible();
+  });
+
   test("is not told as waiting for a server that has no Diagnostic Log", async () => {
     const server = serverOf({ withoutDiagnostics: true });
     const { diagnostics } = await newDevice(server).signIn();

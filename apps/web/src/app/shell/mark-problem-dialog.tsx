@@ -11,6 +11,8 @@ import { t } from "../../lib/i18n/index.ts";
 type MarkProblemDialogProps = {
   /** Whether the server cannot be reached now, so the marker waits on this device. */
   readonly offline: boolean;
+  /** Whether that is as the server takes nothing from this device, which has a connection (`RemoteView.trouble`). */
+  readonly refused: boolean;
   /** The person marked a problem, with what they wrote. */
   readonly onMark: (words: string) => MarkedProblem;
   /** Closed, marked or not: 取消, 關閉, Esc, a click outside or the system's back. */
@@ -55,9 +57,9 @@ export const MarkProblemDialog = (props: MarkProblemDialogProps) => {
       ) : (
         <Marked code={code} onClose={close}>
           {t(
-            props.offline
+            props.offline && !props.refused
               ? markProblemMessages.waitsOffline
-              : waiting
+              : waiting || props.refused
                 ? markProblemMessages.waits
                 : markProblemMessages.whatNext,
           )}

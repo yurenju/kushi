@@ -3,7 +3,7 @@
  * changes outside meanwhile, and a whole folder, which the vault does not
  * offer (see `Vault.removeEmptyFolder`), file by file.
  */
-import { type AsyncResult, err, gen } from "../../lib/result/index.ts";
+import { type AsyncResult, err, fail, gen } from "../../lib/result/index.ts";
 import { childPath, foldersAbove, movedAlong, nfc, type NotePath } from "./note-path.ts";
 import { retryingChangedOutside } from "./retrying.ts";
 import type {
@@ -103,11 +103,22 @@ const movingAfter = async (
  * folder that cannot be removed (it holds a dot entry the listing leaves
  * out, `.DS_Store`) stays: everything listed has moved all the same. A
  * file that fails to move stops the move there: with files before it
- * already moved, the move fails as PartlyMoved.
+ * already moved, the move fails as PartlyMoved. A folder at the
+ * destination that `mayBeThere` says so of is moved into, not failed on.
  */
-export const moveFolder = (vault: Vault, move: FolderMove): AsyncResult<void, MoveFolderError> =>
+export const moveFolder = (
+  vault: Vault,
+  move: FolderMove,
+  mayBeThere: (folder: NotePath) => boolean = () => false,
+): AsyncResult<void, MoveFolderError> =>
   gen(async function* () {
-    for (const folder of move.folders) yield* await vault.createFolder(folder);
+    for (const folder of move.folders) {
+      const made = await vault.createFolder(folder);
+      if (made._tag === "Ok") continue;
+      if (made.error._tag !== "AlreadyExists" || !mayBeThere(folder)) {
+        return yield* fail(made.error);
+      }
+    }
     const moved = new Map<NotePath, NotePath>();
     for (const [from, to] of move.files) {
       yield* await movingAfter(moveOneFile(vault, from, to), moved, from, to);

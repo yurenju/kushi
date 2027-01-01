@@ -875,14 +875,110 @@ describe("an edit waiting to be sent to a Kushi server", () => {
     reachable = true;
     events.dispatchEvent(new Event("online"));
     await vi.waitFor(() => expect(refused).toBe(1));
+    // Another change meanwhile waits with it, and is no failure to save.
+    expect(await vault.writeNote(notePath("b.md"), "丙", b.value.version)).toEqual(
+      expect.objectContaining({ _tag: "Ok" }),
+    );
+    expect(vault.remote.pending()).toBe(2);
     signedIn = true;
-    await vault.writeNote(notePath("b.md"), "丙", b.value.version);
+    events.dispatchEvent(new Event("online"));
 
     await vi.waitFor(async () => {
       const read = await memory.read(notePath("a.md"));
       expect(read._tag === "Ok" ? new TextDecoder().decode(read.value.content) : read).toBe("二");
     });
     return undefined;
+  });
+});
+
+describe("a vault on a Kushi server opened as this device has it", () => {
+  /** A vault whose server holds every answer until let go, over what a visit before kept. */
+  const visitedBefore = async (files: Readonly<Record<string, string>>) => {
+    const memory = createMemoryServerVault({ files });
+    const cache = memoryCache();
+    const first = kushiServerAdapter("筆記", memory, { copyMark, cache });
+    await first.vault.listTree();
+    await first.vault.readNote(notePath("a.md"));
+    await vi.waitFor(async () => expect(await cache.readNote(notePath("a.md"))).toBeDefined());
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const server: ServerVault = {
+      ...memory,
+      list: async () => (await answered, memory.list()),
+      changesSince: async (...args) => (await answered, memory.changesSince(...args)),
+      subscribe: async (...args) => (await answered, memory.subscribe(...args)),
+      read: async (...args) => (await answered, memory.read(...args)),
+    };
+    return { memory, cache, server, answer: () => answer() };
+  };
+
+  test("tells its files and the notes read before with no answer from the server", async () => {
+    const { cache, server } = await visitedBefore({ "a.md": "一", "目錄/b.md": "" });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, cache });
+
+    const tree = await vault.lastTree?.();
+    expect(tree?.map(({ path }) => path).toSorted()).toEqual(["a.md", "目錄"]);
+    const read = await vault.readNote(notePath("a.md"));
+    expect(read._tag === "Ok" ? read.value.text : read).toBe("一");
+  });
+
+  test("has no last list where this device kept none", async () => {
+    const { server } = await visitedBefore({ "a.md": "一" });
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark, cache: memoryCache() });
+    expect(await vault.lastTree?.()).toBeUndefined();
+  });
+
+  test("tells of a note it gave that another device changed, and of no other, once the server answered", async () => {
+    const { memory, cache, server, answer } = await visitedBefore({ "a.md": "一", "b.md": "乙" });
+    const now = await memory.read(notePath("a.md"));
+    if (now._tag === "Err") return panic("a.md is on the server");
+    await memory.write(notePath("a.md"), encodeUtf8("二"), now.value.version);
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, { copyMark, cache });
+    const told: string[] = [];
+    const stop = capabilities.watch?.((path) => told.push(path));
+    await vault.readNote(notePath("a.md"));
+    expect(told).toEqual([]);
+
+    answer();
+    await vault.listTree();
+    await vi.waitFor(() => expect(told).toContain("a.md"));
+    expect(told).not.toContain("b.md");
+    const read = await vault.readNote(notePath("a.md"));
+    expect(read._tag === "Ok" ? read.value.text : read).toBe("二");
+    stop?.();
+    return undefined;
+  });
+
+  test("goes on watching once the server takes its requests again", async () => {
+    const memory = createMemoryServerVault({ files: { "a.md": "一" } });
+    let signedIn = true;
+    const server: ServerVault = {
+      ...memory,
+      list: async () => (signedIn ? memory.list() : err(new Unauthenticated())),
+      changesSince: async (...args) =>
+        signedIn ? memory.changesSince(...args) : err(new Unauthenticated()),
+      subscribe: async (...args) =>
+        signedIn ? memory.subscribe(...args) : err(new Unauthenticated()),
+    };
+    const events = new EventTarget();
+    const { vault, capabilities } = kushiServerAdapter("筆記", server, {
+      copyMark,
+      events,
+      reconnectWait: async () => undefined,
+    });
+    await vault.listTree();
+    const told: string[] = [];
+    const stop = capabilities.watch?.((path) => told.push(path));
+    await vi.waitFor(() => expect(memory.subscribers()).toBe(1));
+    signedIn = false;
+    memory.dropConnections();
+    await vi.waitFor(() => expect(vault.remote.online()).toBe(false));
+    await memory.create(notePath("b.md"), encodeUtf8(""));
+
+    signedIn = true;
+    events.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(told).toContain("b.md"));
+    stop?.();
   });
 });
 

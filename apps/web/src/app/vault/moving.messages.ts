@@ -121,9 +121,84 @@ export const movingMessages = defineMessages("moving", {
     about: "Notice while the links to it are rewritten. {done} of {total} files are written",
     en: "Updating links {done}/{total}",
   },
-  noLinks: {
-    about: "Notice once it is moved: nothing linked to it",
-    en: "No links needed updating.",
+  renamed: {
+    about:
+      "Notice once a file or folder is renamed, often followed by what was done to the links to it. {name}: its new name",
+    en: "Renamed to “{name}”.",
+  },
+  moved: {
+    about:
+      "Notice once a file or folder is moved, often followed by what was done to the links to it. {folder}: the folder it is in now",
+    en: "Moved to “{folder}”.",
+  },
+  movedToTop: {
+    about: "The same, for one moved out of every folder",
+    en: "Moved to the top of the vault.",
+  },
+  undo: {
+    about:
+      "Button on those notices, and on a rename or a move in the activity log: gives it its old name back, or moves it back to where it was, with the links to it",
+    en: "Undo",
+  },
+  renamingBack: {
+    about: "Notice while a rename is being undone. {name}: the old name, which it gets back",
+    en: "Renaming back to “{name}”…",
+  },
+  movingBack: {
+    about: "Notice while a move is being undone. {folder}: the folder it goes back to",
+    en: "Moving back to “{folder}”…",
+  },
+  movingBackToTop: {
+    about: "The same, for one that was in no folder",
+    en: "Moving back to the top of the vault…",
+  },
+  renamedBack: {
+    about: "Notice once a rename is undone. {name}: the old name, which it has again",
+    en: "Renamed back to “{name}”.",
+  },
+  movedBack: {
+    about: "Notice once a move is undone. {folder}: the folder it is in again",
+    en: "Moved back to “{folder}”.",
+  },
+  movedBackToTop: {
+    about: "The same, for one that was in no folder",
+    en: "Moved back to the top of the vault.",
+  },
+  notRenamedBack: {
+    about:
+      "Notice: a rename was not undone. {name}: the name it still has; {old}: the one it had before. Why comes after, a sentence of its own (whyExists and the others, or that it is offline)",
+    en: "“{name}” wasn’t renamed back to “{old}”.",
+  },
+  notMovedBack: {
+    about:
+      "Notice: a move was not undone. {name}: the file or folder, still where it was moved to. Why comes after, a sentence of its own",
+    en: "“{name}” wasn’t moved back.",
+  },
+  whyExists: {
+    about: "Why, after notRenamedBack or notMovedBack: a file or folder is at its old path",
+    en: "Something else is where it was.",
+  },
+  whyGone: {
+    about: "Why, after notRenamedBack or notMovedBack: it is not where it was moved to",
+    en: "It can’t be found. It may have been deleted or moved.",
+  },
+  whyChanging: {
+    about: "Why, after notRenamedBack or notMovedBack",
+    en: "It keeps being changed elsewhere.",
+  },
+  whyBadName: {
+    about: "Why, after notRenamedBack or notMovedBack",
+    en: "This computer can’t use the old name.",
+  },
+  whyUnsynced: {
+    about:
+      "Why, after notRenamedBack or notMovedBack. {file}: it, a file in it, or a note that links to it",
+    en: "“{file}” isn’t synced to the server.",
+  },
+  whyFailed: {
+    about:
+      "Why, after notRenamedBack or notMovedBack: the server or the folder on the computer could not be read or changed",
+    en: "The vault can’t be changed right now.",
   },
   notesUpdated: {
     about: "Notice once it is moved: how many notes had their links to it rewritten",

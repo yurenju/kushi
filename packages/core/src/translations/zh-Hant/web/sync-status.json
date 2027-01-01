@@ -40,6 +40,39 @@
       "other": "離線 · {count} 筆待送"
     }
   },
+  "signedOut": {
+    "from": "Sign-in expired",
+    "text": "登入已失效"
+  },
+  "signInToSync": {
+    "from": "Sign in again to go on syncing. Until then, changes stay on this device.",
+    "text": "重新登入之後才會繼續同步。在那之前，修改會留在這台裝置上。"
+  },
+  "signInEnded": {
+    "from": "Your sign-in has expired.",
+    "text": "登入已失效。"
+  },
+  "signInAgain": {
+    "from": "Sign in again",
+    "text": "重新登入"
+  },
+  "outdatedServer": {
+    "from": "Server out of date",
+    "text": "伺服器的版本太舊"
+  },
+  "outdatedApp": {
+    "from": "Kushi out of date",
+    "text": "Kushi 的版本太舊"
+  },
+  "waitHere": {
+    "from": {
+      "one": "{count} change has not been sent and stays on this device.",
+      "other": "{count} changes have not been sent and stay on this device."
+    },
+    "text": {
+      "other": "{count} 筆修改還沒送出，留在這台裝置上。"
+    }
+  },
   "needsPermission": {
     "from": "Sync paused: permission needed",
     "text": "同步暫停：需要許可"

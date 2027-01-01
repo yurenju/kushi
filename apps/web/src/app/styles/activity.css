@@ -136,6 +136,25 @@
   color: var(--ink-meta);
 }
 
+/* Who made it, and 復原 at the end of the line; each on a line of its own where both do not fit. */
+.activity-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* 復原, why it is off before it. */
+.activity-undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  font: var(--ui-section);
+  color: var(--ink-muted);
+}
+
 /* A path in a sentence: a link, ink text over a faint underline. */
 .activity-path {
   color: var(--ink);

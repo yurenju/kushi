@@ -13,11 +13,12 @@ export const appStarted = {
   outcome: field.oneOf(["ready", "vault-list", "left", "list-failed", "note-failed"]),
   durationMs: field.number,
   /**
-   * `code`: until the app's code runs. `vault`: opening the vault. Then
-   * `list` and `note`, both counted from there as they go on at the same
-   * time: listing its files, until there are any to show, if only as the
-   * vault was last known (its Local Copy's `lastTree`), and opening the note the address names, which
-   * is left out when it names none.
+   * `code`: until the app's code runs. `vault`: opening the vault,
+   * which waits for a server only where this device kept nothing of the
+   * vault, or just signed in. Then `list` and `note`, both counted from there
+   * as they go on at the same time: listing its files, until there are any to
+   * show, if only as the vault was last known (`lastTree`), and opening the
+   * note the address names, which is left out when it names none.
    */
   steps: field.optional(field.steps(["code", "vault", "list", "note"])),
 };

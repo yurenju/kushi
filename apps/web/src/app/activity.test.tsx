@@ -145,7 +145,7 @@ describe("the activity log", () => {
             "16:20",
             "把 草稿/點子.md 改名成 草稿/靈感.md，並更新了 2 篇筆記裡的連結",
             "日記/2026-12-09.md讀書會.md",
-            "Kushi CLI · macOS",
+            "Kushi CLI · macOS復原",
           ],
           ["10:48", "刪除 草稿/想法.md", "在垃圾桶裡，30 天內可以還原。", "Kushi CLI · macOS"],
         ],

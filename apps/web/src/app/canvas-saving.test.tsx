@@ -139,7 +139,7 @@ describe("a note on it renamed in Kushi while it can hold no change", () => {
     const { vault, clock, file } = await open(boardOf(LIMIT + 100, 0));
     await renameTea(vault);
     await expect.poll(() => file()).toBe(boardOf(LIMIT + 100, 0, RED));
-    await expect.element(page.getByText("更新了 1 個 Canvas 的連結。")).toBeVisible();
+    await expect.element(page.getByText(/更新了 1 個 Canvas 的連結。$/)).toBeVisible();
     await expect.poll(() => canvasSnapshot().cards.map(({ name }) => name)).toContain("紅茶");
     clock.advance(60_000);
     expect(canvasSnapshot()).toMatchObject({ allowed: "none", unsaved: false });

@@ -1,6 +1,7 @@
+import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import { type UnsyncedFile, type UnsyncedReason } from "@kushi/core/sync/index.ts";
-import { LARGE_BATCH, type Progress } from "../../adapters/remote-vault.ts";
+import { LARGE_BATCH, type LastingTrouble, type Progress } from "../../adapters/remote-vault.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
 import { tooLargeLabel } from "../size-text.ts";
 import { syncStatusMessages } from "./sync-status.messages.ts";
@@ -27,6 +28,8 @@ export type SyncState =
     }
   | ({ readonly _tag: "Importing" } & ImportProgress)
   | { readonly _tag: "Offline"; readonly pending: number }
+  /** The server takes no request of this device until `trouble` is put right; `pending` changes wait here. */
+  | { readonly _tag: "Refused"; readonly trouble: LastingTrouble; readonly pending: number }
   /** The folder on this computer the vault syncs to waits for the browser's permission again. */
   | { readonly _tag: "NeedsPermission" }
   /**
@@ -81,11 +84,15 @@ export const isChanging = (remote: RemoteView): boolean =>
   remote.transferring || remote.pending > 0;
 
 /**
- * The state `remote` is in, `importing` into it or not: a folder waiting for
- * permission wins over everything else, then offline. Files that did not
+ * The state `remote` is in, `importing` into it or not: a server that takes
+ * nothing from this device wins over everything else, as nothing goes on
+ * before that is put right, then a folder waiting for permission, then offline. Files that did not
  * sync stay shown while it syncs again.
  */
 export const syncStateOf = (remote: RemoteView, importing?: ImportProgress): SyncState => {
+  if (remote.trouble !== undefined) {
+    return { _tag: "Refused", trouble: remote.trouble, pending: remote.pending };
+  }
   if (remote.needsPermission === true) return { _tag: "NeedsPermission" };
   if (!remote.online) return { _tag: "Offline", pending: remote.pending };
   if (remote.download !== undefined) return { _tag: "Downloading", ...remote.download };
@@ -110,6 +117,15 @@ export const syncStateOf = (remote: RemoteView, importing?: ImportProgress): Syn
   return { _tag: "Synced" };
 };
 
+const TROUBLE = {
+  signedOut: syncStatusMessages.signedOut,
+  outdatedServer: syncStatusMessages.outdatedServer,
+  outdatedApp: syncStatusMessages.outdatedApp,
+} as const satisfies Record<LastingTrouble, Message>;
+
+/** Why the server takes nothing from this device, in a few words. */
+export const troubleLabel = (trouble: LastingTrouble): string => t(TROUBLE[trouble]);
+
 /** The words on the top bar. */
 export const syncLabel = (state: SyncState): string => {
   switch (state._tag) {
@@ -129,6 +145,8 @@ export const syncLabel = (state: SyncState): string => {
       return state.pending === 0
         ? t(syncStatusMessages.offline)
         : t(syncStatusMessages.offlinePending, { count: state.pending });
+    case "Refused":
+      return troubleLabel(state.trouble);
     case "NeedsPermission":
       return t(syncStatusMessages.needsPermission);
     case "Unsynced":
@@ -148,6 +166,7 @@ export const syncTone = (state: SyncState): SyncTone => {
     case "Importing":
       return "quiet";
     case "Offline":
+    case "Refused":
     case "NeedsPermission":
     case "Unsynced":
     case "SyncFailed":

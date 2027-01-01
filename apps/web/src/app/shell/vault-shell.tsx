@@ -78,6 +78,7 @@ import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
 import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
 import { FolderPage } from "../vault/folder-page.tsx";
+import { useMoves } from "../vault/moves.ts";
 import { useFilterFolder } from "../vault/filter-folder.ts";
 import { EmbeddedNotesProvider } from "../vault/embedded-notes.tsx";
 import { StoringProvider } from "../vault/storing-provider.tsx";
@@ -160,6 +161,8 @@ export const VaultShell = (props: {
   readonly onSwitch?: (adapter: VaultAdapter) => void;
   /** Shows the vault list, from 切換筆記庫…. */
   readonly onSwitchVault: () => void;
+  /** 重新登入, once the server no longer accepts this device's sign-in. */
+  readonly onSignInAgain?: () => void;
   /**
    * 離線存取 chosen in the vault list that takes the open vault (a folder
    * to pick, or 停止同步 to confirm), applied once the vault is open.
@@ -214,6 +217,12 @@ export const VaultShell = (props: {
   };
   /** The filter folder (篩選目錄) the note list is narrowed to; undefined for the whole vault (全部). */
   const { filterFolder, choose, followMove } = useFilterFolder(props.vault.name);
+  const moves = useMoves();
+  const onMoveMade = useEffectEvent((from: NotePath, to: NotePath) => {
+    expandedFolders.moved(from, to);
+    followMove(from, to);
+  });
+  useEffect(() => moves.subscribeMade((from, to) => onMoveMade(from, to)), [moves]);
   /** How the quick switcher is open: matching notes, or commands (the command palette). */
   const [switching, setSwitching] = useState<QuickSwitcherOpening | undefined>(undefined);
   const openSwitcher = useCallback(() => setSwitching({ mode: "notes" }), []);
@@ -609,6 +618,7 @@ export const VaultShell = (props: {
       vaultName={props.vault.name}
       remote={remote}
       onAllowFolder={allowFolder}
+      {...(props.onSignInAgain === undefined ? {} : { onSignInAgain: props.onSignInAgain })}
       onOpenFile={(path) => opening.open({ kind: "file", path })}
       {...(readActivity === undefined ? {} : { activity: { read: readActivity, now: clock.now } })}
       {...(quiet === undefined ? {} : { quiet })}
@@ -666,10 +676,6 @@ export const VaultShell = (props: {
               trail={trail}
               menuButton={moreButton}
               onNewNote={newNote}
-              onMoved={(from, to) => {
-                expandedFolders.moved(from, to);
-                followMove(from, to);
-              }}
               onDeleted={leaveDeleted}
             />
           )
@@ -753,7 +759,6 @@ export const VaultShell = (props: {
                           shown={sidebarOpen}
                           onGoToPage={goToPage}
                           reveal={folder}
-                          onMoved={followMove}
                         />
                       </div>
                     ) : (
@@ -829,6 +834,7 @@ export const VaultShell = (props: {
               ) : (
                 <MarkProblemDialog
                   offline={!remote.online}
+                  refused={remote.trouble !== undefined}
                   onMark={diagnostics.mark}
                   onClose={() => setMarkingProblem(false)}
                 />

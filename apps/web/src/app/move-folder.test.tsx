@@ -258,7 +258,7 @@ describe("links to and from a folder that moves", () => {
     await expect
       .poll(() => vault.textOf("想法.md"))
       .toBe("[[封存/深處/專案/計畫|下一步]] ![[咖啡豆.png|300]]\n");
-    await expect.poll(noticeText).toBe("更新了 1 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已搬移到「深處」。更新了 1 篇筆記的連結。復原");
   });
 
   test("a note outside linking to files inside by their paths is rewritten", async () => {
@@ -279,7 +279,7 @@ describe("links to and from a folder that moves", () => {
       .toBe(
         "[[封存/專案/計畫|計畫]] ![[封存/專案/附件/咖啡豆.png|300]] [計畫](封存/專案/計畫.md)\n",
       );
-    await expect.poll(noticeText).toBe("更新了 1 篇筆記的連結。");
+    await expect.poll(noticeText).toBe("已搬移到「封存」。更新了 1 篇筆記的連結。復原");
   });
 
   test("a note inside linking outside by a relative path is rewritten from its new place", async () => {

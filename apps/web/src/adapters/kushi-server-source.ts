@@ -50,8 +50,10 @@ import {
   readLocalCopyRecord,
   writeLocalCopyRecord,
 } from "./local-copy-memory.ts";
-import type { SyncedAdapter } from "./remote-vault.ts";
+import type { LastingTrouble, ServerStanding, SyncedAdapter } from "./remote-vault.ts";
+import { tellingRefusals } from "./telling-refusals.ts";
 import {
+  type GoneVault,
   ServerRequestFailed,
   type ServerSignIn,
   type ServerTrouble,
@@ -449,7 +451,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   const redirectUri = `${options.appOrigin}${OAUTH_CALLBACK_PATH}`;
   const diagnostics = options.diagnostics ?? noDiagnostics;
   const serverFetch = diagnostics.fetch(options.fetch);
-  const openVault: OpenServerVault =
+  const openUnwatched: OpenServerVault =
     options.openVault ??
     (({ operation, inSync, ...at }) =>
       createHttpServerVault({
@@ -483,6 +485,93 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     (<T>(refresh: () => Promise<T>): Promise<T> =>
       navigator.locks.request("kushi-server-token", refresh));
 
+  /** The refresh token the server said it no longer takes: this device's sign-in has ended. */
+  let ended: string | undefined;
+  /** How the versions of this app and the server are too far apart, once the server said so. */
+  let outdated: Exclude<LastingTrouble, "signedOut"> | undefined;
+  const standingListeners = new Set<() => void>();
+  const standingChanged = () => {
+    for (const listener of standingListeners) listener();
+  };
+  const standing: ServerStanding = {
+    // Signed in again, here or in another tab, there is another refresh token.
+    trouble: () =>
+      outdated ??
+      (ended !== undefined && loadConnection()?.tokens.refresh === ended ? "signedOut" : undefined),
+    subscribe: (listener) => {
+      standingListeners.add(listener);
+      return () => standingListeners.delete(listener);
+    },
+  };
+  const isOutdated = (trouble: typeof outdated) => {
+    if (outdated === trouble) return;
+    outdated = trouble;
+    standingChanged();
+  };
+
+  /**
+   * Trades the refresh token of `connection` for new tokens, and gives the
+   * access token there is then: the old one when that failed. Runs under the
+   * lock (`exclusively`).
+   */
+  const renew = async (connection: Connection): Promise<string> => {
+    const { refresh, access } = connection.tokens;
+    const refreshed = await serverAt(connection.server, serverFetch).tokens(
+      connection.tokenEndpoint,
+      {
+        grant_type: "refresh_token",
+        refresh_token: refresh,
+        client_id: clientId,
+        resource: connection.server,
+      },
+      now(),
+    );
+    if (refreshed._tag === "Err") {
+      // 400 is the server's own word on the token (RFC 6749); anything else may pass.
+      if (refreshed.error._tag === "Refused" && refreshed.error.status === 400) {
+        ended = refresh;
+        standingChanged();
+      }
+      return access;
+    }
+    // Signed out meanwhile: these must not sign the device in again.
+    if (loadConnection()?.tokens.refresh !== refresh) return loadConnection()?.tokens.access ?? "";
+    saveConnection({ ...connection, tokens: refreshed.value });
+    return refreshed.value.access;
+  };
+
+  /**
+   * The server refused the access token `used`: finds out whether the sign-in
+   * has ended, or only that token has, which another then replaces.
+   */
+  const checkSignIn = (used: string): Promise<void> =>
+    exclusively(async () => {
+      const connection = loadConnection();
+      if (connection?.tokens.access !== used || connection.tokens.refresh === ended) return;
+      await renew(connection);
+    });
+
+  /** Asks the server whether it still has a vault opened without it, by the vault's ID. */
+  const askIfGone = new Map<string, () => void>();
+
+  /** A vault on the server whose refusals tell how this device stands with it. */
+  const openVault: OpenServerVault = (at) => {
+    let used = "";
+    const accessTokenUsed = async () => {
+      used = await at.accessToken();
+      return used;
+    };
+    return tellingRefusals(openUnwatched({ ...at, accessToken: accessTokenUsed }), {
+      refused: (error) => {
+        if (error._tag === "Unauthenticated") void checkSignIn(used);
+        else if (error._tag === "Forbidden") askIfGone.get(at.vault)?.();
+        else isOutdated(error.server < error.client ? "outdatedServer" : "outdatedApp");
+      },
+      // Updated since, where it was too old.
+      taken: () => isOutdated(undefined),
+    });
+  };
+
   /**
    * The access token of the connection, refreshed first when it is about to
    * expire. A refresh that fails gives the old token, which the server then
@@ -497,23 +586,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       // Another tab, or another request here, may have refreshed it meanwhile.
       const connection = loadConnection();
       if (connection === undefined || fresh(connection)) return connection?.tokens.access ?? "";
-      const refreshed = await serverAt(connection.server, serverFetch).tokens(
-        connection.tokenEndpoint,
-        {
-          grant_type: "refresh_token",
-          refresh_token: connection.tokens.refresh,
-          client_id: clientId,
-          resource: connection.server,
-        },
-        now(),
-      );
-      if (refreshed._tag === "Err") return connection.tokens.access;
-      // Signed out meanwhile: these must not sign the device in again.
-      if (loadConnection()?.tokens.refresh !== connection.tokens.refresh) {
-        return loadConnection()?.tokens.access ?? "";
-      }
-      saveConnection({ ...connection, tokens: refreshed.value });
-      return refreshed.value.access;
+      return connection.tokens.refresh === ended ? connection.tokens.access : renew(connection);
     });
   };
 
@@ -602,6 +675,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       }),
     fromServer: (server, vault) => vaultOn(server, vault),
     calendarEvents,
+    standing,
     publishing,
     ...(options.syncDelay === undefined ? {} : { syncDelay: options.syncDelay }),
     ...(options.lookEvery === undefined ? {} : { lookEvery: options.lookEvery }),
@@ -616,6 +690,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       attachments: attachmentsOf(server),
       calendarEvents,
       publishing: publishing(server, vault),
+      standing,
       server,
       vaultId: vault.id,
       recorder: diagnostics.recorderFor({ server, vault: vault.id }),
@@ -662,13 +737,16 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     // It may be another account, or another server: its events are not these.
     // Nothing waits for it, as what is read from now on is kept after it.
     void calendarEvents.clear();
+    // Signed in again where the sign-in had ended: back to the vault that was open.
+    const last = loadLast();
+    const isBack = last?.kind === "server" && loadConnection()?.server === pending.server;
     saveConnection({
       server: pending.server,
       tokenEndpoint: pending.tokenEndpoint,
       tokens: tokens.value,
     });
-    // Just signed in: the next start goes to the server, not the folder opened last.
-    saveLast(undefined);
+    // Otherwise the next start goes to the server, not the folder opened last.
+    if (!isBack) saveLast(undefined);
     return undefined;
   };
 
@@ -709,26 +787,82 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   };
 
   /**
+   * `vault`, opened as this device has it, is gone from the server, or out of
+   * this sign-in's reach (`VaultStart`'s `gone`). The server is asked now,
+   * and again whenever it refuses a request for the vault. That it takes
+   * nothing from this device at all is told by `standing`.
+   */
+  const goneLater = (connection: Connection, vault: VaultSummary): Promise<GoneVault> => {
+    const gone = Promise.withResolvers<GoneVault>();
+    const isLast = () => {
+      const last = loadLast();
+      return last?.kind === "server" && last.vault.id === vault.id;
+    };
+    const ask = async () => {
+      const answer = await askServer(connection);
+      if (answer._tag === "Trouble") {
+        if (answer.trouble === "signedOut") {
+          await checkSignIn(loadConnection()?.tokens.access ?? "");
+        } else if (answer.trouble !== "unreachable") isOutdated(answer.trouble);
+        return;
+      }
+      const there = answer.vaults.find(({ id }) => id === vault.id);
+      if (there === undefined) {
+        const left = () => {
+          if (isLast()) saveLast(undefined);
+        };
+        gone.resolve({ list: { ...(await local.list()), server: answer }, left });
+      } else if (isLast()) {
+        // Under another name by now, the next start has it.
+        saveLast({ kind: "server", vault: { id: there.id, name: there.name } });
+      }
+    };
+    let asking: Promise<void> | undefined;
+    const askOnce = () => {
+      asking ??= ask().finally(() => {
+        asking = undefined;
+      });
+    };
+    askIfGone.set(vault.id, askOnce);
+    askOnce();
+    return gone.promise;
+  };
+
+  /**
    * Where the app stands on the server signed in to, which the vault opened
-   * last is on, or was when nothing says otherwise: that vault, from the
-   * local cache when the server cannot be reached; the only vault on the
+   * last is on, or was when nothing says otherwise. That vault, at once, where
+   * this device kept its file list, and the server is asked meanwhile. Else,
+   * and just after signing in (`signedIn`), once the server answered: that
+   * vault, also when the server cannot be reached; the only vault on the
    * server when there is nothing else to choose; else the list.
    */
-  const startOnServer = async (connection: Connection, last: VaultSummary | undefined) => {
+  const startOnServer = async (
+    connection: Connection,
+    last: VaultSummary | undefined,
+    signedIn: boolean,
+  ): Promise<VaultStart> => {
     const server = connection.server;
+    const kept = last === undefined || signedIn ? undefined : await openOn(server, last);
+    if (last !== undefined && (await kept?.vault.lastTree?.()) !== undefined && kept) {
+      return { _tag: "Ready", ...kept, gone: goneLater(connection, last) };
+    }
     const answer = await askServer(connection);
     if (answer._tag === "Trouble" && answer.trouble === "unreachable" && last !== undefined) {
-      return { _tag: "Ready", ...(await openOn(server, last)) } as const;
+      const opened = kept ?? (await openOn(server, last));
+      return { _tag: "Ready", ...opened, gone: goneLater(connection, last) };
     }
     const vaults = answer._tag === "SignedIn" ? answer.vaults : [];
     const chosen = vaults.find((vault) => vault.id === last?.id);
-    if (chosen !== undefined) return { _tag: "Ready", ...(await openOn(server, chosen)) } as const;
+    if (chosen !== undefined) {
+      const opened = chosen.name === last?.name ? kept : undefined;
+      return { _tag: "Ready", ...(opened ?? (await openOn(server, chosen))) };
+    }
     const list: VaultList = { ...(await local.list()), server: answer };
     const [only, ...others] = vaults;
     if (only !== undefined && others.length === 0 && list.folders.length === 0) {
-      return { _tag: "Ready", ...(await openOnServer(server, only)) } as const;
+      return { _tag: "Ready", ...(await openOnServer(server, only)) };
     }
-    return { _tag: "List", list } as const;
+    return { _tag: "List", list };
   };
 
   /** Every vault this device knows of: the folders, and the server's vaults. */
@@ -896,7 +1030,11 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       const connection = loadConnection();
       const last = loadLast();
       if (connection !== undefined && last?.kind !== "local") {
-        return startOnServer(connection, last?.kind === "server" ? last.vault : connection.vault);
+        return startOnServer(
+          connection,
+          last?.kind === "server" ? last.vault : connection.vault,
+          signingIn !== undefined,
+        );
       }
       if (last?.kind === "none") return { _tag: "List", list: await local.list() };
       const started = await local.start();

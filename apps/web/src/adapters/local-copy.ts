@@ -148,6 +148,7 @@ import {
   type Progress,
   type RemoteStatus,
   type RemoteVault,
+  type ServerStanding,
 } from "./remote-vault.ts";
 import { sha256Hex as hashNatively } from "./sha256.ts";
 import type { CopyMark } from "@kushi/core/core/saving/index.ts";
@@ -167,6 +168,8 @@ export type LocalCopyOptions = {
   readonly calendarEvents?: RemoteStatus["calendarEvents"];
   /** Publishes the vault's notes through that server (發布). */
   readonly publishing?: RemoteStatus["publishing"];
+  /** Whether the server still takes this device's requests, as its source finds out. */
+  readonly standing?: ServerStanding;
   /** 離線存取 on this device, `folder` while the vault syncs to the folder. */
   readonly offlineAccess: DeviceSetting<OfflineAccess>;
   /** Told each time a sync finishes, for the vault list's 「X 分鐘前同步」. */
@@ -1110,6 +1113,7 @@ export const localCopyAdapter = (
     }, syncDelay);
   };
 
+  options.standing?.subscribe(notify);
   events?.addEventListener("online", () => void sync("online"));
   // The page may not come back. Before it reaches the document, where what is recorded is sent.
   events?.addEventListener("visibilitychange", log.flush, { capture: true });
@@ -1822,6 +1826,7 @@ export const localCopyAdapter = (
       transferring: () =>
         takingIn || renaming !== undefined || (transfer !== undefined && transfer.total > 0),
       lastSynced: () => lastSynced,
+      ...(options.standing === undefined ? {} : { trouble: options.standing.trouble }),
       server: options.origin,
       vaultId: options.vaultId,
       ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),

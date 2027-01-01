@@ -141,8 +141,6 @@ export const FolderPage = (props: {
   readonly folder: NotePath | undefined;
   readonly trail: RefObject<FolderTrail>;
   readonly onNewNote: () => void;
-  /** The folder was moved or renamed; called before the vault is listed again. */
-  readonly onMoved: (from: NotePath, to: NotePath) => void;
   /** The folder `path` was deleted, or found gone; called before the vault is listed again. */
   readonly onDeleted: (path: NotePath) => void;
   /** 更多, which gets the focus back from what it started. */
@@ -223,7 +221,7 @@ export const FolderPage = (props: {
     setNaming(undefined);
     if (refocus) focusMenu();
     const to = name === undefined ? from : childPath(folderOf(from), name);
-    if (to !== from) void moveEntry(from, to, () => props.onMoved(from, to));
+    if (to !== from) void moveEntry(from, to);
   };
 
   /** Resolves to false when the name was taken outside Kushi meanwhile: the box stays (`RenameBox`). */
@@ -306,12 +304,7 @@ export const FolderPage = (props: {
         </nav>
         {status !== undefined && <p className="note-list-status">{status}</p>}
       </div>
-      <MoveEntryDialog
-        moving={moving}
-        onEnd={() => setMoving(undefined)}
-        onMoved={props.onMoved}
-        onClose={focusMenu}
-      />
+      <MoveEntryDialog moving={moving} onEnd={() => setMoving(undefined)} onClose={focusMenu} />
       {question !== undefined && (
         <DeleteDialog
           question={question}

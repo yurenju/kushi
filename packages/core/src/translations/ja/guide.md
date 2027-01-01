@@ -84,6 +84,12 @@
 | repo                       | repo                      | リポジトリ               |
 | commit                     | commit                    | コミット                 |
 | 分支                       | branch                    | ブランチ                 |
+| 閱讀、編輯（手機上）       | reading、editing          | 閲覧、編集               |
+| 正在編輯                   | editing                   | 編集中                   |
+| 完成（離開編輯）           | done                      | 完了                     |
+| 大綱                       | outline                   | 目次                     |
+| 標題（筆記裡的）           | heading                   | 見出し                   |
+| 命令                       | command                   | コマンド                 |
 | 標記問題                   | mark a problem            | 問題を記録               |
 | 診斷檔                     | diagnostic file           | 診断ファイル             |
 

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { accounts } from "../auth/session.ts";
 import { captureLog } from "../diagnostics/testing.ts";
 import handler from "../index.ts";
 import { authorize, createVault, signedInOwner } from "../oauth/testing.ts";
@@ -19,6 +20,8 @@ import { cleanupObject } from "./cleanup-object.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PICTURE = "picture of a cat";
+/** A reach of few at a time. */
+const FEW = { pages: 10, objects: 2, hashes: 2 };
 const IMAGE = notePath("images/cat.png");
 
 type Vault = DurableObjectStub<VaultObject>;
@@ -33,6 +36,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -176,10 +180,56 @@ test("when R2 does not list what it has, nothing remembered changes", async () =
   await put(vault, IMAGE, PICTURE);
   await remove(vault, IMAGE);
   later(31 * DAY);
+  await clean();
+  const before = await remembered();
+  expect(before).toHaveLength(1);
+  await put(vault, "again.png", PICTURE);
   vi.spyOn(env.ATTACHMENTS, "list").mockRejectedValue(new Error("R2 is down"));
 
   expect(await clean()).toMatchObject({ outcome: "stopped", reason: "bucketFailed" });
+  expect(await remembered()).toEqual(before);
+});
+
+test("stopped on its way through R2, it starts over the next day", async () => {
+  const { vault } = await newVault();
+  for (const name of ["a", "b", "c"]) await put(vault, `${name}.png`, name);
+  const cleanup = cleanupObject(env);
+  await cleanup.run({ ...FEW, pages: 1 });
+  vi.spyOn(env.ATTACHMENTS, "list").mockRejectedValue(new Error("R2 is down"));
+  expect(await clean()).toMatchObject({ outcome: "stopped" });
+  // Gone past already, and deleted since.
+  for (const name of ["a", "b", "c"]) await remove(vault, `${name}.png`);
+  later(31 * DAY);
+
+  expect(await clean()).toMatchObject({ attachments: 3, unused: 3 });
+});
+
+test("a server that tells of no vault has nothing unused", async () => {
+  const { vault } = await newVault();
+  await put(vault, IMAGE, PICTURE);
+  await runInDurableObject(accounts(env), (_accounts, { storage }) => {
+    storage.sql.exec("DELETE FROM vaults");
+  });
+
+  expect(await clean()).toMatchObject({ outcome: "stopped", reason: "noVaultList", vaults: 0 });
   expect(await remembered()).toEqual([]);
+});
+
+test("the versions of a file in the trash stay when its folder is renamed", async () => {
+  const { vault } = await newVault();
+  const { version } = await put(vault, IMAGE, PICTURE);
+  later(DAY);
+  await vault.write(IMAGE, encodeUtf8("another cat"), version);
+  await put(vault, "images/dog.png", "picture of a dog");
+  await remove(vault, IMAGE);
+  await vault.move(notePath("images"), notePath("pictures"), { links: "rewrite" });
+
+  expect(await clean()).toMatchObject({ attachments: 3, unused: 0, versions: 0 });
+
+  const [trashed] = await vault.trash();
+  await vault.restoreTrashed(trashed?.id ?? panic("It is not in the trash."));
+  expect(await vault.history(IMAGE)).toMatchObject({ value: [{}, {}, {}] });
+  expect(await vault.history(notePath("pictures/dog.png"))).toMatchObject({ value: [{}] });
 });
 
 test("a thumbnail is no attachment; its size counts with its image's", async () => {
@@ -225,15 +275,15 @@ test("too much for one go, it goes on by itself where it was, and tells of all a
   for (const name of ["a", "b", "c", "d"]) await remove(vault, `${name}.png`);
   later(31 * DAY);
   const cleanup = cleanupObject(env);
-  const go = { pages: 1, objects: 2 };
+  const go = { ...FEW, pages: 1 };
   const log = captureLog();
 
   await cleanup.run(go);
   expect(log.cleanups()).toMatchObject([{ outcome: "unfinished" }]);
   expect(await remembered()).toEqual([]);
 
-  // One of those it may have gone past is used again by the next go.
-  await put(vault, "again.png", "a");
+  // By their hashes the order is d, c, b, e, a: one it has gone past is used again.
+  await put(vault, "again.png", "d");
   await cleanup.run(go);
   expect(await remembered()).toEqual([]);
   expect(await runDurableObjectAlarm(cleanup)).toBe(true);
@@ -244,7 +294,7 @@ test("too much for one go, it goes on by itself where it was, and tells of all a
   expect(await remembered()).toHaveLength(3);
 });
 
-test("a vault tells of the attachments it uses page by page", async () => {
+test("a vault tells of the attachments it uses page by page, and all of them are used", async () => {
   const { vault } = await newVault();
   const hashes: string[] = [];
   for (const name of ["a", "b", "c"]) hashes.push((await put(vault, `${name}.png`, name)).hash);
@@ -252,6 +302,10 @@ test("a vault tells of the attachments it uses page by page", async () => {
 
   const first = await vault.attachmentsInUse("", 2);
   expect(first).toMatchObject({ hashes: hashes.slice(0, 2), more: true });
-  const rest = await vault.attachmentsInUse(first.hashes.at(-1), 2);
+  const rest = await vault.attachmentsInUse(first.hashes.at(-1) ?? "", 2);
   expect(rest).toMatchObject({ hashes: hashes.slice(2), more: false });
+
+  const log = captureLog();
+  await cleanupObject(env).run(FEW);
+  expect(log.cleanups()).toMatchObject([{ outcome: "found", attachments: 3, unused: 0 }]);
 });

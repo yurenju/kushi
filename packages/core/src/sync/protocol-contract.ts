@@ -1007,6 +1007,22 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       );
     });
 
+    test("a file in the trash keeps its history where it was when the folder it was in moves", async () => {
+      const server = await open({ files: { "旅行/b.md": "留著" } });
+      unwrap(await server.create(notePath("旅行/a.md"), bytes("一")));
+      await later(11 * MINUTE);
+      await writeText(server, "旅行/a.md", "二");
+      const version = await versionAt(server, "旅行/a.md");
+      unwrap(await server.deleteFile(notePath("旅行/a.md"), version));
+      unwrap(await server.move(notePath("旅行"), notePath("日本"), { links: "keep" }));
+
+      const [trashed] = unwrap(await server.trash());
+      unwrap(await server.restoreTrashed(trashed?.id ?? panic("nothing in the trash")));
+
+      expect(await versionTexts(server, "旅行/a.md")).toEqual(["二", "二", "一"]);
+      expect(await versionTexts(server, "日本/b.md")).toEqual(["留著"]);
+    });
+
     test("an attachment's version restored once the file is a note is kept no longer than an attachment's", async () => {
       const server = await open({ files: {} });
       unwrap(await server.create(notePath("a.txt"), bytes("一")));

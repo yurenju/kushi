@@ -491,8 +491,10 @@ export const createMemoryServerVault = (
       folders.add(movedAlong(path, from, to));
     }
     for (const [path, versions] of [...history].filter(([each]) => isWithin(each, from))) {
-      history.delete(path);
       const moved = movedAlong(path, from, to);
+      // That of a file not there any more stays, as the file does in the trash.
+      if (!files.has(moved)) continue;
+      history.delete(path);
       // With those of a file deleted there, in the order they were made.
       history.set(
         moved,

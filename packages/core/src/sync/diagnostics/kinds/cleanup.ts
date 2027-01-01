@@ -12,8 +12,8 @@ export const cleanup = {
    */
   outcome: field.oneOf(["found", "unfinished", "stopped"]),
   /**
-   * Why it stopped, having changed nothing it knew: the accounts did not tell
-   * which vaults there are, a vault (the event's `vault`) did not tell what it
+   * Why it stopped, having changed nothing it knew: the accounts told of no
+   * vault, a vault (the event's `vault`) did not tell what it
    * uses, or R2 did not list what it has.
    */
   reason: field.optional(field.oneOf(["noVaultList", "vaultFailed", "bucketFailed"])),

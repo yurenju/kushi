@@ -128,14 +128,14 @@ app 和 MCP client 每次換 token 是一個 `route=token` 的請求。授權 30
 
 ### 每天的清理
 
-伺服器每天 19:30 UTC（台灣 03:30）找出沒有人用的附件和過期的歷史版本，記一筆 `Cleanup`。現在只列出來，什麼都不刪（#708）。
+伺服器每天 19:30 UTC（台灣 03:30）找出沒有人用的附件，和離開垃圾桶的檔案留下的歷史版本，記一筆 `Cleanup`。現在只列出來，什麼都不刪（#708）。
 
 ```bash
 pnpm diagnostics --from 1d --kind Cleanup
 ```
 
-- `outcome`：`found` 是全部看完了，只有這一筆有下面的數量。`unfinished` 是附件太多，這次沒看完，一分鐘後自動接著看，再記一筆。`stopped` 是中途停下來，已經記下的「從什麼時候開始沒有人用」都不變，明天再試。
-- `reason`：`stopped` 的原因。`noVaultList` 是問不到有哪些筆記庫，`vaultFailed` 是有一個筆記庫沒有回答（`vault` 是它的 ID），`bucketFailed` 是 R2 沒有列出內容。
+- `outcome`：`found` 是全部看完了，只有這一筆有下面的數量。`unfinished` 是附件太多，這次沒看完，一分鐘後自動接著看，再記一筆。`stopped` 是中途停下來，已經記下的「從什麼時候開始沒有人用」都不變，明天從頭再試。
+- `reason`：`stopped` 的原因。`noVaultList` 是問不到有哪些筆記庫，或一個都沒有，`vaultFailed` 是有一個筆記庫沒有回答（`vault` 是它的 ID），`bucketFailed` 是 R2 沒有列出內容。
 - `vaults`：問了幾個筆記庫。
 - `attachments`、`bytes`：R2 裡全部的附件有幾個，和全部內容的大小，包括縮圖。
 - `unused`、`unusedBytes`：沒有任何筆記庫用到的附件有幾個、共多大（連同縮圖）。已經離開垃圾桶的檔案和過期的舊版本不算有人用，即使資料庫裡的紀錄還沒清掉。

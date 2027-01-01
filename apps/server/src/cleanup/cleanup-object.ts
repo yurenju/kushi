@@ -14,10 +14,13 @@ import { serverRecorder } from "../diagnostics/log.ts";
 import type { Env } from "../env.ts";
 import { migrate, type Migration } from "../vault/migrations.ts";
 
-/** How far one go reaches: so many lists of R2, of so many objects each. */
-type Reach = { readonly pages: number; readonly objects: number };
+/**
+ * How far one go reaches: so many lists of R2, of so many objects each. A
+ * vault tells of `hashes` attachments at a time.
+ */
+type Reach = { readonly pages: number; readonly objects: number; readonly hashes: number };
 /** A list of R2 has 1,000 objects at most, and an invocation may only ask for so many. */
-const REACH: Reach = { pages: 200, objects: 1000 };
+const REACH: Reach = { pages: 200, objects: 1000, hashes: 10_000 };
 /** How long after a go that did not get through everything the next one starts. */
 const NEXT_GO_MS = 60_000;
 
@@ -45,7 +48,7 @@ const CLEANUP_MIGRATIONS: readonly Migration[] = [
 
 type Way = { after: string; attachments: number; bytes: number };
 
-/** What the vaults use together, or which of them did not tell; no `vault` when there is no list of them. */
+/** What the vaults use together, or which of them did not tell; no `vault` when there is none to ask. */
 type InUse =
   | {
       readonly _tag: "Told";
@@ -87,13 +90,14 @@ export class CleanupObject extends DurableObject {
     return this.run();
   }
 
-  private async go({ pages, objects: limit }: Reach): Promise<void> {
+  private async go({ pages, objects: limit, hashes }: Reach): Promise<void> {
     const operation = serverRecorder(this.env, this.ctx).start("Cleanup");
     operation.step("vaults");
     // Each go asks again: what was not used in the one before may be by now.
-    const inUse = await this.inUse();
+    const inUse = await this.inUse(hashes);
     const { vaults } = inUse;
     if (inUse._tag === "Untold") {
+      this.startOver();
       const reason = inUse.vault === undefined ? "noVaultList" : "vaultFailed";
       operation.end({ outcome: "stopped", reason, vaults, vault: diagnosticId(inUse.vault) });
       return;
@@ -106,6 +110,7 @@ export class CleanupObject extends DurableObject {
         () => undefined,
       );
       if (listed._tag === "Err") {
+        this.startOver();
         operation.end({ outcome: "stopped", reason: "bucketFailed", vaults });
         return;
       }
@@ -120,13 +125,17 @@ export class CleanupObject extends DurableObject {
     operation.end({ outcome: "unfinished", vaults });
   }
 
-  /** Asks every vault which attachments it uses; one that does not tell ends it. */
-  private async inUse(): Promise<InUse> {
+  /**
+   * Asks every vault which attachments it uses, `limit` at a time; one that
+   * does not tell ends it. So does a server with no vault at all: more likely
+   * its accounts are lost, and then everything would look unused.
+   */
+  private async inUse(limit: number): Promise<InUse> {
     const listed = await fromPromise(
       () => accounts(this.env).everyVault(),
       () => undefined,
     );
-    if (listed._tag === "Err") return { _tag: "Untold", vaults: 0 };
+    if (listed._tag === "Err" || listed.value.length === 0) return { _tag: "Untold", vaults: 0 };
     const hashes = new Set<ContentHash>();
     let leftBehind = 0;
     for (const [told, id] of listed.value.entries()) {
@@ -135,16 +144,22 @@ export class CleanupObject extends DurableObject {
       while (after !== undefined) {
         const from: string = after;
         const page = await fromPromise(
-          () => vault.attachmentsInUse(from),
+          () => vault.attachmentsInUse(from, limit),
           () => undefined,
         );
         if (page._tag === "Err") return { _tag: "Untold", vault: id, vaults: told };
         for (const hash of page.value.hashes) hashes.add(hash);
         after = page.value.more ? page.value.hashes.at(-1) : undefined;
-        if (after === undefined) leftBehind += page.value.leftBehind;
+        leftBehind += page.value.leftBehind;
       }
     }
     return { _tag: "Told", hashes, leftBehind, vaults: listed.value.length };
+  }
+
+  /** Forgets the way under way: the next go starts from the first object again. */
+  private startOver(): void {
+    this.sql.exec("DELETE FROM found");
+    this.sql.exec("DELETE FROM way");
   }
 
   private way(): Way {
@@ -201,8 +216,7 @@ export class CleanupObject extends DurableObject {
         now,
       );
       const { attachments, bytes } = this.way();
-      this.sql.exec("DELETE FROM found");
-      this.sql.exec("DELETE FROM way");
+      this.startOver();
       const counted = (where: string, ...values: readonly number[]) =>
         this.sql
           .exec<{ count: number; size: number }>(

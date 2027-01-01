@@ -133,7 +133,7 @@ Worker 的設定在根目錄的 `wrangler.jsonc`，程式碼在 `apps/server/src
 
 伺服器的 log 都在 Cloudflare 的 Workers Logs（Worker 的 Observability 分頁），最多留 7 天，之後自己消失；伺服器不另外存一份。自架的伺服器寫在你自己的帳號裡，別人看不到。裡面有：
 
-- **診斷紀錄**（Diagnostic Log，[ADR 0019](adr/0019-kushi-keeps-its-own-diagnostic-log-on-the-owner-s-server.md)）：一筆一行 JSON，欄位是 `_tag` 和 `packages/core/src/sync/diagnostics/kinds/` 裡那個種類列出的。伺服器每回應一個請求記一筆 `ServerRequest`：操作種類（`route`）、method、路徑代號、狀態碼、耗時、請求大小、操作 ID 和請求 ID。登入和授權的路由只記種類、狀態碼和耗時，換 token 被拒絕時另外記原因，MCP 另外記工具名稱和結果。授權被撤銷、登出或因為 refresh token 重複使用而結束時，另外記一筆 `GrantEnded`：授權的 ID 和原因。每天的清理記一筆 `Cleanup`：附件和歷史版本的數量、大小，沒有回答的筆記庫的 ID。app 的事件（沒接住的例外、它發出的 API 請求、本機副本的同步，以及啟動、打開筆記、存檔、改名、搬移、刪除、匯入和離線佇列的結果與耗時）由裝置分批送來，格式相同，另外有裝置代號、裝置送出的時間（`sentAt`）和伺服器收到的時間（`receivedAt`）；送事件的請求本身不記。使用者在「標記問題…」寫的那句話也在裡面（`ProblemMarker` 的 `words`），照原文，不換代號。
+- **診斷紀錄**（Diagnostic Log，[ADR 0019](adr/0019-kushi-keeps-its-own-diagnostic-log-on-the-owner-s-server.md)）：一筆一行 JSON，欄位是 `_tag` 和 `packages/core/src/sync/diagnostics/kinds/` 裡那個種類列出的。伺服器每回應一個請求記一筆 `ServerRequest`：操作種類（`route`）、method、路徑代號、狀態碼、耗時、請求大小、操作 ID 和請求 ID。登入和授權的路由只記種類、狀態碼和耗時，換 token 被拒絕時另外記原因，MCP 另外記工具名稱和結果。授權被撤銷、登出或因為 refresh token 重複使用而結束時，另外記一筆 `GrantEnded`：授權的 ID 和原因。每天的清理記一筆 `Cleanup`：附件的數量和大小、歷史版本的數量，沒有回答的筆記庫的 ID。app 的事件（沒接住的例外、它發出的 API 請求、本機副本的同步，以及啟動、打開筆記、存檔、改名、搬移、刪除、匯入和離線佇列的結果與耗時）由裝置分批送來，格式相同，另外有裝置代號、裝置送出的時間（`sentAt`）和伺服器收到的時間（`receivedAt`）；送事件的請求本身不記。使用者在「標記問題…」寫的那句話也在裡面（`ProblemMarker` 的 `words`），照原文，不換代號。
 - **沒接住的例外**：訊息和 stack。
 - **幾種警告**：OAuth 拒絕請求的狀態碼和錯誤代碼、Cloudflare Images 暫時做不出縮圖、讀不到某個 MCP client 公開的描述檔（含那份描述檔的網址）。
 

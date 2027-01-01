@@ -32,6 +32,40 @@ export const syncStatusMessages = defineMessages("sync-status", {
     about: "In the bar at the top, very short: {count} changes wait to be sent",
     en: { one: "Offline · {count} to send", other: "Offline · {count} to send" },
   },
+  signedOut: {
+    about:
+      "In the bar at the top, very short, and heading of the details: the server no longer accepts this device’s sign-in",
+    en: "Sign-in expired",
+  },
+  signInToSync: {
+    about: "Under that heading, and in the notice that says so, after signInEnded",
+    en: "Sign in again to go on syncing. Until then, changes stay on this device.",
+  },
+  signInEnded: {
+    about: "First sentence of the notice: the server no longer accepts this device’s sign-in",
+    en: "Your sign-in has expired.",
+  },
+  signInAgain: {
+    about: "Button in the notice and the details: leads to the server’s sign-in page",
+    en: "Sign in again",
+  },
+  outdatedServer: {
+    about:
+      "In the bar at the top, very short, and heading of the details: the server’s version is older than this Kushi needs",
+    en: "Server out of date",
+  },
+  outdatedApp: {
+    about:
+      "In the bar at the top, very short, and heading of the details: this Kushi is older than the server needs",
+    en: "Kushi out of date",
+  },
+  waitHere: {
+    about: "In the details while the server takes nothing from this device",
+    en: {
+      one: "{count} change has not been sent and stays on this device.",
+      other: "{count} changes have not been sent and stay on this device.",
+    },
+  },
   needsPermission: {
     about:
       "In the bar at the top, and heading of the details: the browser has to be asked for the folder on this computer again",

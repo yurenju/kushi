@@ -3,7 +3,7 @@ import type { Vault } from "@kushi/core/core/vault/index.ts";
 import type { AsyncResult } from "@kushi/core/lib/result/index.ts";
 import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
 import type { Capabilities, VaultAdapter } from "@kushi/core/sync/capabilities.ts";
-import type { BrowserOfflineAccess, OfflineAccess } from "./remote-vault.ts";
+import type { BrowserOfflineAccess, LastingTrouble, OfflineAccess } from "./remote-vault.ts";
 
 /**
  * Where the app stands when it starts: the vault opened last time, ready to
@@ -13,7 +13,17 @@ import type { BrowserOfflineAccess, OfflineAccess } from "./remote-vault.ts";
  */
 export type VaultStart =
   /** A vault ready to read, and what its adapter can do beyond the minimum. */
-  | { readonly _tag: "Ready"; readonly vault: Vault; readonly capabilities?: Capabilities }
+  | {
+      readonly _tag: "Ready";
+      readonly vault: Vault;
+      readonly capabilities?: Capabilities;
+      /**
+       * What the server said since, where the vault opened as this device has
+       * it without waiting: the list to go to instead, when the vault is gone
+       * from there or not within reach of this sign-in any more; else undefined.
+       */
+      readonly later?: Promise<VaultList | undefined>;
+    }
   | { readonly _tag: "List"; readonly list: VaultList };
 
 /** A folder on this computer the app remembers, by its name: the browser gives no path. */
@@ -48,12 +58,8 @@ export type VaultList = {
   readonly server?: ServerVaults;
 };
 
-/**
- * Why a Kushi server cannot be used: it speaks an older protocol than this
- * Kushi (outdatedServer) or a newer one (outdatedApp), it cannot be reached,
- * or it no longer accepts this device's sign-in.
- */
-export type ServerTrouble = "outdatedServer" | "outdatedApp" | "unreachable" | "signedOut";
+/** Why a Kushi server cannot be used: for a reason that lasts, or it cannot be reached now. */
+export type ServerTrouble = LastingTrouble | "unreachable";
 
 /** What stopped a sign-in before it left for the server. */
 export class SignInFailed {

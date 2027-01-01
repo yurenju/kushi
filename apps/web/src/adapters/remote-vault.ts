@@ -48,6 +48,21 @@ export type FolderToUpload = {
   readonly hasRules: boolean;
 };
 
+/**
+ * Why a Kushi server takes no request of this device, until that is put
+ * right: it speaks an older protocol than this Kushi (outdatedServer) or a
+ * newer one (outdatedApp), or it no longer accepts this device's sign-in.
+ */
+export type LastingTrouble = "outdatedServer" | "outdatedApp" | "signedOut";
+
+/** Whether the server signed in to still takes this device's requests. */
+export type ServerStanding = {
+  /** Why it does not; undefined as far as is known. */
+  readonly trouble: () => LastingTrouble | undefined;
+  /** Calls `listener` whenever that may have changed. Returns a function that unsubscribes. */
+  readonly subscribe: (listener: () => void) => () => void;
+};
+
 /** A vault read and written in a folder on this computer, synced with the server. */
 export type SyncedAdapter = VaultAdapter & { readonly vault: RemoteVault };
 
@@ -111,6 +126,11 @@ export interface RemoteStatus extends RemoteFiles {
    * than the two only being compared; what waits to be sent is `pending`.
    */
   readonly transferring: () => boolean;
+  /**
+   * Why the server takes no request of this device: the vault is read as
+   * this device has it, and changes wait here. Absent where that is not known.
+   */
+  readonly trouble?: ServerStanding["trouble"];
   /** When the vault last matched the server with nothing waiting; undefined before that. */
   readonly lastSynced: () => Date | undefined;
   /** The server's origin, where it is known. */

@@ -14,6 +14,7 @@ import { EVENTS_PATH, type EventsBody } from "@kushi/core/sync/events-http.ts";
 import type { HttpResponse } from "@kushi/core/sync/http-server-vault.ts";
 import {
   createMemoryServerVault,
+  Forbidden,
   type MemoryServerSeed,
   type MemoryServerVault,
   ServerFailed,
@@ -92,6 +93,16 @@ export const fakeKushiServer = (options: {
   const batchReads: (readonly NotePath[])[] = [];
   /** Whether the server cannot be reached, as when the device is offline. */
   let offline = false;
+  /** What waits for the server to answer again, while it holds every answer; undefined: it answers. */
+  let unanswered: (() => void)[] | undefined;
+  const answering = async () => {
+    const waiting = unanswered;
+    if (waiting !== undefined) await new Promise<void>((resolve) => waiting.push(resolve));
+  };
+  /** Whether its token endpoint errs (5xx), as when its database does. */
+  let failsTokens = false;
+  /** How often an app asked to have its tokens refreshed. */
+  let refreshesAsked = 0;
   /** How many more files the server creates before it holds creates; undefined: no limit. */
   let createsLeft: number | undefined;
   /** The paths whose creates the server fails, as when it errs (5xx) on one file. */
@@ -137,6 +148,8 @@ export const fakeKushiServer = (options: {
       return response(200, undefined);
     }
     if (form.get("grant_type") === "refresh_token") {
+      refreshesAsked += 1;
+      if (failsTokens) return response(503, { error: "unavailable" });
       const refresh = form.get("refresh_token") ?? "";
       if (!refreshTokens.delete(refresh)) return response(400, { error: "invalid_grant" });
       return response(200, newTokens());
@@ -156,6 +169,7 @@ export const fakeKushiServer = (options: {
   };
 
   const fetch: AbortableFetch = async (url, init) => {
+    await answering();
     // As the browser's fetch does with no network: the promise rejects.
     if (offline) return Promise.reject(new TypeError("Failed to fetch"));
     if (!url.startsWith(origin)) return panic(`The fake server is at ${origin}, not ${url}`);
@@ -249,16 +263,20 @@ export const fakeKushiServer = (options: {
    * is recorded.
    */
   const openVault: OpenServerVault = ({ vault: id, accessToken }) => {
-    const found = vaults.get(id) ?? panic(`The fake server has no vault ${id}`);
-    const inner = found.vault;
+    // One deleted meanwhile answers as one out of reach: the real one does not tell them apart.
+    const inner = vaults.get(id)?.vault ?? createMemoryServerVault({ files: {} });
     const guarded =
       <A extends unknown[], T>(
         call: (...args: A) => Promise<T>,
-      ): ((...args: A) => Promise<T | Result<never, Unauthenticated | ServerUnreachable>>) =>
+      ): ((
+        ...args: A
+      ) => Promise<T | Result<never, Unauthenticated | ServerUnreachable | Forbidden>>) =>
       async (...args) => {
         const given = await accessToken();
+        await answering();
         if (offline) return err(new ServerUnreachable("offline"));
-        return accessTokens.has(given) ? call(...args) : err(new Unauthenticated());
+        if (!accessTokens.has(given)) return err(new Unauthenticated());
+        return vaults.has(id) ? call(...args) : err(new Forbidden());
       };
     return {
       apiVersion: guarded(inner.apiVersion),
@@ -332,6 +350,26 @@ export const fakeKushiServer = (options: {
     setOffline: (on: boolean) => {
       offline = on;
     },
+    /** From now on every request waits, answered by nobody, until `answerAgain`. */
+    holdAnswers: () => {
+      unanswered = [];
+    },
+    /** The requests held are answered, and those after them as usual. */
+    answerAgain: () => {
+      const waiting = unanswered ?? [];
+      unanswered = undefined;
+      for (const answer of waiting) answer();
+    },
+    /** The vault named `name` is deleted, or taken out of this account's reach. */
+    removeVault: (name: string) => {
+      for (const [id, entry] of vaults) if (entry.name === name) vaults.delete(id);
+    },
+    /** The server errs (5xx) whenever it is asked to refresh a token (true), or no more (false). */
+    failTokens: (on: boolean) => {
+      failsTokens = on;
+    },
+    /** How often the app asked to have its tokens refreshed. */
+    refreshesAsked: (): number => refreshesAsked,
     /**
      * The server creates `count` more files, then holds every create
      * unanswered, so a test can catch an import halfway.

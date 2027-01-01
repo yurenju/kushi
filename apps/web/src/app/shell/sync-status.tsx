@@ -14,6 +14,7 @@ import type { UnsyncedFile } from "@kushi/core/sync/index.ts";
 import type { ReadActivity } from "@kushi/core/sync/protocol.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { latestSummary } from "../activity/activity-view.ts";
+import { troubleText } from "../vault/server-sign-in.tsx";
 import { useImportProgress } from "../vault/import-progress.ts";
 import type { RemoteView } from "../vault/remote-status.ts";
 import { BottomSheet } from "./bottom-sheet.tsx";
@@ -24,6 +25,7 @@ import {
   type SyncState,
   syncLabel,
   syncTone,
+  troubleLabel,
 } from "./sync-state.ts";
 import { useShownSyncState } from "./use-shown-sync-state.ts";
 import { usePopover } from "./use-popover.ts";
@@ -40,6 +42,8 @@ type SyncStatusProps = {
   readonly remote: RemoteView | undefined;
   /** 繼續使用「〈目錄〉」: asks the browser for the folder on the computer again. */
   readonly onAllowFolder?: () => void;
+  /** 重新登入: leads to the server's sign-in page. */
+  readonly onSignInAgain?: () => void;
   /** Opens the file at `path`, a file that did not sync. */
   readonly onOpenFile?: (path: string) => void;
   /** The vault's activity log, which the details link to; absent where there is none. */
@@ -110,6 +114,7 @@ export const SyncStatus = (props: SyncStatusProps) => {
     now: openedAt,
     onOpenFile: props.onOpenFile,
     ...(props.onAllowFolder === undefined ? {} : { onAllowFolder: props.onAllowFolder }),
+    ...(props.onSignInAgain === undefined ? {} : { onSignInAgain: props.onSignInAgain }),
     ...(props.activity === undefined ? {} : { activity: props.activity }),
   };
   return (
@@ -187,6 +192,7 @@ const DetailsOf = ({
   readonly now: Date;
   readonly activity?: ActivityOf;
   readonly onAllowFolder?: () => void;
+  readonly onSignInAgain?: () => void;
   readonly onOpenFile: ((path: string) => void) | undefined;
   readonly onClose: () => void;
 }) => {
@@ -213,6 +219,7 @@ const SyncDetails = (props: {
   readonly now: Date;
   readonly activity?: ActivityOf;
   readonly onAllowFolder?: () => void;
+  readonly onSignInAgain?: () => void;
   readonly onOpenFile: (path: string) => void;
   /** Closes the details. */
   readonly onClose: () => void;
@@ -247,6 +254,16 @@ const SyncDetails = (props: {
         />
       )}
       {noteOf(state, remote.localFolder)}
+      {state._tag === "Refused" && state.trouble !== "signedOut" && remote.server !== undefined && (
+        <p className="sync-details-note">{troubleText(remote.server, state.trouble)}</p>
+      )}
+      {state._tag === "Refused" && state.trouble === "signedOut" && (
+        <p>
+          <button type="button" className="button" onClick={props.onSignInAgain}>
+            {t(syncStatusMessages.signInAgain)}
+          </button>
+        </p>
+      )}
       {state._tag === "SyncFailed" && remote.retryNow !== undefined && (
         <p>
           <button type="button" className="button" onClick={remote.retryNow}>
@@ -437,6 +454,8 @@ const headingOf = (state: SyncState, vaultName: string, folder?: string): string
         : t(importingMessages.runningSeveral, state.source);
     case "Offline":
       return t(syncStatusMessages.isOffline);
+    case "Refused":
+      return troubleLabel(state.trouble);
     case "NeedsPermission":
       return t(syncStatusMessages.needsPermission);
     case "Unsynced":
@@ -473,6 +492,17 @@ const noteOf = (state: SyncState, localFolder?: string): ReactNode => {
               ? t(syncStatusMessages.willSync)
               : t(syncStatusMessages.willSend, { count: state.pending }),
             t(entryMenuMessages.offlineSaid),
+          )}
+        </p>
+      );
+    case "Refused":
+      return (
+        <p className="sync-details-note">
+          {sentences(
+            ...(state.pending === 0
+              ? []
+              : [t(syncStatusMessages.waitHere, { count: state.pending })]),
+            ...(state.trouble === "signedOut" ? [t(syncStatusMessages.signInToSync)] : []),
           )}
         </p>
       );

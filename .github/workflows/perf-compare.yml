@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 10
     steps:
       # A shallow checkout: perf:compare fetches the anchor commit itself.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
       # With a CJK font: the page's text is Chinese, and without one its layout
       # would not be what writers see.

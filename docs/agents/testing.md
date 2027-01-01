@@ -173,6 +173,8 @@ KUSHI_TRACE=1 pnpm test:perf apps/web/src/editor/view/editor.perf.test.ts -t "ty
 | `chromium` | 3    | `pnpm check --browser-shard <第幾片>/3`：Chromium 的瀏覽器測試              | 要         |
 | `firefox`  | 6    | 同上，分成 6 片，在 Firefox 上跑                                            | 不用       |
 
+- 另有一個 `required` job，只看 `check` 和全部 `chromium` 是不是都成功。`main` 的規則只要求它，所以改分片數量時不用改規則，見 [security.md](../security.md)。
+- PR 改到 `pnpm-lock.yaml` 時，另一個 workflow `audit.yml` 檢查套件的已知漏洞，不是合併的條件。
 - `check` 和 `chromium` 加起來就是本機的 `pnpm check`。這兩個參數是給 CI 用的，本機照常跑 `pnpm check:fast` 和受影響的測試。
 - Vitest 依檔案路徑的雜湊分片，不看時間，所以各台不會一樣久。`chromium` 和 `firefox` 的 log 列出每個測試檔花的時間。
 - 一台跑測試超過 7 分鐘時，CI 結果頁會出現「Slow tests」提醒，不算失敗；到 10 分鐘就會被停掉而失敗。看到提醒時，先考慮照時間分片，再考慮加機器（改 `check.yml` 的 `matrix.shard`，總片數會跟著變）。

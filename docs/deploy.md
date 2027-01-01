@@ -90,7 +90,7 @@ client 的類型決定誰能登入，Kushi 這邊的步驟都一樣：
 
 ## kushi repo 自己的部署
 
-- **正式版**：`kushi.yurenju.me`。`main` 上 `check.yml` 的 `check` 和 `chromium` job（共 4 台機器）全部通過後，`deploy` job 執行 `wrangler deploy`。不等 `firefox` job。
+- **正式版**：`kushi.yurenju.me`。`main` 上 `check.yml` 的 `check` 和 `chromium` job（共 4 台機器）全部通過後，`deploy` job 執行 `wrangler deploy`。不等 `firefox` job。`main` 一律走 PR，同樣這兩個 job 通過（由總結的 `required` job 代表）才能合併，規則見 [security.md](security.md)。
 - **網域**：`kushi.yurenju.me` 是 Custom Domain，寫在 `wrangler.jsonc` 的 `routes`。`wrangler deploy` 每次都送出整份網域清單，沒寫在 `routes` 的 Custom Domain 會從 Worker 上拿掉，所以在 dashboard 加網域之後也要寫進 `routes`。`workers_dev` 與 `preview_urls` 都關掉：passkey 綁定網域，所以正式版只有一個網址。自架的部署精靈會丟掉這些 `routes`，換成自架者自己的網域。
 - `deploy` job 部署前會跑 `node scripts/verify-dist.ts`，確認 build 產物裡有 manifest、service worker 和 `version.json`，而且 JavaScript 裡沒有只給 dev 用的程式（`kushiDevEditor` 與編輯器的 snapshot 模組），也確認 CSP 允許 `index.html` 裡的 inline script。
 - 畫面上的 commit 短 hash 表示部署的是哪一版。
@@ -166,6 +166,7 @@ Kushi 是 PWA，service worker 會把整個 app 存在本機，所以部署之�
 | `production` | Deployment branches and tags 只允許 `main` | `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` |
 
 - Settings → Secrets and variables → Actions 的 repository secrets 裡不要留這兩個 secrets。
+- 這些和 GitHub 的其他設定用 `pnpm security:check` 檢查，見 [security.md](security.md)。
 - environment 要在 job 第一次執行之前建好：GitHub 遇到不存在的 environment 會自己建一個，但沒有任何保護。
 
 ## CI 的第一次設定、換帳號、輪替 token
@@ -188,7 +189,7 @@ scripts/setup-cloudflare.sh storage
 
 正式版要讀 Google Calendar 的行程時，執行 `scripts/setup-cloudflare.sh google-calendar`，見上面「Google Calendar」。它只寫 Worker 的兩個 secret，不經過 CI。
 
-精靈不設定「建立擁有者」碼，它也不經過 CI：PR 合進 `main`、CI 部署之後，產生一個隨機碼（例如 `node scripts/setup-cloudflare/cli.ts code`），用 `pnpm exec wrangler secret put SETUP_CODE` 寫入，再打開 `https://kushi.yurenju.me/setup#<碼>` 註冊第一把 passkey。passkey 全部遺失時，同樣產生新碼，用 `pnpm exec wrangler secret put RECOVERY_CODE` 寫入，打開 `/setup#<碼>`。精靈結束時會把這兩件事列在「還要手動做的事」裡。
+精靈不設定「建立擁有者」碼，它也不經過 CI：PR 合進 `main`、CI 部署之後，產生一個隨機碼（例如 `node scripts/setup-cloudflare/cli.ts code`），用 `pnpm exec wrangler secret put SETUP_CODE` 寫入，再打開 `https://kushi.yurenju.me/setup#<碼>` 註冊第一把 passkey。passkey 全部遺失時，同樣產生新碼，用 `pnpm exec wrangler secret put RECOVERY_CODE` 寫入，打開 `/setup#<碼>`。精靈結束時會把這兩件事列在「還要手動做的事」裡。碼用過之後，用 `pnpm exec wrangler secret delete SETUP_CODE`（或 `RECOVERY_CODE`）刪掉。
 
 API token 的權限：Developer Platform 底下的 Workers（舊版介面的 Workers Scripts: Edit 已標為 Legacy），Workers KV Storage: Edit、Workers R2 Storage: Edit（帳號層級），另加 Account Settings: Read，範圍只限 Kushi 用的帳號。Workers 這一項分兩個階段：
 

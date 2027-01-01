@@ -13,3 +13,12 @@ allowBuilds:
   core-js-pure: false
   esbuild: false
   workerd: false
+
+# Versions with fixes for known vulnerabilities, where the package that asks for
+# them still asks for an older one. Drop each when `pnpm why` shows that nothing
+# needs it any more: miniflare and @vitest/browser ask for an older ws, and
+# workbox-build for glob 11.
+overrides:
+  "miniflare>ws": ^8.23.4
+  "@vitest/browser>ws": ^8.23.4
+  "workbox-build>glob": ^15.0.20

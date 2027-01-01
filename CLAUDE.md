@@ -49,6 +49,7 @@ First-time setup: `pnpm install`, then `pnpm exec playwright install chromium fi
 - Touching the editor's input handling, or fixing a Chinese IME bug → `docs/agents/editor-input.md`
 - Changing the sync protocol (ServerVault ops, events) → `docs/agents/sync-protocol.md`
 - The user reports a problem in the deployed app (failed or slow sync, a broken screen) or pastes a problem number, or you add a diagnostic event → `docs/agents/diagnostics.md` (`pnpm diagnostics` looks it up)
+- Changing the workflows, a package, a token or secret, the settings of GitHub or Cloudflare, or where agents run; or recovering data or access → `docs/security.md`
 - Implementing a whole spec (the `build-spec` skill) → `docs/agents/build-spec.md` (this repo's additions)
 - Before writing HTML, CSS, or using browser APIs → consult the `modern-web-guidance` skill
 

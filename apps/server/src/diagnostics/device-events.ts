@@ -8,11 +8,15 @@ import {
   BATCH_MAX_BYTES,
   diagnosticId,
   EVENT_AGE_MS,
+  type EventTag,
   parseSentEvents,
 } from "@kushi/core/sync/diagnostics/index.ts";
 import { badRequest, refuse } from "../api/answers.ts";
 import { readAtMost } from "../api/files.ts";
 import { logEvent } from "./log.ts";
+
+/** The kinds only the server records. */
+const SERVER_KINDS: ReadonlySet<EventTag> = new Set(["ServerRequest", "GrantEnded", "Cleanup"]);
 
 /** Whether the URL path `path` is where devices send their events (`diagnosticsPaths.events`). */
 export const isDeviceEvents = (path: string): boolean =>
@@ -46,7 +50,7 @@ export const deviceEvents = async (request: Request, vault: string): Promise<Res
   const receivedAt = Date.now();
   for (const event of parseSentEvents(events)) {
     if (event.source === "server") continue;
-    if (event._tag === "ServerRequest" || event._tag === "GrantEnded") continue;
+    if (SERVER_KINDS.has(event._tag)) continue;
     if (event.at < sentAt - EVENT_AGE_MS) continue;
     logEvent({ ...event, vault: diagnosticId(vault), sentAt, receivedAt });
   }

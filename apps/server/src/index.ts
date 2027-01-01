@@ -11,6 +11,7 @@ import { keyRequest } from "./access/key-requests.ts";
 import { authPage } from "./auth/pages.ts";
 import { authRoute } from "./auth/routes.ts";
 import { loggingRequest } from "./diagnostics/request-log.ts";
+import { cleanupObject } from "./cleanup/cleanup-object.ts";
 import type { Env } from "./env.ts";
 import { answeringOwnDocuments, clientDocument } from "./oauth/clients.ts";
 import { authorizePage } from "./oauth/consent.ts";
@@ -24,6 +25,7 @@ import {
 } from "./oauth/provider.ts";
 
 export { AccountObject } from "./auth/account-object.ts";
+export { CleanupObject } from "./cleanup/cleanup-object.ts";
 export { VaultObject } from "./vault/vault-object.ts";
 
 const site: SiteHandler = async (request, env, oauth) => {
@@ -67,4 +69,8 @@ export default {
         helpers: () => oauthHelpers(origin, env, site),
       });
     }),
+  // Once a day (`triggers` in wrangler.jsonc).
+  scheduled: async (_controller, env) => {
+    await cleanupObject(env).run();
+  },
 } satisfies ExportedHandler<Env>;

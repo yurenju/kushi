@@ -1,5 +1,6 @@
 import type { SizeLimits } from "@kushi/core/sync/limits.ts";
 import type { AccountObject } from "./auth/account-object.ts";
+import type { CleanupObject } from "./cleanup/cleanup-object.ts";
 import type { ReadLimits } from "./mcp/files.ts";
 import type { VaultObject } from "./vault/vault-object.ts";
 
@@ -17,6 +18,8 @@ declare global {
       readonly VAULT: DurableObjectNamespace<VaultObject>;
       /** The server's accounts and their passkeys, in one Durable Object. */
       readonly ACCOUNTS: DurableObjectNamespace<AccountObject>;
+      /** The daily cleanup (清理) and what it remembers, in one Durable Object. */
+      readonly CLEANUP: DurableObjectNamespace<CleanupObject>;
       /** OAuth clients, grants and tokens, kept by @cloudflare/workers-oauth-provider. */
       readonly OAUTH_KV: KVNamespace;
       /**
@@ -61,7 +64,7 @@ declare global {
     }
     interface GlobalProps {
       mainModule: typeof import("./index.ts");
-      durableNamespaces: "VaultObject" | "AccountObject";
+      durableNamespaces: "VaultObject" | "AccountObject" | "CleanupObject";
     }
   }
 }

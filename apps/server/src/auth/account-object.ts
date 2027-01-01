@@ -678,6 +678,14 @@ export class AccountObject extends DurableObject {
       .toArray();
   }
 
+  /** The IDs of every account's vaults. */
+  everyVault(): string[] {
+    return this.sql
+      .exec<{ id: string }>("SELECT id FROM vaults ORDER BY created_at, id")
+      .toArray()
+      .map(({ id }) => id);
+  }
+
   // OAuth grants ---------------------------------------------------------
   // The OAuth provider keeps the grants; this keeps what it does not: when
   // each began and was last used, and the refresh tokens it has retired.

@@ -39,6 +39,9 @@ export const captureLog = () => {
     /** The grants the server told had ended. */
     grantsEnded: (): SentEvent<"GrantEnded">[] =>
       all().flatMap((event) => (event._tag === "GrantEnded" ? [event] : [])),
+    /** What the daily cleanup (清理) told, in order. */
+    cleanups: (): SentEvent<"Cleanup">[] =>
+      all().flatMap((event) => (event._tag === "Cleanup" ? [event] : [])),
     /** The events devices sent, as the server wrote them. */
     fromDevices: (): SentEvent[] => all().filter((event) => event.source !== "server"),
     /** The events once there are `count` of them: they are written after the answer. */

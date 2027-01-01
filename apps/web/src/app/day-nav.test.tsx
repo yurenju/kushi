@@ -376,6 +376,20 @@ describe("the calendar", () => {
     expect(dayWithFocus()).toBe("2026-12-27");
   });
 
+  test("weeks set to start on Monday while it is open, the focus stays on the day", async () => {
+    const { vault } = await openAppOn(diary(), DAY);
+    await ready();
+    calendarButton().element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(dayWithFocus).toBe("2026-12-23");
+    vault.writeOutside(SETTINGS, settings({ folder: "日記" }, { weekStartsOn: "monday" }));
+    comeBack();
+    await expect.poll(() => textsOf(".calendar th")[0]).toBe("一");
+    expect(dayWithFocus()).toBe("2026-12-23");
+    await userEvent.keyboard("{End}");
+    expect(dayWithFocus()).toBe("2026-12-27");
+  });
+
   test("Esc and a press outside close it, the focus back on the button", async () => {
     await openAppOn(diary(), DAY);
     await ready();

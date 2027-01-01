@@ -90,8 +90,13 @@ export const Calendar = (props: {
   const titleId = useId();
   const grid = useRef<HTMLTableElement>(null);
   const movedByKey = useRef(false);
+  const drawnFrom = useRef(weekStartsOn);
   useLayoutEffect(() => {
-    if (!movedByKey.current) return;
+    // Weeks that start on another day now have another day where the focus is.
+    const isShifted =
+      drawnFrom.current !== weekStartsOn && grid.current?.contains(document.activeElement) === true;
+    drawnFrom.current = weekStartsOn;
+    if (!movedByKey.current && !isShifted) return;
     movedByKey.current = false;
     dayToFocus(grid.current)?.focus();
   });
@@ -144,13 +149,14 @@ export const Calendar = (props: {
             </tr>
           </thead>
           <tbody>
-            {weeks.map((week) => (
-              <tr key={week.find((day) => day !== undefined)}>
+            {weeks.map((week, row) => (
+              // By its place: weeks that come to start on another day keep the focus in the grid.
+              <tr key={row}>
                 {week.map((day, weekday) =>
                   day === undefined ? (
-                    <td key={heads[weekday]} />
+                    <td key={weekday} />
                   ) : (
-                    <td key={heads[weekday]} role="gridcell" aria-selected={day === shown}>
+                    <td key={weekday} role="gridcell" aria-selected={day === shown}>
                       <button
                         type="button"
                         className="calendar-day"

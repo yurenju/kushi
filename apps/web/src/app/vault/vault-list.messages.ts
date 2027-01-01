@@ -50,6 +50,16 @@ export const vaultListMessages = defineMessages("vault-list", {
     about: "Problem under the buttons. {folder} was a folder on this computer",
     en: "Can’t find the folder “{folder}” on this computer. It may have been deleted or moved.",
   },
+  vaultGone: {
+    about:
+      "Problem under the buttons, and a notice: the vault that was open was deleted, or this device’s sign-in no longer reaches it. {vault} is its name, {server} is notes.example.com",
+    en: "“{vault}” is no longer on {server}, or this sign-in can’t open it anymore.",
+  },
+  vaultGoneUnsent: {
+    about:
+      "After that sentence, in the notice, when some changes could not be saved: the vault stays open so they can be copied",
+    en: "Some changes here couldn’t be sent. Copy them somewhere else before you leave.",
+  },
   local: {
     about: "At the right of a vault’s row: it is a folder on this computer, on no server",
     en: "Local mode",

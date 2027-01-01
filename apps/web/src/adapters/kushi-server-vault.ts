@@ -126,7 +126,13 @@ import {
   type PendingList,
   type SentNote,
 } from "./local-cache.ts";
-import type { OfflineAccess, RemoteStatus, RemoteVault, SyncedAdapter } from "./remote-vault.ts";
+import type {
+  OfflineAccess,
+  RemoteStatus,
+  RemoteVault,
+  ServerStanding,
+  SyncedAdapter,
+} from "./remote-vault.ts";
 import { reportQueue } from "./report-queue.ts";
 import { sha256Hex } from "./sha256.ts";
 import { mergeByKey, sharedState } from "./shared-state.ts";
@@ -359,6 +365,8 @@ export type KushiServerAdapterOptions = {
   readonly limits?: SizeLimits;
   /** Where losing and finding the server, and sending what waited, are recorded (診斷紀錄); nowhere by default. */
   readonly recorder?: Recorder;
+  /** Whether the server still takes this device's requests, as its source finds out; taken to by default. */
+  readonly standing?: ServerStanding;
   /** The same server, whose requests are part of the operation with this ID in the Diagnostic Log. */
   readonly serverFor?: (operation: DiagnosticId) => ServerVault;
 };
@@ -449,10 +457,16 @@ type Scope = "vault" | "file";
 /**
  * Whether `error` says the server is out of reach, so the vault goes
  * offline. A server failing (5xx) on a request about the vault is taken as
- * out of reach too; on one file on its own, only that file fails.
+ * out of reach too; on one file on its own, only that file fails. So is one
+ * that takes no request of this device any more, its sign-in having ended or
+ * the versions being too far apart: what is kept here is still read, and what
+ * is changed waits until that is put right.
  */
 const unreachableServer = (error: { readonly _tag: string }, scope: Scope = "vault"): boolean =>
-  error._tag === "ServerUnreachable" || (scope === "vault" && error._tag === "ServerFailed");
+  error._tag === "ServerUnreachable" ||
+  error._tag === "Unauthenticated" ||
+  error._tag === "IncompatibleApiVersion" ||
+  (scope === "vault" && error._tag === "ServerFailed");
 
 /**
  * The vault `name` on a Kushi server, through `server`. The file list stays
@@ -600,7 +614,20 @@ export const kushiServerAdapter = (
 
   // The connection --------------------------------------------------------
 
+  /**
+   * Whether the server was heard from, if only that it cannot be reached.
+   * Until then a note is read as the cache has it (`readEarly`).
+   */
+  let heard = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  /** Tries the server again in a while; signed out, only once there is another sign-in to try with. */
+  const retryLater = () => {
+    clearTimeout(retry);
+    retry = setTimeout(
+      () => (options.standing?.trouble() === "signedOut" ? retryLater() : void reconnect()),
+      retryEvery,
+    );
+  };
   const setOnline = (value: boolean, why?: RequestError) => {
     if (value === online) return;
     online = value;
@@ -612,7 +639,7 @@ export const kushiServerAdapter = (
     });
     clearTimeout(retry);
     retry = undefined;
-    if (!online) retry = setTimeout(() => void reconnect(), retryEvery);
+    if (!online) retryLater();
     notify();
     if (online) void sendPending();
   };
@@ -622,6 +649,7 @@ export const kushiServerAdapter = (
     result: Result<T, E>,
     scope: Scope = "vault",
   ): Result<T, E> => {
+    heard = true;
     if (result._tag === "Ok") setOnline(true);
     else if (unreachableServer(result.error, scope)) {
       setOnline(false, isRequestError(result.error) ? result.error : undefined);
@@ -644,6 +672,7 @@ export const kushiServerAdapter = (
           if (sentElsewhere.get(path) === entry) sentElsewhere.delete(path);
         }
         if (pending().length === 0) lastSynced = now();
+        tellOfReadEarly();
         void reportsKept.send();
       }
       return refreshed;
@@ -1532,12 +1561,10 @@ export const kushiServerAdapter = (
   const reconnect = async () => {
     await loaded();
     const refreshed = await refresh();
-    if (refreshed._tag === "Err" && !online) {
-      clearTimeout(retry);
-      retry = setTimeout(() => void reconnect(), retryEvery);
-    }
+    if (refreshed._tag === "Err" && !online) retryLater();
   };
 
+  options.standing?.subscribe(notify);
   events?.addEventListener("offline", () => setOnline(false));
   events?.addEventListener("online", () => void reconnect());
 
@@ -1561,8 +1588,15 @@ export const kushiServerAdapter = (
     return waits;
   };
 
-  /** Whether a change goes to the server now, rather than into the pending list. */
-  const direct = () => online && pending().length === 0;
+  /**
+   * Whether a change goes to the server now, rather than into the pending
+   * list. One made before the server was heard from, over what this device
+   * kept, goes there first: the answer may take long, and the page may be
+   * closed before it.
+   */
+  const direct = () => canSend() && (heard || listed === undefined);
+  /** The same of what cannot wait there, as it is no text. */
+  const canSend = () => online && pending().length === 0;
 
   // Every note's text -----------------------------------------------------
 
@@ -1680,6 +1714,36 @@ export const kushiServerAdapter = (
         });
   };
 
+  /** The version of each note given before the server was heard from, until the file list is up to date. */
+  const givenEarly = new Map<NotePath, ServerVersion>();
+  /**
+   * The note at `path` as the cache has it, while the server was not heard
+   * from: what was seen last shows at once. Undefined once it was, and for a
+   * note the cache or the file list kept here lacks, which the server may have.
+   */
+  const readEarly = async (path: NotePath) => {
+    if (heard || localEntries().get(path)?.kind !== "file") return undefined;
+    const note = await cache.readNote(path);
+    // Heard from while the cache was read: who was given notes early was told already.
+    if (note === undefined || heard) return undefined;
+    givenEarly.set(path, note.version);
+    return readFrom("cache", {
+      text: note.text,
+      version: versionOf(shownVersion(path, note.version)),
+    });
+  };
+  /** Tells who watches the vault of the notes given early that are not as the server has them. */
+  const tellOfReadEarly = () => {
+    if (givenEarly.size === 0) return;
+    const entries = listedByPath();
+    const given = [...givenEarly];
+    givenEarly.clear();
+    for (const [path, version] of given) {
+      if (isListedAt(entries, path, version)) continue;
+      for (const tell of watchers) tell(path);
+    }
+  };
+
   /**
    * Whether a write over `expected` can wait although the file list has a
    * newer version: the file is merged once sent, and `expected` is the last
@@ -1705,6 +1769,15 @@ export const kushiServerAdapter = (
     let stopped = false;
     watchers.add(onChange);
     let unfollow: Unsubscribe | undefined;
+    /** Where to follow from again once the server takes this device's requests, which it refused. */
+    let refusedAt: Cursor | undefined;
+    const followAgain = () => {
+      if (!online || refusedAt === undefined) return;
+      const from = refusedAt;
+      refusedAt = undefined;
+      follow(from);
+    };
+    listeners.add(followAgain);
     /**
      * The server no longer knows the cursor: list the vault from scratch,
      * tell of every path that differs from the list held, and follow again.
@@ -1728,10 +1801,12 @@ export const kushiServerAdapter = (
     const follow = (cursor: Cursor | undefined) => {
       // Not listed: the vault cannot be reached now, and coming back lists it again.
       if (stopped || cursor === undefined) return;
+      let at = cursor;
       unfollow = followChanges(
         server,
         cursor,
-        (changes) =>
+        (changes) => {
+          at = changes.cursor;
           void Promise.allSettled([...onTheirWay]).then(() => {
             if (stopped) return;
             for (const event of changes.changes) {
@@ -1750,11 +1825,18 @@ export const kushiServerAdapter = (
               }
               for (const path of pathsOf(event)) onChange(path);
             }
-          }),
+          });
+        },
         {
           wait: options.reconnectWait ?? backOff,
           failed: (error) => {
-            if (error._tag === "CursorExpired" && !stopped) void relist();
+            if (stopped) return;
+            if (error._tag === "CursorExpired") {
+              void relist();
+              return;
+            }
+            refusedAt = at;
+            reached(err(error));
           },
         },
       );
@@ -1763,6 +1845,7 @@ export const kushiServerAdapter = (
     return () => {
       stopped = true;
       watchers.delete(onChange);
+      listeners.delete(followAgain);
       unfollow?.();
     };
   };
@@ -1801,6 +1884,16 @@ export const kushiServerAdapter = (
       : undefined;
   };
 
+  /** The tree as this device has it: the file list, with the changes waiting on top. */
+  const treeHere = () =>
+    treeOf(
+      [...localEntries().values()].map((entry) =>
+        entry.kind === "file"
+          ? { ...entry, version: shownVersion(entry.path, entry.version) }
+          : entry,
+      ),
+    );
+
   /** The vault, its requests made through `asked`. */
   const vaultAsking = (asked: ServerVault): Vault => {
     const vault: Vault = {
@@ -1816,15 +1909,11 @@ export const kushiServerAdapter = (
           const offlineWithList = unreachableServer(refreshed.error) && listed !== undefined;
           if (!offlineWithList) return err(accessFailed(refreshed.error));
         }
-        return ok(
-          treeOf(
-            [...localEntries().values()].map((entry) =>
-              entry.kind === "file"
-                ? { ...entry, version: shownVersion(entry.path, entry.version) }
-                : entry,
-            ),
-          ),
-        );
+        return ok(treeHere());
+      },
+      lastTree: async () => {
+        await upToDate();
+        return listed === undefined ? undefined : treeHere();
       },
       readNote: async (path) => {
         await upToDate();
@@ -1833,6 +1922,8 @@ export const kushiServerAdapter = (
         if (waiting !== undefined && "text" in waiting) {
           return readFrom("waiting", { text: waiting.text, version: versionOf(waiting.token) });
         }
+        const early = await readEarly(path);
+        if (early !== undefined) return early;
         const read = await asked.read(path);
         reached(read);
         if (read._tag === "Err") {
@@ -1954,7 +2045,7 @@ export const kushiServerAdapter = (
         // waiting list keeps text only.
         const text = decodeUtf8(bytes);
         await upToDate();
-        if (direct()) {
+        if (text._tag === "Ok" ? direct() : canSend()) {
           // A server failing on this one file fails only the file; the vault stays online.
           const created = reached(await ownCreate(asked, path, bytes), "file");
           if (created._tag === "Ok") {
@@ -2219,6 +2310,7 @@ export const kushiServerAdapter = (
     syncing: () => sending !== undefined || refreshing > 0,
     transferring: () => onTheirWay.size > 0,
     lastSynced: () => lastSynced,
+    ...(options.standing === undefined ? {} : { trouble: options.standing.trouble }),
     server: options.server,
     ...(options.vaultId === undefined ? {} : { vaultId: options.vaultId }),
     ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),

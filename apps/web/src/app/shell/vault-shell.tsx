@@ -152,6 +152,8 @@ export const VaultShell = (props: {
   readonly onSwitch?: (adapter: VaultAdapter) => void;
   /** Shows the vault list, from 切換筆記庫…. */
   readonly onSwitchVault: () => void;
+  /** 重新登入, once the server no longer accepts this device's sign-in. */
+  readonly onSignInAgain?: () => void;
   /**
    * 離線存取 chosen in the vault list that takes the open vault (a folder
    * to pick, or 停止同步 to confirm), applied once the vault is open.
@@ -578,6 +580,7 @@ export const VaultShell = (props: {
       vaultName={props.vault.name}
       remote={remote}
       onAllowFolder={allowFolder}
+      {...(props.onSignInAgain === undefined ? {} : { onSignInAgain: props.onSignInAgain })}
       onOpenFile={(path) => opening.open({ kind: "file", path })}
       {...(readActivity === undefined ? {} : { activity: { read: readActivity, now: clock.now } })}
       {...(quiet === undefined ? {} : { quiet })}
@@ -787,6 +790,7 @@ export const VaultShell = (props: {
               ) : (
                 <MarkProblemDialog
                   offline={!remote.online}
+                  refused={remote.trouble !== undefined}
                   onMark={diagnostics.mark}
                   onClose={() => setMarkingProblem(false)}
                 />

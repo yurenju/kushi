@@ -1,5 +1,5 @@
 import { createRootRouteWithContext, useNavigate, useRouter } from "@tanstack/react-router";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useState } from "react";
 import "../styles/fonts.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
@@ -14,8 +14,13 @@ import "../styles/repeated-words.css";
 import "../styles/keyboard.css";
 import "../styles/touch.css";
 import "../styles/motion.css";
-import { type OfflineAccess, placeOf, remoteOf } from "../../adapters/remote-vault.ts";
-import type { VaultList, VaultStart } from "../../adapters/vault-source.ts";
+import {
+  type LastingTrouble,
+  type OfflineAccess,
+  placeOf,
+  remoteOf,
+} from "../../adapters/remote-vault.ts";
+import type { GoneVault, VaultList, VaultStart } from "../../adapters/vault-source.ts";
 import { type AutosaveGroup, createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { inUse, shownIn } from "@kushi/core/core/panes/index.ts";
 import { localDay } from "@kushi/core/core/tasks/index.ts";
@@ -56,7 +61,13 @@ import { runningBuild } from "../update/running-build.ts";
 import { UpdateBar } from "../update/update-bar.tsx";
 import { UpdaterContext } from "../update/update-context.ts";
 import { VersionPanel } from "../update/version-panel.tsx";
-import { createNotices, type Notices, NoticesContext } from "../notice/notices.ts";
+import {
+  closing,
+  createNotices,
+  type Notices,
+  NoticesContext,
+  showClosableWarning,
+} from "../notice/notices.ts";
 import {
   type ComingBack,
   ComingBackContext,
@@ -85,6 +96,9 @@ import {
   type VaultListing,
   VaultListingContext,
 } from "../vault/vault-listing.ts";
+import { hostOf, troubleText } from "../vault/server-sign-in.tsx";
+import { sentences } from "../joining.ts";
+import { syncStatusMessages } from "../shell/sync-status.messages.ts";
 import { vaultListMessages } from "../vault/vault-list.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
@@ -119,6 +133,9 @@ type ListShown = {
   /** The vault open before, from 切換筆記庫…; undefined when the app started here. */
   readonly before?: OpenVault | undefined;
 };
+
+/** A vault open as this device has it, which the server turned out not to have. */
+type VaultGone = { readonly open: OpenVault; readonly gone: GoneVault };
 
 /** `Starting`: until the source has answered. */
 type VaultState = ListShown | OpenVault | { readonly _tag: "Starting" };
@@ -315,6 +332,48 @@ const useTasksFollow = (
   }, [vault, tasks, listing]);
 };
 
+const TROUBLE_KEY = "server-trouble";
+
+/**
+ * Says so when the server takes no request of this device any more, with the
+ * way on, over the vault as this device has it; until it does again, or the
+ * notice is closed: the sync status goes on saying it.
+ */
+const useTroubleTold = (
+  open: { readonly vault: Vault; readonly notices: Notices } | undefined,
+  signInAgain: () => void,
+) => {
+  const { vault, notices } = open ?? {};
+  const signIn = useEffectEvent(signInAgain);
+  useEffect(() => {
+    const remote = vault && remoteOf(vault);
+    if (remote === undefined || notices === undefined) return undefined;
+    let told: LastingTrouble | undefined;
+    const tell = () => {
+      const trouble = remote.trouble?.();
+      if (trouble === told) return;
+      told = trouble;
+      if (trouble === undefined) notices.dismiss(TROUBLE_KEY);
+      else if (trouble === "signedOut") {
+        showClosableWarning(
+          notices,
+          TROUBLE_KEY,
+          sentences(t(syncStatusMessages.signInEnded), t(syncStatusMessages.signInToSync)),
+          [{ label: t(syncStatusMessages.signInAgain), run: () => signIn() }],
+        );
+      } else {
+        showClosableWarning(notices, TROUBLE_KEY, troubleText(remote.server ?? "", trouble));
+      }
+    };
+    const unsubscribe = remote.subscribe(tell);
+    tell();
+    return () => {
+      unsubscribe();
+      notices.dismiss(TROUBLE_KEY);
+    };
+  }, [vault, notices]);
+};
+
 /** The bottom-right corner until a vault is open; from then on the settings page has both. */
 const PageCorner = () => {
   const updater = useContext(UpdaterContext);
@@ -365,6 +424,66 @@ const Workspace = () => {
   useReadOnComingBack(ready?.settings, ready?.comingBack);
   useLiveChanges(ready?.capabilities.watch, ready?.comingBack);
 
+  /** 重新登入: to the server's sign-in page, once what was typed is kept; back from it, the vault opens again. */
+  const signInAgain = async () => {
+    const at = ready && remoteOf(ready.vault)?.server;
+    if (ready === undefined || at === undefined) return;
+    await ready.autosaves.flush();
+    // What cannot be written keeps the page, with the notice that says so.
+    if (ready.autosaves.pending()) return;
+    const signedIn = await vaultSource.server?.signIn(at);
+    if (signedIn?._tag !== "Err") return;
+    ready.notices.show({
+      key: "sign-in-failed",
+      tone: "danger",
+      text: troubleText(at, signedIn.error.reason),
+      actions: [closing(ready.notices, "sign-in-failed")],
+    });
+  };
+  useTroubleTold(ready, () => void signInAgain());
+
+  /**
+   * The server no longer has the vault open, or keeps it from this sign-in:
+   * gives the list that takes its place. What cannot be written there keeps it open, to be
+   * copied, as does what waits to be sent.
+   */
+  const vaultGone = useEffectEvent(async ({ open, gone }: VaultGone, stillOpen: () => boolean) => {
+    await open.autosaves.flush();
+    const remote = remoteOf(open.vault);
+    const problem = t(vaultListMessages.vaultGone, {
+      vault: open.vault.name,
+      server: hostOf(remote?.server ?? ""),
+    });
+    const unsent = remote?.localFolder === undefined && (remote?.pending() ?? 0) > 0;
+    if (open.autosaves.pending() || unsent) {
+      showClosableWarning(
+        open.notices,
+        "vault-gone",
+        sentences(problem, t(vaultListMessages.vaultGoneUnsent)),
+      );
+      return undefined;
+    }
+    // Another vault was opened meanwhile.
+    if (!stillOpen()) return undefined;
+    open.layouts.pause();
+    await navigate({ to: "/" });
+    gone.left();
+    return { _tag: "List", list: gone.list, problem } as const;
+  });
+  // Once the vault is on screen: the server may answer before it is.
+  const openedVault = ready?.vault;
+  const [gone, setGone] = useState<VaultGone>();
+  useEffect(() => {
+    if (gone === undefined || gone.open.vault !== openedVault) return undefined;
+    let isOpen = true;
+    void vaultGone(gone, () => isOpen).then((next) => {
+      if (next !== undefined) setState(next);
+    });
+    return () => {
+      isOpen = false;
+    };
+  }, [gone, openedVault]);
+
   useEffect(() => {
     let live = true;
     forgetInWindow();
@@ -380,6 +499,10 @@ const Workspace = () => {
         startup.vaultOpened(item.kind === "file" ? item.path : undefined);
       } else startup.listShown();
       setState(next);
+      if (next._tag !== "Ready" || start._tag !== "Ready") return;
+      void start.gone?.then((found) => {
+        if (live) setGone({ open: next, gone: found });
+      });
     });
     return () => {
       live = false;
@@ -557,6 +680,7 @@ const Workspace = () => {
                                       void switchTo(adapter.vault, adapter.capabilities)
                                     }
                                     onSwitchVault={() => void switchVault()}
+                                    onSignInAgain={() => void signInAgain()}
                                     {...(state.applying === undefined
                                       ? {}
                                       : { applying: state.applying })}

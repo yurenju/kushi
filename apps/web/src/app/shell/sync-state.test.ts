@@ -54,6 +54,14 @@ describe("the sync status", () => {
     ]);
   });
 
+  test("while the server takes nothing from this device, is a warning that says why, before all else", () => {
+    const refused = (trouble: RemoteView["trouble"] & string) =>
+      shown(remote({ online: false, pending: 3, needsPermission: true, trouble }));
+    expect(refused("signedOut")).toEqual(["登入已失效", "warn"]);
+    expect(refused("outdatedServer")).toEqual(["伺服器的版本太舊", "warn"]);
+    expect(refused("outdatedApp")).toEqual(["Kushi 的版本太舊", "warn"]);
+  });
+
   test("while a folder's files first go up into an empty vault, is 上傳中 with how far it is", () => {
     expect(shown(remote({ syncing: true, download: { done: 1, total: 4, up: true } }))).toEqual([
       "上傳中 25%",

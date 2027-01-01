@@ -652,6 +652,25 @@ describe("同步到電腦上的目錄", () => {
     await expect.poll(syncState, SYNCED).toBe("Synced");
   });
 
+  test("opened again, it shows its files and the note at once while the server has not answered", async () => {
+    const server = fakeKushiServer({ vaults: diary() });
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    server.expireAccessTokens();
+    server.holdAnswers();
+    const firstLine = () => document.querySelector(".kushi-line")?.textContent;
+
+    await comeBack(server, device, "/n/a.md");
+    await expect.element(page.getByRole("treeitem", { name: "a", exact: true })).toBeVisible();
+    await expect.poll(firstLine, SYNCED).toBe("# 甲");
+
+    server.revokeAll();
+    server.answerAgain();
+    await expect.poll(syncState, SYNCED).toBe("Refused");
+    expect(firstLine()).toBe("# 甲");
+  });
+
   test("while the download goes on, the top bar says how far, and a note not down yet opens from the server", async () => {
     const server = newServer();
     const device = await newDevice();

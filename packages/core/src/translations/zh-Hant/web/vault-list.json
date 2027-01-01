@@ -55,6 +55,14 @@
     "from": "Can’t find the folder “{folder}” on this computer. It may have been deleted or moved.",
     "text": "找不到電腦上的「{folder}」目錄，可能已經被刪除或搬走。"
   },
+  "vaultGone": {
+    "from": "“{vault}” is no longer on {server}, or this sign-in can’t open it anymore.",
+    "text": "「{vault}」已經不在 {server} 上，或目前的登入不能再打開它。"
+  },
+  "vaultGoneUnsent": {
+    "from": "Some changes here couldn’t be sent. Copy them somewhere else before you leave.",
+    "text": "這裡有修改沒辦法送出，離開之前請先複製到別的地方。"
+  },
   "local": {
     "from": "Local mode",
     "text": "本機模式"

@@ -40,6 +40,39 @@
       "other": "オフライン · 未送信 {count} 件"
     }
   },
+  "signedOut": {
+    "from": "Sign-in expired",
+    "text": "サインインが無効です"
+  },
+  "signInToSync": {
+    "from": "Sign in again to go on syncing. Until then, changes stay on this device.",
+    "text": "同期を続けるには、もう一度サインインしてください。それまで、変更はこの端末に残ります。"
+  },
+  "signInEnded": {
+    "from": "Your sign-in has expired.",
+    "text": "サインインが無効になりました。"
+  },
+  "signInAgain": {
+    "from": "Sign in again",
+    "text": "もう一度サインイン"
+  },
+  "outdatedServer": {
+    "from": "Server out of date",
+    "text": "サーバーのバージョンが古い"
+  },
+  "outdatedApp": {
+    "from": "Kushi out of date",
+    "text": "Kushi のバージョンが古い"
+  },
+  "waitHere": {
+    "from": {
+      "one": "{count} change has not been sent and stays on this device.",
+      "other": "{count} changes have not been sent and stay on this device."
+    },
+    "text": {
+      "other": "未送信の変更 {count} 件は、この端末に残っています。"
+    }
+  },
   "needsPermission": {
     "from": "Sync paused: permission needed",
     "text": "同期を一時停止：許可が必要"

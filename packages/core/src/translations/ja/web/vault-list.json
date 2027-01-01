@@ -55,6 +55,14 @@
     "from": "Can’t find the folder “{folder}” on this computer. It may have been deleted or moved.",
     "text": "パソコンのフォルダ「{folder}」が見つかりません。削除または移動された可能性があります。"
   },
+  "vaultGone": {
+    "from": "“{vault}” is no longer on {server}, or this sign-in can’t open it anymore.",
+    "text": "「{vault}」は {server} からなくなったか、現在のサインインでは開けなくなりました。"
+  },
+  "vaultGoneUnsent": {
+    "from": "Some changes here couldn’t be sent. Copy them somewhere else before you leave.",
+    "text": "ここには送信できない変更があります。離れる前に、別の場所へコピーしてください。"
+  },
   "local": {
     "from": "Local mode",
     "text": "ローカルモード"

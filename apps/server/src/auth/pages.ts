@@ -441,12 +441,19 @@ const setupPage = (ui: Interface): Response =>
     { kushiFirst: true },
   );
 
-/** Where to go after signing in: a path on this server, nothing else. */
+/**
+ * Where to go after signing in: a path on this server, nothing else. Read the
+ * way a browser reads an address, which drops tabs and line breaks and takes
+ * `\` for `/`, and written out again, so the page gets what was checked. A
+ * path may still start with `//` by then (`/.//other.example`), which names
+ * another site once it stands alone.
+ */
 const nextPath = (url: URL): string => {
-  const next = url.searchParams.get("next") ?? "";
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
-    ? next
-    : "/account";
+  const asked = url.searchParams.get("next") ?? "";
+  const next = asked.startsWith("/") ? URL.parse(asked, url.origin) : null;
+  return next === null || next.origin !== url.origin || next.pathname.startsWith("//")
+    ? "/account"
+    : `${next.pathname}${next.search}${next.hash}`;
 };
 
 const loginPage = (ui: Interface, url: URL): Response =>

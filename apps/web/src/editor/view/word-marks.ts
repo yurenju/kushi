@@ -27,6 +27,17 @@ export type WordMark = {
 /** Over the other marks: `now` is one of `each`. */
 const PRIORITIES = { word: 1, each: 2, now: 3 } as const;
 
+/**
+ * How far out of the window, in pixels, text is marked already. All of a long
+ * note is not: the browser paints every mark again at each key.
+ */
+const NEAR_WINDOW = 400;
+
+const isNearWindow = (element: Element): boolean => {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom >= -NEAR_WINDOW && top <= window.innerHeight + NEAR_WINDOW;
+};
+
 /** The text around the word looked at, fainter. */
 const AROUND = "kushi-word-around";
 
@@ -64,7 +75,7 @@ const rangeIn = (texts: readonly Text[], { from, to }: WordPlace): Range | undef
 };
 
 export type WordMarks = {
-  /** Draws `marks` in place of those before; with `dimmed`, the text around them is fainter. */
+  /** Draws those of `marks` near the window in place of those before, so again once it is scrolled; with `dimmed`, the text around them is fainter. */
   readonly draw: (marks: readonly WordMark[], dimmed: boolean) => void;
   /** Which of `marks` is drawn at `point` of the window. */
   readonly markAt: (marks: readonly WordMark[], point: WindowPoint) => WordMark | undefined;
@@ -94,6 +105,9 @@ export const createWordMarks = (root: HTMLElement): WordMarks => {
   return {
     draw: (marks, dimmed) => {
       clear();
+      // Which of their looks the editor needs (editor.css); written again only as that changes, for all of it is styled again.
+      const kinds = Array.from(new Set(marks.map(({ as }) => as))).join(" ");
+      if (root.dataset["marksWords"] !== kinds) root.dataset["marksWords"] = kinds;
       if (dimmed) {
         const all = document.createRange();
         all.selectNodeContents(root);
@@ -101,10 +115,16 @@ export const createWordMarks = (root: HTMLElement): WordMarks => {
       }
       const lines = lineElementsOf(root);
       const texts = new Map<number, readonly Text[]>();
+      const near = new Map<Element, boolean>();
+      const isNear = (element: Element) => {
+        const known = near.get(element) ?? isNearWindow(element);
+        near.set(element, known);
+        return known;
+      };
       for (const mark of marks) {
         const { line } = mark.place;
         const element = lines[line];
-        if (element === undefined) continue;
+        if (element === undefined || !isNear(element)) continue;
         const inLine = texts.get(line) ?? textNodesOf(element);
         texts.set(line, inLine);
         const range = rangeIn(inLine, mark.place);
@@ -135,6 +155,9 @@ export const createWordMarks = (root: HTMLElement): WordMarks => {
       }
       return range.getClientRects()[0];
     },
-    clear,
+    clear: () => {
+      clear();
+      delete root.dataset["marksWords"];
+    },
   };
 };

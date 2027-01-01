@@ -220,8 +220,13 @@ export const NoteEditor = (
   // Not in the effect above, which ends with the page gone already.
   useLayoutEffect(() => () => here.current?.leaving(), []);
   const imageMenu = useNoteImageMenu(path, () => here.current?.focus());
-  /** What the editor is in, while 重複的字詞 are marked in it: not kept, so a note opens without. */
-  const [marksWordsIn, setMarksWordsIn] = useState<HTMLElement>();
+  const [hostElement, setHostElement] = useState<HTMLElement | null>(null);
+  const isHost = useCallback((element: HTMLDivElement | null) => {
+    host.current = element;
+    setHostElement(element);
+  }, []);
+  /** Whether 重複的字詞 are marked in it: not kept, so a note opens without. */
+  const [marksWords, setMarksWords] = useState(false);
   const viewHere = useCallback(() => here.current?.view, []);
   const hasEditor = path !== undefined;
   useOfferCommands(
@@ -229,10 +234,7 @@ export const NoteEditor = (
       () =>
         hasEditor
           ? {
-              repeatedWords: () =>
-                setMarksWordsIn((last) =>
-                  last === undefined ? (host.current ?? undefined) : undefined,
-                ),
+              repeatedWords: () => setMarksWords((last) => !last),
             }
           : undefined,
       [hasEditor],
@@ -255,11 +257,9 @@ export const NoteEditor = (
         <DayNotePlace day={ofDay.day} place={ofDay.said} made={ofDay.madeAt !== undefined} />
       )}
       {path !== undefined && (
-        <div ref={host} className="note-text-host" onContextMenu={imageMenu.onContextMenu} />
+        <div ref={isHost} className="note-text-host" onContextMenu={imageMenu.onContextMenu} />
       )}
-      {marksWordsIn !== undefined && hasEditor && (
-        <RepeatedWords host={marksWordsIn} view={viewHere} />
-      )}
+      {marksWords && hostElement !== null && <RepeatedWords host={hostElement} view={viewHere} />}
       {mainNoteOf !== undefined && path !== undefined && (
         <MainNoteFiles path={path} clock={clock} />
       )}

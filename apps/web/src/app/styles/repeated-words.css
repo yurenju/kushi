@@ -2,16 +2,18 @@
    of a pane, or under it where that is narrow. The marks are in editor.css. */
 
 /* The list is beside the pane, which scrolls by itself: it gets the rest of the room. */
-.pane-place:not([hidden]):has(> .repeated-words) {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr) 240px;
+@media screen {
+  .pane-place:not([hidden]):has(> .repeated-words) {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 240px;
 
-  & > .pane {
-    grid-area: 1 / 1;
-  }
+    & > .pane {
+      grid-area: 1 / 1;
+    }
 
-  & > .repeated-words {
-    grid-area: 1 / 2;
+    & > .repeated-words {
+      grid-area: 1 / 2;
+    }
   }
 }
 
@@ -233,14 +235,22 @@
 
 /* Under the text: after the pane, and in sight at the foot of the window as
    long as the text is, so its end can be scrolled clear of it. */
-.pane-place:not([hidden]):has(> .repeated-words-bar) {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 100dvh;
+@media screen {
+  .pane-place:not([hidden]):has(> .repeated-words-bar) {
+    display: flex;
+    flex-direction: column;
 
-  & > .pane {
-    flex: 1;
-    min-block-size: 0;
+    & > .pane {
+      flex: 1;
+      min-block-size: 0;
+    }
+  }
+}
+
+/* On a computer a pane has its height from panes.css. */
+@media screen and (width < 720px) {
+  .pane-place:has(> .repeated-words-bar) {
+    min-block-size: 100dvh;
   }
 }
 

@@ -6,6 +6,7 @@ import { panic } from "@kushi/core/lib/result/index.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
 import {
+  comeBack,
   emulateTouchScreen,
   openCommandPalette,
   paletteRows,
@@ -197,6 +198,21 @@ describe("looking at one word", () => {
     expect(marked("word")).toHaveLength(5);
   });
 
+  test("the mouse elsewhere by then, no word is pointed at once all are marked again", async () => {
+    await open();
+    await turnOn();
+    await expect.poll(() => marked("word")).toHaveLength(2);
+    await clickOn("天氣");
+    await expect.poll(step).toBe("天氣　1 / 2");
+    const { x, y } = pointOf("大雨");
+    await mouse.move(x, y);
+    // The mouse is looked for before the next paint.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(step).toBeUndefined();
+    expect(marked("each")).toEqual([]);
+  });
+
   test("another press on it, or one elsewhere, is back to all of them", async () => {
     await open();
     await turnOn();
@@ -238,6 +254,19 @@ describe("selecting text", () => {
     expect(marked("word")).toEqual(["天氣", "天氣"]);
   });
 
+  test("still does as which words are marked changes, and as the note is", async () => {
+    const { vault } = await open();
+    await turnOn();
+    await select("雨", 1);
+    await expect.poll(step).toBe("雨　2 / 2");
+    await userEvent.click(button("全文重複"));
+    await expect.poll(listed).toEqual(["天氣", "學校"]);
+    expect(step()).toBe("雨　2 / 2");
+    vault.writeOutside("散步.md", `${TEXT}下雨\n`);
+    comeBack();
+    await expect.poll(step).toBe("雨　2 / 3");
+  });
+
   test("marks nothing while it is off", async () => {
     await open();
     await select("雨");
@@ -245,6 +274,16 @@ describe("selecting text", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect([...marked("each"), ...marked("now")]).toEqual([]);
   });
+});
+
+test("text far down is marked once it is scrolled to", async () => {
+  await open({ "散步.md": `天氣，天氣\n\n${"一行\n\n".repeat(200)}學校，學校` });
+  await turnOn();
+  await expect.poll(listed).toContain("學校");
+  expect(marked("word")).not.toContain("學校");
+  Array.from(document.querySelectorAll(".kushi-line")).at(-1)?.scrollIntoView();
+  await expect.poll(() => marked("word")).toContain("學校");
+  expect(marked("word")).not.toContain("天氣");
 });
 
 test("the marks follow what is typed, and nothing else is written in the note", async () => {

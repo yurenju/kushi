@@ -1,5 +1,6 @@
 import {
   comparePositions,
+  type EditorState,
   findRepeatedWords,
   isCollapsed,
   marksOf,
@@ -75,7 +76,8 @@ const isSameSelection = (a: Selection, b: Selection): boolean =>
   comparePositions(a.anchor, b.anchor) === 0 && comparePositions(a.focus, b.focus) === 0;
 
 /** Whether something is over the page, which Esc closes first. */
-const isCovered = (): boolean => document.querySelector("dialog[open], :popover-open") !== null;
+const isCovered = (): boolean =>
+  document.querySelector('dialog[open], [popover="auto"]:popover-open') !== null;
 
 export const createMarkedWords = ({
   host,
@@ -138,21 +140,46 @@ export const createMarkedWords = ({
     marks = marksNow();
     drawing()?.draw(marks, shown.lookedAt !== undefined);
   };
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  const tell = () => {
+    clearTimeout(telling);
+    for (const listener of listeners) listener();
+  };
   const show = (next: WordsShown) => {
     shown = next;
     draw();
-    for (const listener of listeners) listener();
+    tell();
   };
   const lookAt = (lookedAt: LookedAt | undefined) => {
     if (lookedAt === shown.lookedAt) return;
     show({ ...shown, lookedAt });
   };
 
+  /** The text selected in `note`, and everywhere else it is; undefined where it is none to look for. */
+  const selectedIn = (note: EditorState["note"], selected: Selection): LookedAt | undefined => {
+    const text = isCollapsed(selected) ? undefined : selectedForPlaces(note, selected);
+    if (text === undefined) return undefined;
+    const places = placesOfText(note, text);
+    const { start } = orderedRange(selected);
+    const index = places.findIndex(({ line, to }) => line === start.line && to > start.column);
+    return {
+      kind: "selected",
+      key: text,
+      word: text,
+      colour: SELECTED_COLOUR,
+      places,
+      index: Math.max(index, 0),
+    };
+  };
+
   /** What is looked at, in the note as it is by now. */
-  const stillLookedAt = (words: readonly RepeatedWord[]): LookedAt | undefined => {
+  const stillLookedAt = (
+    words: readonly RepeatedWord[],
+    { note, selection }: EditorState,
+  ): LookedAt | undefined => {
     const { lookedAt } = shown;
-    // The selection is another too, and says for itself what to look for.
-    if (lookedAt?.kind !== "word") return undefined;
+    if (lookedAt === undefined) return undefined;
+    if (lookedAt.kind === "selected") return selectedIn(note, selection);
     const word = words.find(({ key }) => key === lookedAt.key);
     const at = lookedAt.places[lookedAt.index]?.at ?? 0;
     return word && { ...lookedAt, ...word, index: nearestPlace(word.places, at) };
@@ -164,14 +191,24 @@ export const createMarkedWords = ({
     // While an input method composes, the browser writes in the page: the note has it once that ends.
     if (editor === undefined || editor.composing()) return;
     const start = performance.now();
-    const { note } = editor.state();
+    const state = editor.state();
+    const { note } = state;
     if (foundIn?.note === note && foundIn.options === options) draw();
     else {
       const words = findRepeatedWords(note, options, shown.words);
+      const isTyped = foundIn?.options === options;
       foundIn = { note, options };
-      show({ words, length: readLengthOf(note), lookedAt: stillLookedAt(words) });
+      const lookedAt = stillLookedAt(words, state);
+      const next = { words, length: readLengthOf(note), lookedAt };
+      if (isTyped && lookedAt === undefined && shown.lookedAt === undefined) {
+        // The marks go along with what is typed; the list, which is long, waits for a pause.
+        shown = next;
+        draw();
+        clearTimeout(telling);
+        telling = setTimeout(tell, PAUSE_MS);
+      } else show(next);
+      took = performance.now() - start;
     }
-    took = performance.now() - start;
   };
 
   let frame: number | undefined;
@@ -257,7 +294,7 @@ export const createMarkedWords = ({
     if (pointerType === "touch" || buttons !== 0 || pointFrame !== undefined) return;
     pointFrame = requestAnimationFrame(() => {
       pointFrame = undefined;
-      if (shown.lookedAt !== undefined) return;
+      // While one word is looked at too: this is what is pointed at once it no longer is.
       const place = markAt({ x, y })?.place;
       const word = place && shown.words.find(({ places }) => places.includes(place));
       pointedAtInText = word?.key;
@@ -275,22 +312,9 @@ export const createMarkedWords = ({
     const { note, selection: selected } = editor.state();
     if (selectedLast !== undefined && isSameSelection(selectedLast, selected)) return;
     selectedLast = selected;
-    const text = isCollapsed(selected) ? undefined : selectedForPlaces(note, selected);
-    if (text === undefined) {
-      if (shown.lookedAt?.kind === "selected") showAll();
-      return;
-    }
-    const places = placesOfText(note, text);
-    const { start } = orderedRange(selected);
-    const index = places.findIndex(({ line, to }) => line === start.line && to > start.column);
-    lookAt({
-      kind: "selected",
-      key: text,
-      word: text,
-      colour: SELECTED_COLOUR,
-      places,
-      index: Math.max(index, 0),
-    });
+    const found = selectedIn(note, selected);
+    if (found !== undefined) lookAt(found);
+    else if (shown.lookedAt?.kind === "selected") showAll();
   };
   let resting: ReturnType<typeof setTimeout> | undefined;
   const onSelectionChange = () => {
@@ -305,6 +329,15 @@ export const createMarkedWords = ({
     showAll();
   };
 
+  let scrollFrame: number | undefined;
+  /** Other text is near the window by now, which has its marks only then. */
+  const onScroll = () => {
+    scrollFrame ??= requestAnimationFrame(() => {
+      scrollFrame = undefined;
+      if (view()?.composing() === false) draw();
+    });
+  };
+
   const onCompositionEnd = () => void view()?.settled().then(updateSoon);
 
   return {
@@ -315,7 +348,7 @@ export const createMarkedWords = ({
     },
     setOptions: (next) => {
       options = next;
-      shown = { ...shown, lookedAt: undefined };
+      if (shown.lookedAt?.kind === "word") shown = { ...shown, lookedAt: undefined };
       update();
     },
     pointAt: (key) => {
@@ -349,8 +382,12 @@ export const createMarkedWords = ({
       host.addEventListener("compositionend", onCompositionEnd);
       document.addEventListener("selectionchange", onSelectionChange);
       document.addEventListener("keydown", onKeyDown);
+      document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+      window.addEventListener("resize", onScroll);
       // With no caret in the text yet, a finger looks at a word without the keyboard coming up over it.
-      const stopTapping = attachTapping(host, (_target, point) => {
+      const stopTapping = attachTapping(host, (target, point) => {
+        if (target instanceof Element && target.closest("button, a, input") !== null)
+          return undefined;
         if (view()?.element === document.activeElement) return undefined;
         if (shown.lookedAt === undefined && markAt(point) === undefined) return undefined;
         return () => press(point);
@@ -364,6 +401,7 @@ export const createMarkedWords = ({
         frame = undefined;
         if (pointFrame !== undefined) cancelAnimationFrame(pointFrame);
         clearTimeout(pause);
+        clearTimeout(telling);
         clearTimeout(resting);
         page.removeEventListener("click", onClick);
         host.removeEventListener("pointermove", onPointerMove);
@@ -371,6 +409,9 @@ export const createMarkedWords = ({
         host.removeEventListener("compositionend", onCompositionEnd);
         document.removeEventListener("selectionchange", onSelectionChange);
         document.removeEventListener("keydown", onKeyDown);
+        document.removeEventListener("scroll", onScroll, { capture: true });
+        window.removeEventListener("resize", onScroll);
+        if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
         stopTapping();
         drawnIn?.marks.clear();
       };

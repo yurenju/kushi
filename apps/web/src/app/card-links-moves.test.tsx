@@ -192,7 +192,7 @@ describe("on a Kushi server", () => {
     await settled();
     await frame();
     told.resolve();
-    await expect.poll(notices).toContain("已改名為「葉」。");
+    await expect.poll(notices).toContain("已改名為「紅茶」。");
     await save(app);
     await expect
       .poll(() => document.querySelector('[data-card="甲"]')?.textContent)

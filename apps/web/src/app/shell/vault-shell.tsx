@@ -788,6 +788,7 @@ export const VaultShell = (props: {
               ) : (
                 <MarkProblemDialog
                   offline={!remote.online}
+                  refused={remote.trouble !== undefined}
                   onMark={diagnostics.mark}
                   onClose={() => setMarkingProblem(false)}
                 />

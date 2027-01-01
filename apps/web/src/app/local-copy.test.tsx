@@ -52,6 +52,7 @@ import {
   syncState,
   unmountApps,
   runInPalette,
+  untilShown,
 } from "./testing.tsx";
 import { thumbnailsShown } from "./thumbnail-testing.ts";
 import { storeSidebarView } from "./vault/sidebar-view.ts";
@@ -217,6 +218,8 @@ const signIn = async (
   unmountApps();
   const clock = createManualClock();
   await renderApp("/", visit(server, device, { callback, ...options }), { clock });
+  // Signing in goes on after the first render: what a test does next is for the vault, open.
+  await untilShown(() => document.querySelector(".app-shell") !== null);
   return { clock };
 };
 
@@ -261,7 +264,8 @@ const switchAndSettle = async (act: () => Promise<void>) => {
 
 /** Runs `act`, which has the app open the vault from somewhere else, then waits until it is open from there. */
 const switchFrom = async (act: () => Promise<void>) => {
-  const before = document.querySelector(".app-shell");
+  // With none there yet, the vault only opening would pass for the switch.
+  const before = document.querySelector(".app-shell") ?? panic("no vault is open to switch from");
   await act();
   await expect
     .poll(() => {

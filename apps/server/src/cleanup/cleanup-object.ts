@@ -141,14 +141,12 @@ export class CleanupObject extends DurableObject {
   private async purgeVaults(): Promise<number> {
     const store = accounts(this.env);
     const listed = await fromPromise(
-      () => store.everyVault(),
+      () => store.expiredVaults(),
       () => undefined,
     );
     if (listed._tag === "Err") return 0;
-    const before = keptSince(Date.now());
     let purged = 0;
-    for (const { id, deletedAt } of listed.value ?? []) {
-      if (deletedAt === null || deletedAt > before) continue;
+    for (const id of listed.value) {
       const done = await fromPromise(
         async () => {
           await this.env.VAULT.get(this.env.VAULT.idFromName(id)).destroy();

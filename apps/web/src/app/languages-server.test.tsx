@@ -13,6 +13,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { err, ok, panic } from "@kushi/core/lib/result/index.ts";
+import { browserOnSystem, deviceNameOf } from "@kushi/core/sync/device-name.ts";
 import type { VaultList } from "../adapters/vault-source.ts";
 import { SignInFailed } from "../adapters/vault-source.ts";
 import { showIn } from "../lib/i18n/testing.ts";
@@ -241,7 +242,7 @@ describe("deleted vaults", () => {
       box: "確認のため「Work」と入力",
       screen: [
         "「Work」は削除されました",
-        "「Chrome on Windows」で削除されました。30 日以内なら復元できます。",
+        "「Windows の Chrome」で削除されました。30 日以内なら復元できます。",
         "ノート 2 件の変更がサーバーに届かずに残っています。",
         "パソコンのフォルダ「Notes」と中のファイルはすべて残っていますが",
       ],
@@ -269,7 +270,7 @@ describe("deleted vaults", () => {
         id: "Work",
         name: "Work",
         deletedAt: Date.now() - 2 * DAY,
-        by: "Chrome on Windows",
+        by: deviceNameOf("Kushi", browserOnSystem({ browser: "Chrome", system: "Windows" })),
       },
       unsent: 2,
       folder: "Notes",

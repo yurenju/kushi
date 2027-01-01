@@ -774,6 +774,20 @@ export class AccountObject extends DurableObject {
       .map(({ id, deleted_at: deletedAt }) => ({ id, deletedAt }));
   }
 
+  /**
+   * The IDs of the vaults deleted 30 days ago or more whose data is there
+   * still. By the same clock as restoring, so that none of these can be restored any more.
+   */
+  expiredVaults(): string[] {
+    return this.sql
+      .exec<{ id: string }>(
+        "SELECT id FROM vaults WHERE deleted_at <= ? AND purged_at IS NULL ORDER BY deleted_at, id",
+        keptSince(Date.now()),
+      )
+      .toArray()
+      .map(({ id }) => id);
+  }
+
   /** The vault `id`, deleted 30 days ago or more, has no data any more: only its ID stays. */
   vaultPurged(id: string): void {
     const now = Date.now();

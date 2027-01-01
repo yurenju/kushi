@@ -88,8 +88,8 @@
     "text": "サーバーに接続できないため、今は保管庫を削除できません。"
   },
   "notDeleted": {
-    "from": "Couldn’t delete the vault. Nothing was changed. Try again.",
-    "text": "保管庫を削除できませんでした。何も変わっていません。もう一度お試しください。"
+    "from": "Couldn’t delete the vault. Try again.",
+    "text": "保管庫を削除できませんでした。もう一度お試しください。"
   },
   "deleted": {
     "from": "“{vault}” was deleted. You can restore it within 30 days.",

@@ -8,18 +8,32 @@ import type {
 import { localDay } from "@kushi/core/core/tasks/index.ts";
 import type { VaultSummary } from "@kushi/core/sync/http-server-vault.ts";
 import type { Deletion } from "@kushi/core/sync/server-vaults.ts";
+import { browserIn } from "@kushi/core/sync/device-name.ts";
+import { activityMessages } from "../activity/activity.messages.ts";
 import { longDate, timeOfDay } from "../days/day-text.ts";
 import { DialogWarning } from "../shell/dialog.tsx";
 import { useOnline } from "../shell/use-online.ts";
 import { deletedVaultsMessages } from "./deleted-vaults.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
+/** How often it looks whether the vault was restored on another device. */
+const LOOK_EVERY_MS = 60_000;
+
+/** The device that deleted it, as the server keeps it, in the interface's language. */
+const deviceText = (by: string): string => {
+  const known = browserIn(by);
+  // Only a Kushi app deletes a vault, so the app before it is not worth a word.
+  return known === undefined
+    ? by
+    : t(activityMessages.device, { browser: known.browser, system: known.system });
+};
+
 /** When and where the vault was deleted, at `now`. */
 const deletedText = ({ deletedAt, by }: Deletion, now: Date): string => {
   const at = new Date(deletedAt);
   const time = timeOfDay(at);
   const [day, today] = [localDay(at), localDay(now)];
-  const device = by === undefined || by === "" ? undefined : by;
+  const device = by === undefined || by === "" ? undefined : deviceText(by);
   if (day === today) {
     return device === undefined
       ? t(deletedVaultsMessages.goneToday, { time })
@@ -74,10 +88,12 @@ export const VaultDeletedScreen = (props: {
     const onFocus = () => void look();
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", onFocus);
+    const looking = setInterval(onFocus, LOOK_EVERY_MS);
     const unsubscribe = remote?.subscribe(() => {
       if (remote.deleted?.() === undefined) void look();
     });
     return () => {
+      clearInterval(looking);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onFocus);
       unsubscribe?.();
@@ -111,7 +127,12 @@ export const VaultDeletedScreen = (props: {
       )}
       {folder !== undefined && <p>{t(deletedVaultsMessages.goneFolder, { folder })}</p>}
       <div className="vault-deleted-actions">
-        <button type="button" className="button button-primary" onClick={() => leave(props.onList)}>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={restoring === "now"}
+          onClick={() => leave(props.onList)}
+        >
           {t(deletedVaultsMessages.backToList)}
         </button>
         <button

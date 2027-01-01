@@ -210,13 +210,6 @@ const parseJson = (text: string | undefined): unknown =>
         { Ok: ({ value }) => value, Err: () => undefined },
       );
 
-const parseVaultSummary = (value: unknown): VaultSummary | undefined => {
-  if (!isRecord(value)) return undefined;
-  const id = stringAt(value, "id");
-  const name = stringAt(value, "name");
-  return id === undefined || name === undefined ? undefined : { id, name };
-};
-
 const parseTokens = (value: unknown): Tokens | undefined => {
   if (!isRecord(value)) return undefined;
   const access = stringAt(value, "access");
@@ -236,14 +229,14 @@ const parseConnection = (value: unknown): Connection | undefined => {
   if (server === undefined || tokenEndpoint === undefined || tokens === undefined) {
     return undefined;
   }
-  const vault = parseVaultSummary(value["vault"]);
+  const vault = parseVault(value["vault"]);
   return { server, tokenEndpoint, tokens, ...(vault === undefined ? {} : { vault }) };
 };
 
 const parseLastVault = (value: unknown): LastVault | undefined => {
   if (!isRecord(value)) return undefined;
   if (value["kind"] === "local" || value["kind"] === "none") return { kind: value["kind"] };
-  const vault = parseVaultSummary(value["vault"]);
+  const vault = parseVault(value["vault"]);
   return value["kind"] === "server" && vault !== undefined ? { kind: "server", vault } : undefined;
 };
 
@@ -837,6 +830,8 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       deletions.delete(vault);
     }
     if (!cleared) return;
+    // Kept by what they hold, whichever vaults have them: those of the others are kept again as they are seen.
+    await clearAttachments(attachmentDatabase);
     const folders = (await local.list()).folders;
     options.forgetVaults?.([...folders, ...kept].map(({ name }) => name));
   };

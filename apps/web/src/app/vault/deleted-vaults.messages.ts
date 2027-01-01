@@ -78,7 +78,7 @@ export const deletedVaultsMessages = defineMessages("deleted-vaults", {
   },
   notDeleted: {
     about: "In the dialog, once deleting failed",
-    en: "Couldn’t delete the vault. Nothing was changed. Try again.",
+    en: "Couldn’t delete the vault. Try again.",
   },
   deleted: {
     about: "Notice once it is done, beside a button to undo it. {vault} is the vault’s name",

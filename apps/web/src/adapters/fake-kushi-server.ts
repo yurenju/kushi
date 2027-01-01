@@ -2,6 +2,7 @@
 // vaults and the vaults themselves, in memory. It checks what a real server
 // checks of a sign-in (the PKCE verifier, the client, the redirect URI), so
 // a test that signs in proves the app sends what a server needs.
+import { browserOnSystem, deviceNameOf } from "@kushi/core/sync/device-name.ts";
 import { type NotePath, parseNotePath } from "@kushi/core/core/vault/index.ts";
 import { err, panic, type Result } from "@kushi/core/lib/result/index.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
@@ -348,7 +349,7 @@ export const fakeKushiServer = (options: {
    * is recorded.
    */
   const openVault: OpenServerVault = ({ vault: id, accessToken }) => {
-    // One deleted meanwhile answers as one out of reach: the real one does not tell them apart.
+    // One deleted meanwhile is refused below, with when it was deleted.
     const inner =
       (vaults.get(id) ?? deleted.get(id))?.vault ?? createMemoryServerVault({ files: {} });
     const guarded =
@@ -464,7 +465,12 @@ export const fakeKushiServer = (options: {
     /** Another device deletes the vault named `name`, which can be restored: now, or `at`. */
     deleteVault: (name: string, { at }: { readonly at?: Date } = {}) => {
       for (const [id, entry] of vaults) {
-        if (entry.name === name) deleteVault(id, "Chrome on Windows", at);
+        if (entry.name === name)
+          deleteVault(
+            id,
+            deviceNameOf("Kushi", browserOnSystem({ browser: "Chrome", system: "Windows" })),
+            at,
+          );
       }
     },
     /** Another device restores the deleted vault named `name`. */

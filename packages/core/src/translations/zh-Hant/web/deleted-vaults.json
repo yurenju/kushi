@@ -88,8 +88,8 @@
     "text": "連不上伺服器，現在不能刪除筆記庫。"
   },
   "notDeleted": {
-    "from": "Couldn’t delete the vault. Nothing was changed. Try again.",
-    "text": "無法刪除筆記庫，什麼都沒有變。請再試一次。"
+    "from": "Couldn’t delete the vault. Try again.",
+    "text": "無法刪除筆記庫。請再試一次。"
   },
   "deleted": {
     "from": "“{vault}” was deleted. You can restore it within 30 days.",

@@ -4,14 +4,14 @@
 // focus goes are the browser's.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { attachmentDatabaseOf } from "../adapters/attachment-cache.ts";
+import { attachmentDatabaseOf, indexedDbAttachmentCache } from "../adapters/attachment-cache.ts";
 import { fakeKushiServer, type FakeKushiServer } from "../adapters/fake-kushi-server.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { type SettingStore, withKushiServer } from "../adapters/kushi-server-source.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
-import { decodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
+import { decodeUtf8, encodeUtf8 } from "@kushi/core/lib/utf8/index.ts";
 import {
   chooseInVaultMenu,
   loggingFetch,
@@ -22,6 +22,7 @@ import {
   textsOf,
   unmountApps,
 } from "./testing.tsx";
+import { sha256Hex } from "@kushi/core/lib/sha256/index.ts";
 import { serverCaches } from "../adapters/local-cache.ts";
 import { copyMark } from "./vault/file-names.ts";
 
@@ -262,6 +263,25 @@ describe("deleting a vault from the vault list", () => {
     expect(server.vaultNames().there).toContain("工作");
   });
 
+  test("a vault opened while another is being restored stays open", async () => {
+    const { server } = await onTheList();
+    await userEvent.click(vaultRow("工作"));
+    await expect.element(row("會議")).toBeVisible();
+    server.deleteVault("日記本");
+    await chooseInVaultMenu("切換筆記庫…");
+    await showDeleted(1);
+    server.holdAnswers();
+    await userEvent.click(button("還原「日記本」"));
+    await userEvent.click(vaultRow("工作"));
+    await expect.element(row("會議")).toBeVisible();
+    server.answerAgain();
+    await expect.poll(() => server.vaultNames().there).toContain("日記本");
+    // The list is asked for after that: time for its answer to come.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect.element(row("會議")).toBeVisible();
+    expect(document.querySelector(".vault-list")).toBeNull();
+  });
+
   test("the next start does not come back to it", async () => {
     const { server, device } = await noteOpen();
     await chooseInVaultMenu("切換筆記庫…");
@@ -279,7 +299,7 @@ describe("deleting a vault from the vault list", () => {
     await expect.element(confirm()).toBeEnabled();
     server.setOffline(true);
     await userEvent.click(confirm());
-    await expect.poll(dialogText).toContain("無法刪除筆記庫，什麼都沒有變。");
+    await expect.poll(dialogText).toContain("無法刪除筆記庫。請再試一次。");
     server.setOffline(false);
     expect(server.vaultNames().there).toEqual(["日記本", "工作"]);
   });
@@ -328,7 +348,9 @@ describe("a vault open here, deleted on another device", () => {
     window.dispatchEvent(new Event("focus"));
     await expect.element(goneTitle()).toBeVisible();
     await expect
-      .element(page.getByText(/^今天 \d\d:\d\d 在「Chrome on Windows」刪除的，30 天內可以還原。$/))
+      .element(
+        page.getByText(/^今天 \d\d:\d\d 在「Windows 上的 Chrome」刪除的，30 天內可以還原。$/),
+      )
       .toBeVisible();
     expect(document.querySelector(".dialog-warning")).toBeNull();
     await userEvent.click(button("回到筆記庫清單"));
@@ -401,10 +423,16 @@ describe("a vault open here, deleted on another device", () => {
     await userEvent.click(vaultRow("工作"));
     await expect.element(row("會議")).toBeVisible();
     await expect.poll(async () => [...(await kept()).keys()]).toContain("vault-2");
+    const attachments = indexedDbAttachmentCache(attachmentDatabaseOf(device.cache));
+    const picture = encodeUtf8("a picture");
+    const hash = sha256Hex(picture);
+    await attachments.write(hash, picture);
+    expect(await attachments.read(hash)).toBeDefined();
     server.purgeVaults();
     await chooseInVaultMenu("切換筆記庫…");
     await expect.element(vaultRow("工作")).toBeVisible();
     await expect.poll(async () => [...(await kept()).keys()]).toEqual(["vault-2"]);
+    await expect.poll(() => attachments.read(hash)).toBeUndefined();
     expect(document.querySelector(".vault-list-deleted")).toBeNull();
   });
 });

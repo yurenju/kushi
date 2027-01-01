@@ -220,7 +220,7 @@ describe("who may delete and restore", () => {
   });
 });
 
-test("what a vault has in it is told: dot entries and deleted tasks not counted", async () => {
+test("what a vault has in it is told: dot entries not counted, and to an app only", async () => {
   const id = await createVault(token, "測試");
   await put(id, "a.md", "a");
   await put(
@@ -230,12 +230,18 @@ test("what a vault has in it is told: dot entries and deleted tasks not counted"
   );
   await put(id, "picture.png", "a picture");
   await put(id, ".kushi/ignore", "node_modules");
+  const day = { title: "x", day: null, description: "", parent: null };
+  const author = { actor: "device", clientName: "Kushi" };
+  const added = [await vaultOf(id).addTask(day, author), await vaultOf(id).addTask(day, author)];
+  expect(added).toMatchObject([{ _tag: "Ok" }, { _tag: "Ok" }]);
   expect(await (await api(token, "GET", `/api/vaults/${id}/contents`)).json()).toEqual({
     notes: 2,
     otherFiles: 1,
-    tasks: 0,
+    tasks: 2,
     published: 1,
   });
+  const mcp = (await authorize(owner, ALL, await registerMcpClient())).access_token;
+  expect((await call(mcp, "GET", `/api/vaults/${id}/contents`)).status).toBe(403);
 });
 
 describe("a vault restored", () => {
@@ -246,15 +252,19 @@ describe("a vault restored", () => {
     const picture = await put(id, "old.png", "a picture");
     const { version } = picture._tag === "Ok" ? picture.value : panic("It was not created.");
     await vaultOf(id).deleteFile(notePath("old.png"), version);
+    await put(id, "picture.png", "another picture");
+    await put(id, ".kushi/tasks.json", "{}");
+    await put(id, ".kushi/settings.json", "{}");
     token = await later(29 * DAY);
+    const before = await vaultOf(id).list();
     await remove(id);
     token = await later(29 * DAY);
 
     // What only its trash has is used all the while.
-    expect(await clean()).toMatchObject({ vaults: 1, purged: 0, attachments: 1, unused: 0 });
+    expect(await clean()).toMatchObject({ vaults: 1, purged: 0, attachments: 3, unused: 0 });
     expect((await restore(id)).status).toBe(200);
 
-    expect(await vaultOf(id).list()).toMatchObject({ entries: [{ path: "note.md" }] });
+    expect(await vaultOf(id).list()).toEqual(before);
     expect(await vaultOf(id).history(notePath("note.md"))).toMatchObject({ value: [{}] });
     expect(await vaultOf(id).trash()).toMatchObject([{ path: "old.png" }]);
     expect(await clean()).toMatchObject({ unused: 0 });
@@ -310,6 +320,20 @@ describe("30 days after it was deleted", () => {
     expect(await listed()).toMatchObject({ deleted: [], purged: [] });
 
     expect(await clean()).toMatchObject({ vaults: 1, purged: 1, unused: 1, due: 0 });
+    // As it starts the next time: with nothing in it.
+    await evictDurableObject(vaultOf(id));
+    expect(await vaultOf(id).list()).toMatchObject({ entries: [] });
+    expect(await vaultOf(id).contents()).toEqual({
+      notes: 0,
+      otherFiles: 0,
+      tasks: 0,
+      published: 0,
+    });
+    await runInDurableObject(vaultOf(id), (_vault, { storage: { sql } }) => {
+      for (const table of ["files", "history", "trash", "changes"]) {
+        expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
+      }
+    });
     expect(await listed()).toEqual({
       vaults: [{ id: kept, name: "kept" }],
       deleted: [],

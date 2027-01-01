@@ -518,7 +518,7 @@ const Workspace = () => {
    * written here keeps it open, to be copied.
    */
   const vaultDeleted = useEffectEvent(
-    async (open: OpenVault, id: string, stillOpen: () => boolean) => {
+    async (open: OpenVault, id: string, stillOpen: () => boolean, warn: () => void) => {
       await open.autosaves.flush();
       if (!open.autosaves.pending()) {
         if (!stillOpen()) return undefined;
@@ -528,11 +528,7 @@ const Workspace = () => {
         await open.autosaves.flush();
       }
       if (open.autosaves.pending()) {
-        showClosableWarning(
-          open.notices,
-          "vault-deleted",
-          t(deletedVaultsMessages.goneNotWritten, { vault: open.vault.name }),
-        );
+        warn();
         return undefined;
       }
       const deleted = await vaultSource.server?.deletedElsewhere({ id, name: open.vault.name });
@@ -546,10 +542,21 @@ const Workspace = () => {
     if (ready === undefined || id === undefined) return undefined;
     let isOpen = true;
     let leaving = false;
+    let warned = false;
+    /** Once: it is tried again whenever the server answers, and the person may have closed it. */
+    const warn = () => {
+      if (warned) return;
+      warned = true;
+      showClosableWarning(
+        ready.notices,
+        "vault-deleted",
+        t(deletedVaultsMessages.goneNotWritten, { vault: ready.vault.name }),
+      );
+    };
     const look = async () => {
       if (leaving || remote?.deleted?.() === undefined) return;
       leaving = true;
-      const next = await vaultDeleted(ready, id, () => isOpen);
+      const next = await vaultDeleted(ready, id, () => isOpen, warn);
       leaving = false;
       if (next !== undefined && isOpen) setState(next);
     };
@@ -588,9 +595,10 @@ const Workspace = () => {
   const server = vaultSource.server;
 
   /** Shows the list again, as it stands now, saying `problem` if anything went wrong. */
-  const showList = async (problem?: string) => {
+  const showList = async (problem?: string, when: "now" | "ifShown" = "now") => {
     const list = await vaultSource.list();
     setState((last) => {
+      if (when === "ifShown" && last._tag !== "List") return last;
       const open = last._tag === "Ready" ? last : last._tag === "List" ? last.before : undefined;
       return {
         _tag: "List",
@@ -602,7 +610,8 @@ const Workspace = () => {
     });
   };
   const [listNotices] = useState(() => createNotices(clock));
-  const changes = listChanges(vaultSource, listNotices, () => showList());
+  // A vault opened while the server was asked stays.
+  const changes = listChanges(vaultSource, listNotices, () => showList(undefined, "ifShown"));
 
   // In the phone layout the list is over the vault open before, which back
   // returns to; a computer's back leaves the page, as it always has.

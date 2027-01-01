@@ -79,7 +79,10 @@ const vaultSource = async (): Promise<VaultSource> => {
       callback: signInCallback(),
       picker,
       diagnostics,
-      forgetVaults,
+      forgetVaults: (kept) => {
+        forgetVaults(kept);
+        void indexedDbThumbnailCache().clear();
+      },
     });
   }
   const { devVaultSource } = await import("./app/vault/dev-vault-source.ts");

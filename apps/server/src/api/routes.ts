@@ -391,7 +391,11 @@ class Api {
     if (route === "GET path-key") {
       return reply(200, { key: await vault.pathKey() } satisfies PathKeyBody);
     }
-    if (route === "GET contents") return reply(200, await vault.contents());
+    if (route === "GET contents") {
+      return isKushiApp(this.credential)
+        ? reply(200, await vault.contents())
+        : refuse(403, { error: "forbidden" });
+    }
     if (route === "POST diagnostics") return deviceEvents(request, vaultId);
     if (route === "GET list") {
       const listing = await vault.list();

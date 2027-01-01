@@ -9,6 +9,7 @@ import type { RemoteFiles } from "@kushi/core/sync/remote-sync.ts";
 import type { NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
+import type { Deletion } from "@kushi/core/sync/server-vaults.ts";
 import type { EventsSource } from "./events-source.ts";
 import type { PublishingSource } from "./publishing-source.ts";
 
@@ -59,6 +60,8 @@ export type LastingTrouble = "outdatedServer" | "outdatedApp" | "signedOut";
 export type ServerStanding = {
   /** Why it does not; undefined as far as is known. */
   readonly trouble: () => LastingTrouble | undefined;
+  /** When this vault was deleted there, and can be restored (最近刪除的筆記庫); undefined as far as is known. */
+  readonly deleted?: () => Deletion | undefined;
   /** Calls `listener` whenever that may have changed. Returns a function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
 };
@@ -131,6 +134,12 @@ export interface RemoteStatus extends RemoteFiles {
    * this device has it, and changes wait here. Absent where that is not known.
    */
   readonly trouble?: ServerStanding["trouble"];
+  /**
+   * When the vault was deleted from the server, where it can be restored
+   * (最近刪除的筆記庫): changes wait here as when it cannot be reached, and a
+   * folder on this computer no longer syncs. Absent where that is not known.
+   */
+  readonly deleted?: ServerStanding["deleted"];
   /** When the vault last matched the server with nothing waiting; undefined before that. */
   readonly lastSynced: () => Date | undefined;
   /** The server's origin, where it is known. */
@@ -246,3 +255,12 @@ export const placeOf = (vault: Vault): VaultPlace => {
     ? {}
     : { server: remote.server, vault: remote.vaultId };
 };
+
+/** What `standing` has a vault tell of its server, as `RemoteStatus` has it. */
+export const standingOf = ({
+  trouble,
+  deleted,
+}: ServerStanding): Pick<RemoteStatus, "trouble" | "deleted"> => ({
+  trouble,
+  ...(deleted === undefined ? {} : { deleted }),
+});

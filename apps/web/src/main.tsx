@@ -10,7 +10,7 @@ import { indexedDbThumbnailCache } from "./adapters/thumbnail-cache.ts";
 import { startLanguage } from "./app/language/start-language.ts";
 import { reactErrors } from "./app/react-errors.ts";
 import { createAppRouter } from "./app/router.tsx";
-import { readSetting, writeSetting } from "./app/storage/local-settings.ts";
+import { forgetVaults, readSetting, writeSetting } from "./app/storage/local-settings.ts";
 import { fetchDeployedCommit } from "./app/update/deployed-version.ts";
 import { pwaServiceWorker } from "./app/update/pwa-service-worker.ts";
 import { copyMark } from "./app/vault/file-names.ts";
@@ -79,6 +79,7 @@ const vaultSource = async (): Promise<VaultSource> => {
       callback: signInCallback(),
       picker,
       diagnostics,
+      forgetVaults,
     });
   }
   const { devVaultSource } = await import("./app/vault/dev-vault-source.ts");

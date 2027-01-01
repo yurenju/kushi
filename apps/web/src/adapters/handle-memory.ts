@@ -20,6 +20,13 @@ export type Remembered = {
   readonly last: string | undefined;
 };
 
+/** A folder forgotten, and where it was: `HandleMemory.putBack` has it there again. */
+export type Forgotten = {
+  readonly folder: RememberedFolder;
+  readonly index: number;
+  readonly wasLast: boolean;
+};
+
 /** Where local mode keeps the folders opened, from one visit to the next. */
 export interface HandleMemory {
   /** The folders remembered; none when there are none. */
@@ -29,8 +36,13 @@ export interface HandleMemory {
    * remembered before keeps its id and its place.
    */
   readonly remember: (handle: FileSystemDirectoryHandle) => AsyncResult<string, MemoryFailed>;
-  /** Forgets the folder `id`: it was deleted or moved. */
-  readonly forget: (id: string) => AsyncResult<void, MemoryFailed>;
+  /**
+   * Forgets the folder `id`: it was deleted or moved, or the person took it
+   * off the list. Gives what was forgotten; undefined when there was none.
+   */
+  readonly forget: (id: string) => AsyncResult<Forgotten | undefined, MemoryFailed>;
+  /** Remembers again what `forget` gave, in its place, unless the folder was opened anew since. */
+  readonly putBack: (forgotten: Forgotten) => AsyncResult<void, MemoryFailed>;
 }
 
 /** `remembered` with `handle` remembered as the folder opened last. */
@@ -50,6 +62,25 @@ const without = (remembered: Remembered, id: string): Remembered => ({
   last: remembered.last === id ? undefined : remembered.last,
 });
 
+const forgottenIn = ({ folders, last }: Remembered, id: string): Forgotten | undefined => {
+  const index = folders.findIndex((folder) => folder.id === id);
+  const folder = folders[index];
+  return folder && { folder, index, wasLast: last === id };
+};
+
+const withBack = async (
+  remembered: Remembered,
+  { folder, index, wasLast }: Forgotten,
+): Promise<Remembered> => {
+  for (const { handle } of remembered.folders) {
+    if (await handle.isSameEntry(folder.handle)) return remembered;
+  }
+  return {
+    folders: remembered.folders.toSpliced(index, 0, folder),
+    last: remembered.last ?? (wasLast ? folder.id : undefined),
+  };
+};
+
 const NOTHING: Remembered = { folders: [], last: undefined };
 
 /** Remembers in a variable, for one visit: for tests, and wherever nothing is kept. */
@@ -62,7 +93,12 @@ export const inMemoryHandleMemory = (): HandleMemory => {
       return ok(remembered.last ?? "");
     },
     forget: async (id) => {
+      const forgotten = forgottenIn(remembered, id);
       remembered = without(remembered, id);
+      return ok(forgotten);
+    },
+    putBack: async (forgotten) => {
+      remembered = await withBack(remembered, forgotten);
       return ok(undefined);
     },
   };
@@ -163,7 +199,16 @@ export const indexedDbHandleMemory = (database = "kushi"): HandleMemory => {
       }),
     forget: (id) =>
       gen(async function* () {
-        yield* await update(async (before) => without(before, id));
+        let forgotten: Forgotten | undefined;
+        yield* await update(async (before) => {
+          forgotten = forgottenIn(before, id);
+          return without(before, id);
+        });
+        return forgotten;
+      }),
+    putBack: (forgotten) =>
+      gen(async function* () {
+        yield* await update((before) => withBack(before, forgotten));
         return undefined;
       }),
   };

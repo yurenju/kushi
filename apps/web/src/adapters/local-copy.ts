@@ -149,6 +149,7 @@ import {
   type RemoteStatus,
   type RemoteVault,
   type ServerStanding,
+  standingOf,
 } from "./remote-vault.ts";
 import { sha256Hex as hashNatively } from "./sha256.ts";
 import type { CopyMark } from "@kushi/core/core/saving/index.ts";
@@ -1113,7 +1114,11 @@ export const localCopyAdapter = (
     }, syncDelay);
   };
 
-  options.standing?.subscribe(notify);
+  options.standing?.subscribe(() => {
+    // For good: restored, the vault is not synced to the folder until the person says so again.
+    if (options.standing?.deleted?.() !== undefined && !stopped) endSyncing();
+    notify();
+  });
   events?.addEventListener("online", () => void sync("online"));
   // The page may not come back. Before it reaches the document, where what is recorded is sent.
   events?.addEventListener("visibilitychange", log.flush, { capture: true });
@@ -1788,15 +1793,20 @@ export const localCopyAdapter = (
     },
   };
 
+  /** Nothing syncs from now on, but for what runs now. */
+  const endSyncing = () => {
+    stopped = true;
+    again = false;
+    clearTimeout(timer);
+    clearChangedTimer();
+    unfollow();
+  };
+
   /** Stops syncing, then `stop`s for good; syncs again where that failed. */
   const stopSyncWith =
     (stop: NonNullable<RemoteStatus["stopSync"]>): NonNullable<RemoteStatus["stopSync"]> =>
     async (access) => {
-      stopped = true;
-      again = false;
-      clearTimeout(timer);
-      clearChangedTimer();
-      unfollow();
+      endSyncing();
       await running;
       // Under the lock, so a look or a report going on ends before
       // `.kushi/local/` is deleted, and cannot write it back after.
@@ -1826,7 +1836,7 @@ export const localCopyAdapter = (
       transferring: () =>
         takingIn || renaming !== undefined || (transfer !== undefined && transfer.total > 0),
       lastSynced: () => lastSynced,
-      ...(options.standing === undefined ? {} : { trouble: options.standing.trouble }),
+      ...(options.standing === undefined ? {} : standingOf(options.standing)),
       server: options.origin,
       vaultId: options.vaultId,
       ...(options.calendarEvents === undefined ? {} : { calendarEvents: options.calendarEvents }),

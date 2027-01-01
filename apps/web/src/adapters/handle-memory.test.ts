@@ -69,6 +69,33 @@ test.each(memories)("%s, a folder forgotten is no longer recalled", async (_, me
   expect(await namesIn(memory)).toEqual({ folders: ["second"], last: "second" });
 });
 
+test.each(memories)(
+  "%s, a folder forgotten and put back is in its place again, and the last one if it was",
+  async (_, memoryOf) => {
+    const memory = memoryOf();
+    const first = await memory.remember(await folderNamed("first"));
+    await memory.remember(await folderNamed("second"));
+    await memory.remember(await folderNamed("first"));
+    const forgotten = first._tag === "Ok" ? await memory.forget(first.value) : first;
+    expect(await namesIn(memory)).toEqual({ folders: ["second"], last: undefined });
+    if (forgotten._tag === "Ok" && forgotten.value) await memory.putBack(forgotten.value);
+    expect(await namesIn(memory)).toEqual({ folders: ["first", "second"], last: "first" });
+  },
+);
+
+test.each(memories)(
+  "%s, a folder opened again before it is put back is there once",
+  async (_, memoryOf) => {
+    const memory = memoryOf();
+    const first = await memory.remember(await folderNamed("first"));
+    await memory.remember(await folderNamed("second"));
+    const forgotten = first._tag === "Ok" ? await memory.forget(first.value) : first;
+    await memory.remember(await folderNamed("first"));
+    if (forgotten._tag === "Ok" && forgotten.value) await memory.putBack(forgotten.value);
+    expect(await namesIn(memory)).toEqual({ folders: ["second", "first"], last: "first" });
+  },
+);
+
 test("the one folder an older Kushi remembered is recalled as the last one", async () => {
   const folder = await folderNamed("first");
   await new Promise<void>((resolve, reject) => {

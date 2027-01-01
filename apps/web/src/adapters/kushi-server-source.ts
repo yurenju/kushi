@@ -6,6 +6,7 @@ import {
   type AsyncResult,
   err,
   fromPromise,
+  mapError,
   match,
   ok,
   type Result,
@@ -18,7 +19,14 @@ import {
   type Fetch,
   type HttpResponse,
   type VaultSummary,
+  apiPaths,
 } from "@kushi/core/sync/http-server-vault.ts";
+import {
+  type Deletion,
+  parseContents,
+  parseVault,
+  parseVaults,
+} from "@kushi/core/sync/server-vaults.ts";
 import {
   API_VERSION,
   checkApiVersion,
@@ -131,6 +139,11 @@ export type KushiServerOptions = {
   readonly lookEvery?: number;
   /** Where what this does is recorded (診斷紀錄); nowhere by default. */
   readonly diagnostics?: Diagnostics;
+  /**
+   * Deletes what the app itself keeps of vaults, by name, but for those
+   * named: a vault was deleted for good (`ServerSignIn.signOut` has its own).
+   */
+  readonly forgetVaults?: (kept: readonly string[]) => void;
 };
 
 const CONNECTION_KEY = "kushi-server";
@@ -341,6 +354,12 @@ const serverAt = (server: string, fetch: Fetch) => {
     return parsed === undefined ? err(new BadAnswer(body.value)) : ok(parsed);
   };
 
+  /** The headers of a request to the API with `token`. */
+  const asked = (token: string) => ({
+    Authorization: `Bearer ${token}`,
+    [API_VERSION_HEADER]: String(API_VERSION),
+  });
+
   return {
     /** Whether this app can talk to the server: the trouble when it cannot. */
     compatibility: async (): Promise<ServerTrouble | undefined> => {
@@ -396,44 +415,50 @@ const serverAt = (server: string, fetch: Fetch) => {
           client_id: clientId,
         }).toString(),
       }),
-    /** The vaults the token may reach. */
+    /** The vaults the token may reach, and those deleted. */
     vaults: (token: string) =>
+      answer(`${server}${apiPaths.vaults}`, { method: "GET", headers: asked(token) }, parseVaults),
+    /** What a vault has in it. */
+    contents: (token: string, vault: string) =>
       answer(
-        `${server}/api/vaults`,
-        {
-          method: "GET",
-          headers: { Authorization: `Bearer ${token}`, [API_VERSION_HEADER]: String(API_VERSION) },
-        },
-        (value) => {
-          if (!isRecord(value) || !Array.isArray(value["vaults"])) return undefined;
-          const vaults = value["vaults"].map(parseVaultSummary);
-          return vaults.every((vault) => vault !== undefined) ? vaults : undefined;
-        },
+        `${server}${apiPaths.contents(vault)}`,
+        { method: "GET", headers: asked(token) },
+        parseContents,
+      ),
+    /** Deletes a vault. */
+    deleteVault: async (token: string, vault: string): AsyncResult<void, BadAnswer | Refused> => {
+      const answered = await send(`${server}${apiPaths.vault(vault)}`, {
+        method: "DELETE",
+        headers: asked(token),
+      });
+      if (answered._tag === "Err") return answered;
+      const { status } = answered.value;
+      return status >= 200 && status < 300 ? ok(undefined) : err(new Refused(status));
+    },
+    /** Restores a deleted vault. */
+    restoreVault: (token: string, vault: string) =>
+      answer(
+        `${server}${apiPaths.restore(vault)}`,
+        { method: "POST", headers: asked(token) },
+        parseVault,
       ),
     /** The events (行程) on these days. */
     events: (token: string, { first, last }: DayRange) =>
       answer(
         `${server}${eventsPath(first, last)}`,
-        {
-          method: "GET",
-          headers: { Authorization: `Bearer ${token}`, [API_VERSION_HEADER]: String(API_VERSION) },
-        },
+        { method: "GET", headers: asked(token) },
         parseEventsBody,
       ),
     /** Creates a vault named `name`. */
     createVault: (token: string, name: string) =>
       answer(
-        `${server}/api/vaults`,
+        `${server}${apiPaths.vaults}`,
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            [API_VERSION_HEADER]: String(API_VERSION),
-            "Content-Type": "application/json",
-          },
+          headers: { ...asked(token), "Content-Type": "application/json" },
           body: JSON.stringify({ name }),
         },
-        parseVaultSummary,
+        parseVault,
       ),
   };
 };
@@ -503,6 +528,27 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       return () => standingListeners.delete(listener);
     },
   };
+
+  /** The vaults this device knows to be deleted from the server, by ID. */
+  const deletions = new Map<string, Deletion>();
+  /** When the vaults restored here were deleted, by ID: an answer from before that may still come. */
+  const restored = new Map<string, number>();
+  const isDeleted = (server: string, vault: string, { deletedAt, by }: Deletion) => {
+    if (deletedAt <= (restored.get(vault) ?? -1) || deletions.get(vault)?.deletedAt === deletedAt) {
+      return;
+    }
+    deletions.set(vault, { deletedAt, ...(by === undefined ? {} : { by }) });
+    void copies.leaveFolder(server, vault);
+    standingChanged();
+  };
+  const isNotDeleted = (vault: string) => {
+    if (deletions.delete(vault)) standingChanged();
+  };
+  const standingOfVault = (vault: VaultSummary): ServerStanding => ({
+    ...standing,
+    deleted: () => deletions.get(vault.id),
+  });
+
   const isOutdated = (trouble: typeof outdated) => {
     if (outdated === trouble) return;
     outdated = trouble;
@@ -564,11 +610,18 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     return tellingRefusals(openUnwatched({ ...at, accessToken: accessTokenUsed }), {
       refused: (error) => {
         if (error._tag === "Unauthenticated") void checkSignIn(used);
-        else if (error._tag === "Forbidden") askIfGone.get(at.vault)?.();
-        else isOutdated(error.server < error.client ? "outdatedServer" : "outdatedApp");
+        else if (error._tag === "Forbidden") {
+          if (error.deleted === undefined) askIfGone.get(at.vault)?.();
+          else isDeleted(at.server, at.vault, error.deleted);
+        } else isOutdated(error.server < error.client ? "outdatedServer" : "outdatedApp");
       },
-      // Updated since, where it was too old.
-      taken: () => isOutdated(undefined),
+      taken: () => {
+        // Updated since, where it was too old.
+        isOutdated(undefined);
+        // Restored on another device; or this was asked before it was deleted: the list tells.
+        const connection = deletions.has(at.vault) ? loadConnection() : undefined;
+        if (connection !== undefined) void askServer(connection);
+      },
     });
   };
 
@@ -675,7 +728,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       }),
     fromServer: (server, vault) => vaultOn(server, vault),
     calendarEvents,
-    standing,
+    standing: standingOfVault,
     publishing,
     ...(options.syncDelay === undefined ? {} : { syncDelay: options.syncDelay }),
     ...(options.lookEvery === undefined ? {} : { lookEvery: options.lookEvery }),
@@ -690,7 +743,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       attachments: attachmentsOf(server),
       calendarEvents,
       publishing: publishing(server, vault),
-      standing,
+      standing: standingOfVault(vault),
       server,
       vaultId: vault.id,
       recorder: diagnostics.recorderFor({ server, vault: vault.id }),
@@ -702,11 +755,17 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     });
   };
 
+  /** The vault on the server this tab has open, by ID; undefined on the vault list. */
+  let openNow: string | undefined;
+
   /**
    * `vault` on `server` as this device keeps it: from its folder on this
    * computer when it syncs to one, else from the server.
    */
-  const openOn = copies.open;
+  const openOn: typeof copies.open = (at, vault) => {
+    openNow = vault.id;
+    return copies.open(at, vault);
+  };
 
   /**
    * Exchanges the code the server sent back for tokens, and keeps them;
@@ -757,6 +816,31 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     return record === undefined ? {} : { localCopy: record };
   };
 
+  /**
+   * Deletes what this device keeps of the vaults deleted for good (`purged`),
+   * but the one open now, which the person may still copy from; `kept` names
+   * the vaults there still are.
+   */
+  const clearPurged = async (
+    server: string,
+    purged: readonly string[],
+    kept: readonly VaultSummary[],
+  ) => {
+    let cleared = false;
+    for (const vault of purged) {
+      if (vault === openNow) continue;
+      const hadCopy = readLocalCopyRecord(options.settings, server, vault) !== undefined;
+      cleared = (await serverCaches(cacheDatabase, server).remove(vault)) || hadCopy || cleared;
+      writeLocalCopyRecord(options.settings, server, vault, undefined);
+      await localCopies.forget(server, vault);
+      writeOfflineAccess(options.settings, server, vault, "opened");
+      deletions.delete(vault);
+    }
+    if (!cleared) return;
+    const folders = (await local.list()).folders;
+    options.forgetVaults?.([...folders, ...kept].map(({ name }) => name));
+  };
+
   /** The vaults on the server signed in to, or why it cannot be used now. */
   const askServer = async (connection: Connection): Promise<ServerVaults> => {
     const server = connection.server;
@@ -768,14 +852,25 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       const signedOut = vaults.error._tag === "Refused" && vaults.error.status === 401;
       return { _tag: "Trouble", server, trouble: signedOut ? "signedOut" : "unreachable" };
     }
+    const { vaults: there, deleted, purged = [] } = vaults.value;
+    for (const vault of deleted ?? []) isDeleted(server, vault.id, vault);
+    for (const { id } of there) {
+      isNotDeleted(id);
+      // Left from before it was deleted and restored: it no longer syncs to that folder.
+      if (readOfflineAccess(options.settings, server, id) !== "folder") {
+        writeLocalCopyRecord(options.settings, server, id, undefined);
+      }
+    }
+    await clearPurged(server, purged, [...there, ...(deleted ?? [])]);
     return {
       _tag: "SignedIn",
       server,
-      vaults: vaults.value.map((vault) => ({
+      vaults: there.map((vault) => ({
         ...vault,
         offlineAccess: readOfflineAccess(options.settings, server, vault.id),
         ...localCopyOf(server, vault.id),
       })),
+      ...(deleted === undefined ? {} : { deleted }),
     };
   };
 
@@ -786,6 +881,30 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     return openOn(server, vault);
   };
 
+  /** Whether the vault `id` on the server is the one opened last, which the next start comes back to. */
+  const isLastOpened = (id: string): boolean => {
+    const last = loadLast();
+    return last?.kind === "server" && last.vault.id === id;
+  };
+
+  const leave: ServerSignIn["leave"] = (id) => {
+    if (openNow === id) openNow = undefined;
+    if (isLastOpened(id)) saveLast(undefined);
+  };
+
+  const deletedElsewhere: ServerSignIn["deletedElsewhere"] = async ({ id, name }) => {
+    const connection = loadConnection();
+    const deletion = deletions.get(id);
+    if (connection === undefined || deletion === undefined) return undefined;
+    const { server } = connection;
+    const folder = readLocalCopyRecord(options.settings, server, id)?.folder;
+    return {
+      vault: { id, name, ...deletion },
+      unsent: await serverCaches(cacheDatabase, server).unsentIn(id),
+      ...(folder === undefined ? {} : { folder }),
+    };
+  };
+
   /**
    * `vault`, opened as this device has it, is gone from the server, or out of
    * this sign-in's reach (`VaultStart`'s `gone`). The server is asked now,
@@ -794,10 +913,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
    */
   const goneLater = (connection: Connection, vault: VaultSummary): Promise<GoneVault> => {
     const gone = Promise.withResolvers<GoneVault>();
-    const isLast = () => {
-      const last = loadLast();
-      return last?.kind === "server" && last.vault.id === vault.id;
-    };
+    const isLast = () => isLastOpened(vault.id);
     const ask = async () => {
       const answer = await askServer(connection);
       if (answer._tag === "Trouble") {
@@ -806,11 +922,11 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
         } else if (answer.trouble !== "unreachable") isOutdated(answer.trouble);
         return;
       }
+      // `standing` tells of it.
+      if (deletions.has(vault.id)) return;
       const there = answer.vaults.find(({ id }) => id === vault.id);
       if (there === undefined) {
-        const left = () => {
-          if (isLast()) saveLast(undefined);
-        };
+        const left = () => leave(vault.id);
         gone.resolve({ list: { ...(await local.list()), server: answer }, left });
       } else if (isLast()) {
         // Under another name by now, the next start has it.
@@ -857,6 +973,8 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       const opened = chosen.name === last?.name ? kept : undefined;
       return { _tag: "Ready", ...(opened ?? (await openOn(server, chosen))) };
     }
+    const deleted = last === undefined ? undefined : await deletedElsewhere(last);
+    if (deleted !== undefined) return { _tag: "Deleted", deleted };
     const list: VaultList = { ...(await local.list()), server: answer };
     const [only, ...others] = vaults;
     if (only !== undefined && others.length === 0 && list.folders.length === 0) {
@@ -867,6 +985,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
 
   /** Every vault this device knows of: the folders, and the server's vaults. */
   const listAll = async (): Promise<VaultList> => {
+    openNow = undefined;
     const connection = loadConnection();
     const folders = await local.list();
     return connection === undefined ? folders : { ...folders, server: await askServer(connection) };
@@ -998,6 +1117,49 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       if (created._tag === "Err") return err(new ServerRequestFailed(created.error));
       return ok(await openOnServer(connection.value.server, created.value));
     },
+    contents: async (vault) => {
+      const connection = signedInServer();
+      if (connection._tag === "Err") return connection;
+      const at = serverAt(connection.value.server, serverFetch);
+      return mapError(
+        await at.contents(await accessToken(), vault.id),
+        (cause) => new ServerRequestFailed(cause),
+      );
+    },
+    remove: async (vault) => {
+      const connection = signedInServer();
+      if (connection._tag === "Err") return connection;
+      const at = serverAt(connection.value.server, serverFetch);
+      const done = await at.deleteVault(await accessToken(), vault.id);
+      // What is in the list now: when it was deleted, and by another device just before, maybe.
+      await askServer(connection.value);
+      if (done._tag === "Err" && !deletions.has(vault.id)) {
+        return err(new ServerRequestFailed(done.error));
+      }
+      leave(vault.id);
+      return ok(undefined);
+    },
+    restore: async (vault) => {
+      const connection = signedInServer();
+      if (connection._tag === "Err") return connection;
+      const at = serverAt(connection.value.server, serverFetch);
+      const done = await at.restoreVault(await accessToken(), vault.id);
+      if (done._tag === "Ok") {
+        const deletion = deletions.get(vault.id);
+        if (deletion !== undefined) restored.set(vault.id, deletion.deletedAt);
+        isNotDeleted(vault.id);
+        return done;
+      }
+      // Another device may have restored it just before.
+      const answer = await askServer(connection.value);
+      const there =
+        answer._tag === "SignedIn" ? answer.vaults.find(({ id }) => id === vault.id) : undefined;
+      return there === undefined
+        ? err(new ServerRequestFailed(done.error))
+        : ok({ id: there.id, name: there.name });
+    },
+    deletedElsewhere,
+    leave,
     canSyncToFolder: options.picker?.showDirectoryPicker !== undefined,
     setOfflineAccess: (vault, access) => {
       const connection = loadConnection();
@@ -1039,7 +1201,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       if (last?.kind === "none") return { _tag: "List", list: await local.list() };
       const started = await local.start();
       onLocalFolder = started._tag === "Ready";
-      if (started._tag === "Ready" || connection === undefined) return started;
+      if (started._tag !== "List" || connection === undefined) return started;
       return { _tag: "List", list: { ...started.list, server: await askServer(connection) } };
     },
     list: listAll,
@@ -1059,6 +1221,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       }
       return opened;
     },
+    removeFolder: local.removeFolder,
     server,
   };
 };

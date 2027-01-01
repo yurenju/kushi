@@ -51,21 +51,19 @@ export const parseDeletion = (value: unknown): Deletion | undefined => {
 /** One vault as JSON gives it back, as creating or restoring one answers; undefined when it is not one. */
 export const parseVault = vaultIn;
 
-/** What a server says of its vaults; undefined when it is not that. One from before deleting says none is. */
-export const parseVaults = (value: unknown): Required<VaultsBody> | undefined => {
+/** What a server says of its vaults; undefined when it is not that. */
+export const parseVaults = (value: unknown): VaultsBody | undefined => {
   if (!isRecord(value) || !Array.isArray(value["vaults"])) return undefined;
   const vaults = value["vaults"].map(vaultIn);
   if (!vaults.every((vault) => vault !== undefined)) return undefined;
-  const listed = (key: string): readonly unknown[] => {
-    const list = value[key];
-    return Array.isArray(list) ? list : [];
-  };
-  const deleted = listed("deleted").flatMap((each) => {
+  // One from before vaults could be deleted tells of neither.
+  if (!Array.isArray(value["deleted"]) || !Array.isArray(value["purged"])) return { vaults };
+  const deleted = value["deleted"].flatMap((each: unknown) => {
     const vault = vaultIn(each);
     const deletion = parseDeletion(each);
     return vault === undefined || deletion === undefined ? [] : [{ ...vault, ...deletion }];
   });
-  const purged = listed("purged").filter((id) => typeof id === "string");
+  const purged = value["purged"].filter((id: unknown) => typeof id === "string");
   return { vaults, deleted, purged };
 };
 

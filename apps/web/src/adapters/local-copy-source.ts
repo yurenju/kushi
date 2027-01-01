@@ -62,8 +62,8 @@ export type LocalCopySourceOptions = {
   readonly lookEvery?: number;
   /** The events (行程) of the account on the server signed in to. */
   readonly calendarEvents?: RemoteStatus["calendarEvents"];
-  /** Whether the server signed in to still takes this device's requests. */
-  readonly standing?: ServerStanding;
+  /** Whether the server signed in to still takes this device's requests for the vault. */
+  readonly standing?: (vault: VaultSummary) => ServerStanding;
   /** Publishes the notes of `vault` through its server (發布). */
   readonly publishing?: (server: string, vault: VaultSummary) => PublishingSource;
 };
@@ -147,7 +147,7 @@ export const localCopySource = (options: LocalCopySourceOptions) => {
       ...(options.publishing === undefined
         ? {}
         : { publishing: options.publishing(server, vault) }),
-      ...(options.standing === undefined ? {} : { standing: options.standing }),
+      ...(options.standing === undefined ? {} : { standing: options.standing(vault) }),
       offlineAccess: offlineAccessSetting(options.settings, server, vault.id),
       synced: (at) =>
         writeLocalCopyRecord(options.settings, server, vault.id, {
@@ -306,5 +306,17 @@ export const localCopySource = (options: LocalCopySourceOptions) => {
     }
   };
 
-  return { syncToFolder, open };
+  /**
+   * `vault` was deleted from `server`: its folder on this computer no longer
+   * syncs, also once the vault is restored, until the person picks it again.
+   * The files stay, and `.kushi/local/`, so that it syncs on from there; and
+   * the record, which names the folder.
+   */
+  const leaveFolder = async (server: string, vault: string): Promise<void> => {
+    if (readOfflineAccess(options.settings, server, vault) !== "folder") return;
+    offlineAccessSetting(options.settings, server, vault).write("opened");
+    await localCopies.forget(server, vault);
+  };
+
+  return { syncToFolder, open, leaveFolder };
 };

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { err, ok } from "@kushi/core/lib/result/index.ts";
 import { type HandleMemory, inMemoryHandleMemory, MemoryFailed } from "./handle-memory.ts";
+import type { ResumeOutcome, VaultStart } from "./vault-source.ts";
 import { localVaultSource } from "./local-vault-source.ts";
 
 afterEach(async () => {
@@ -29,8 +30,10 @@ const withPermission = (
 ): FileSystemDirectoryHandle =>
   Object.assign(folder, { queryPermission: async () => state, requestPermission: request });
 
-const vaultName = async (start: Promise<{ _tag: string; vault?: { name: string } }>) =>
-  (await start).vault?.name;
+const vaultName = async (start: Promise<VaultStart | ResumeOutcome>) => {
+  const started = await start;
+  return "vault" in started ? started.vault.name : undefined;
+};
 
 /** The id the list gives the folder named `name`. */
 const idOf = async (source: ReturnType<typeof localVaultSource>, name: string) =>
@@ -182,6 +185,30 @@ describe("the folders opened before", () => {
     expect((await source.list()).folders).toEqual([]);
   });
 
+  test("taken off the list, the last one is no longer where the next visit starts; put back, it is", async () => {
+    const memory = await memoryOf(await pickedFolder(), await folderNamed("other"));
+    const source = localVaultSource({ showDirectoryPicker: pickedFolder }, memory);
+    await source.openFolder(await idOf(source, "picked"));
+    const putBack = await source.removeFolder(await idOf(source, "picked"));
+    const next = () => localVaultSource({ showDirectoryPicker: pickedFolder }, memory);
+    const names = async () => (await next().list()).folders.map(({ name }) => name);
+    expect((await next().start())._tag).toBe("List");
+    expect(await names()).toEqual(["other"]);
+    await putBack?.();
+    expect(await names()).toEqual(["picked", "other"]);
+    expect(await vaultName(next().start())).toBe("picked");
+  });
+
+  test("taken off the list and picked again, it is listed again", async () => {
+    const source = localVaultSource(
+      { showDirectoryPicker: pickedFolder },
+      await memoryOf(await pickedFolder(), await folderNamed("other")),
+    );
+    await source.removeFolder(await idOf(source, "picked"));
+    await source.open();
+    expect((await source.list()).folders.map(({ name }) => name)).toEqual(["other", "picked"]);
+  });
+
   test("a memory that fails to recall starts on an empty list", async () => {
     const source = localVaultSource(
       { showDirectoryPicker: pickedFolder },
@@ -189,6 +216,7 @@ describe("the folders opened before", () => {
         recall: async () => err(new MemoryFailed(new Error("blocked"))),
         remember: async () => ok(""),
         forget: async () => ok(undefined),
+        putBack: async () => ok(undefined),
       },
     );
     expect(await source.start()).toEqual({
@@ -204,6 +232,7 @@ describe("the folders opened before", () => {
         recall: async () => ok({ folders: [], last: undefined }),
         remember: async () => err(new MemoryFailed(new Error("full"))),
         forget: async () => ok(undefined),
+        putBack: async () => ok(undefined),
       },
     );
     const opened = await source.open();

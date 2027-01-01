@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
-import { err, panic } from "@kushi/core/lib/result/index.ts";
+import { err, ok, panic } from "@kushi/core/lib/result/index.ts";
 import type { VaultList } from "../adapters/vault-source.ts";
 import { SignInFailed } from "../adapters/vault-source.ts";
 import { showIn } from "../lib/i18n/testing.ts";
@@ -22,7 +22,9 @@ import { StopSyncDialog } from "./shell/stop-sync-dialog.tsx";
 import { ShownSyncProvider, SyncStatus } from "./shell/sync-status.tsx";
 import { textsOf } from "./testing.tsx";
 import { createImportRun, ImportRunContext } from "./vault/import-progress.ts";
+import { DeleteVaultDialog } from "./vault/delete-vault-dialog.tsx";
 import type { RemoteView } from "./vault/remote-status.ts";
+import { VaultDeletedScreen } from "./vault/vault-deleted-screen.tsx";
 import { VaultListScreen } from "./vault/vault-list.tsx";
 
 const unmounts: (() => void)[] = [];
@@ -53,6 +55,23 @@ const render = async (node: ReactNode): Promise<void> => {
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const nothing = () => undefined;
 
+/** What the vault list asks of a server, none of which these tests do but signing in. */
+const signInAtList = {
+  suggestedAddress: "",
+  canSyncToFolder: true,
+  signIn: async () => err(new SignInFailed("invalidAddress")),
+  choose: () => panic("not asked for here"),
+  create: () => panic("not asked for here"),
+  setOfflineAccess: nothing,
+  signOutEffects: () => panic("not asked for here"),
+  signOut: () => panic("not asked for here"),
+  contents: () => panic("not asked for here"),
+  remove: () => panic("not asked for here"),
+  restore: () => panic("not asked for here"),
+  deletedElsewhere: () => panic("not asked for here"),
+  leave: nothing,
+};
+
 describe("the vault list", () => {
   const MINUTE = 60_000;
   const synced = (id: string, minutes: number) => ({
@@ -62,24 +81,23 @@ describe("the vault list", () => {
     localCopy: { folder: "Notes", syncedAt: new Date(Date.now() - minutes * MINUTE) },
   });
   const server = {
-    signIn: {
-      suggestedAddress: "",
-      canSyncToFolder: true,
-      signIn: async () => err(new SignInFailed("invalidAddress")),
-      choose: () => panic("not asked for here"),
-      create: () => panic("not asked for here"),
-      setOfflineAccess: nothing,
-      signOutEffects: () => panic("not asked for here"),
-      signOut: () => panic("not asked for here"),
-    },
+    signIn: signInAtList,
     onChoose: nothing,
     onCreate: async () => false,
     onSetOfflineAccess: nothing,
+    onDelete: async () => false,
+    onRestore: async () => undefined,
     onRetry: nothing,
   };
   const show = async (list: VaultList) =>
     await render(
-      <VaultListScreen list={list} server={server} onOpenFolder={nothing} onPickFolder={nothing} />,
+      <VaultListScreen
+        list={list}
+        server={server}
+        onOpenFolder={nothing}
+        onRemoveFolder={async () => undefined}
+        onPickFolder={nothing}
+      />,
     );
 
   test.each([
@@ -158,7 +176,7 @@ describe("the vault list", () => {
     expect(textsOf(".vault-list-heading > span:first-child")).toEqual(said.headings);
     expect(textsOf(".vault-list-access")).toEqual(said.access);
     await expect.element(page.getByText(said.signedIn, { exact: true })).toBeVisible();
-    await userEvent.click(button(said.more).first());
+    await userEvent.click(button(said.more).nth(1));
     for (const name of said.items) {
       await expect.element(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
     }
@@ -187,6 +205,88 @@ describe("the vault list", () => {
     });
     await expect.element(page.getByText(said.unreachable)).toBeVisible();
     await expect.element(button(said.again)).toBeVisible();
+    expect(await otherLanguageIn()).toEqual([]);
+  });
+});
+
+describe("deleted vaults", () => {
+  const DAY = 24 * 60 * 60_000;
+
+  test.each([
+    {
+      language: "en",
+      dialog: [
+        "Delete the vault “Work”?",
+        "3 articles are published on a website.",
+        "This vault has 2,140 notes, 1 other file, and 212 tasks.",
+        "The folder “Notes” on this computer and its files stay.",
+      ],
+      box: "Type “Work” to confirm",
+      screen: [
+        "“Work” was deleted",
+        "on “Chrome on Windows”. You can restore it within 30 days.",
+        "This device has changes to 2 notes that haven’t reached the server.",
+        "The folder “Notes” on this computer and its files are all still there.",
+      ],
+      buttons: ["Back to the vault list", "Restore vault"],
+    },
+    {
+      language: "ja",
+      dialog: [
+        "保管庫「Work」を削除しますか？",
+        "3 件の記事がサイトに公開されています。",
+        "ノート 2,140 件、その他のファイル 1 件、タスク 212 件が、すべての端末から消えます。",
+        "パソコンのフォルダ「Notes」と中のファイルは残り",
+      ],
+      box: "確認のため「Work」と入力",
+      screen: [
+        "「Work」は削除されました",
+        "「Chrome on Windows」で削除されました。30 日以内なら復元できます。",
+        "ノート 2 件の変更がサーバーに届かずに残っています。",
+        "パソコンのフォルダ「Notes」と中のファイルはすべて残っていますが",
+      ],
+      buttons: ["保管庫の一覧に戻る", "保管庫を復元"],
+    },
+  ] as const)("in $language", async ({ language, dialog, box, screen, buttons }) => {
+    await showIn(language);
+    await render(
+      <DeleteVaultDialog
+        vaultName="Work"
+        folder="Notes"
+        look={async () => ok({ notes: 2140, otherFiles: 1, tasks: 212, published: 3 })}
+        onDelete={async () => false}
+        onClose={nothing}
+      />,
+    );
+    const said = () => document.querySelector("dialog")?.textContent;
+    for (const text of dialog) await expect.poll(said).toContain(text);
+    await expect.element(page.getByRole("textbox", { name: box })).toBeVisible();
+    expect(await otherLanguageIn()).toEqual([]);
+
+    unmountAll();
+    const deleted = {
+      vault: {
+        id: "Work",
+        name: "Work",
+        deletedAt: Date.now() - 2 * DAY,
+        by: "Chrome on Windows",
+      },
+      unsent: 2,
+      folder: "Notes",
+    };
+    await render(
+      <VaultDeletedScreen
+        deleted={deleted}
+        now={new Date()}
+        server={signInAtList}
+        list={async () => ({ canOpenFolders: true, folders: [] })}
+        onOpen={nothing}
+        onList={nothing}
+      />,
+    );
+    const shown = () => document.querySelector("main")?.textContent ?? "";
+    for (const text of screen) expect(shown()).toContain(text);
+    expect(textsOf("main button")).toEqual(buttons);
     expect(await otherLanguageIn()).toEqual([]);
   });
 });

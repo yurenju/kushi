@@ -1698,6 +1698,56 @@ br + .kushi-fold-more {
 }
 
 /*
+ * A web image not loaded yet: the same box, which grows with a long name, as
+ * all of it is to be read before its button is pressed.
+ */
+.kushi-figure-waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-block-size: var(--figure-failed-height);
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-3);
+  background: var(--image-bg);
+  color: var(--ink-quote);
+  font: var(--ui-body);
+
+  & > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.kushi-figure-load {
+  position: relative;
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--paper-raised);
+  }
+
+  &[aria-disabled="true"] {
+    color: var(--ink-faint);
+  }
+}
+
+/* As much to tap as touch-target, over the box around it. */
+:where(:root[data-touch]) .kushi-figure-load::after {
+  position: absolute;
+  inset-block: calc((100% - var(--touch-target)) / 2);
+  inset-inline: min(0px, (100% - var(--touch-target)) / 2);
+  content: "";
+}
+
+/*
  * A line of embeds only hides its source, keeping its place, so the caret
  * coming in or leaving moves nothing; it shows while the caret is on it.
  * Transparent rather than visibility: hidden, which Chromium's up and down

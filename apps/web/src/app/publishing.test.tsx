@@ -211,6 +211,16 @@ describe("on a computer", () => {
       ]);
     });
 
+    test("one from the web can be loaded to be seen", async () => {
+      const url = `${new URL("../editor/view/test-images/web-50x40.png", import.meta.url).href}?${crypto.randomUUID()}`;
+      const { server } = await ready(`![](${url})\n`);
+      await visit(server, OPEN);
+      await fillIn();
+      await expect.poll(figures).toEqual(["localhost 的圖片載入"]);
+      await publishScreen().getByRole("button", { name: "載入 localhost 的圖片" }).click();
+      await expect.poll(figures).toEqual([50]);
+    });
+
     test("one not there is told of in its place too, until it is back", async () => {
       const { server } = await ready("![[我的 貓.png]]\n\n![[小黑.webp]]\n");
       await visit(server, OPEN);

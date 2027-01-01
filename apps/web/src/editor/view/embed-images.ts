@@ -56,6 +56,16 @@ export type ImageSource = {
 /** The box that stands in for an image the embed cannot show; its text says why. */
 export const FIGURE_FAILED_CLASS = "kushi-figure-failed";
 
+/** The box that stands in for a web image not loaded until its button is pressed. */
+export const FIGURE_WAITING_CLASS = "kushi-figure-waiting";
+
+/** The button in that box. */
+const FIGURE_LOAD_CLASS = "kushi-figure-load";
+
+/** Whether `target` is the button that loads a web image. */
+export const isImageLoadButton = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest(`.${FIGURE_LOAD_CLASS}`) !== null;
+
 /** The browser could not decode the bytes as an image. */
 class ImageDecodeFailed {
   readonly _tag = "ImageDecodeFailed";
@@ -77,6 +87,23 @@ type ImageKey = `vault:${string}` | `web:${string}`;
  * it loads. Kept in memory only, never in the vault or `.kushi/`.
  */
 const naturalSizes = new Map<ImageKey, Size>();
+
+/**
+ * The web images the person has asked for while Kushi is open, by URL, and
+ * what to tell of another. Asking for an image sends its whole URL away,
+ * and whoever wrote the note, an agent misled by what it read too, may have
+ * put the text of other notes in it. So a web image is asked for only once
+ * the person says so, and that says nothing of other URLs of the same site.
+ * Kept in memory only.
+ */
+const askedFor = new Set<string>();
+const onAskedFor = new Set<(url: string) => void>();
+
+const askFor = (url: string): void => {
+  if (askedFor.has(url)) return;
+  askedFor.add(url);
+  for (const listener of onAskedFor) listener(url);
+};
 
 /**
  * Schemes a web image may load from, as `link.ts` limits what a link opens.
@@ -158,11 +185,13 @@ type ImageOrigin = {
 
 /**
  * Where the image of an embed comes from; `Waiting` before the vault is
- * listed, or `Failed` with the failure to show instead.
+ * listed, `NotAskedFor` for a web image the person has not asked for, or
+ * `Failed` with the failure to show instead.
  */
 type Origin =
   | ImageOrigin
   | { readonly _tag: "Waiting" }
+  | { readonly _tag: "NotAskedFor"; readonly url: URL }
   | { readonly _tag: "Failed"; readonly failure: Failure };
 
 /**
@@ -175,11 +204,13 @@ type ImagePhase = "loading" | "drawn" | "missing" | "offline";
 
 /**
  * What a figure is drawn for. `waiting`: nothing yet, before the vault is
- * first listed; `notFound`: no file matches, or a web image's scheme may not
+ * first listed; `notAskedFor`: a web image, until the person asks for it;
+ * `notFound`: no file matches, or a web image's scheme may not
  * load; `image`: the image it shows (or fails to), whose shared URL it holds.
  */
 type FigureState =
   | { readonly _tag: "waiting" }
+  | { readonly _tag: "notAskedFor"; readonly url: string }
   | { readonly _tag: "notFound" }
   | { readonly _tag: "image"; readonly key: ImageKey; readonly phase: ImagePhase };
 
@@ -214,7 +245,7 @@ export type EmbedImages = {
 /**
  * Draws the image of each embed into its figure (see `FIGURE_CLASS` in
  * render.ts): finds the file with the link resolver and reads its bytes, or
- * takes a web image's URL as it is, and puts the `<img>` in only once it is
+ * takes a web image's URL as it is once the person asks for it, and puts the `<img>` in only once it is
  * decoded. A figure whose file is not found, or cannot be read or decoded,
  * or whose web image may not or does not load, shows a box saying so.
  *
@@ -289,6 +320,29 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     figure.replaceChildren(box);
   };
 
+  /** Says which site the web image at `url` is on, with a button that loads it. */
+  const showNotAskedFor = (figure: HTMLElement, url: URL) => {
+    const host = url.hostname;
+    const box = document.createElement("span");
+    box.className = FIGURE_WAITING_CLASS;
+    const says = document.createElement("span");
+    says.append(t(editorMessages.webImage, { host }));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = FIGURE_LOAD_CLASS;
+    button.ariaLabel = t(editorMessages.loadWebImageFrom, { host });
+    button.append(t(editorMessages.loadWebImage));
+    // Pressing it neither moves the caret nor takes the focus, nor starts a selection.
+    button.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    button.addEventListener("click", () => askFor(url.href));
+    box.append(says, button);
+    figure.removeAttribute("style");
+    figure.replaceChildren(box);
+  };
+
   /**
    * Reserves the image's place while it loads, as far as its size is known:
    * from its embed's size, or the natural size it was seen at before.
@@ -348,9 +402,10 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
   const originOf = (embed: Embed): Origin => {
     if (embed.syntax === "web") {
       const url = URL.parse(embed.target);
-      return url !== null && LOADABLE_PROTOCOLS.has(url.protocol)
-        ? fromWeb(url.href)
-        : { _tag: "Failed", failure: "unloadable" };
+      if (url === null || !LOADABLE_PROTOCOLS.has(url.protocol)) {
+        return { _tag: "Failed", failure: "unloadable" };
+      }
+      return askedFor.has(url.href) ? fromWeb(url.href) : { _tag: "NotAskedFor", url };
     }
     const files = source.files.current();
     if (files === undefined) return { _tag: "Waiting" };
@@ -395,6 +450,10 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     const embed = embedOfFigure(figure);
     match(originOf(embed), {
       Waiting: () => states.set(figure, { _tag: "waiting" }),
+      NotAskedFor: ({ url }) => {
+        states.set(figure, { _tag: "notAskedFor", url: url.href });
+        showNotAskedFor(figure, url);
+      },
       Failed: ({ failure }) => {
         states.set(figure, { _tag: "notFound" });
         showFailure(figure, embed, failure);
@@ -432,12 +491,25 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
    */
   const lookAgain = () => {
     for (const [figure, state] of states) {
+      // Its button may be being pressed.
+      if (state._tag === "notAskedFor") continue;
       if (state._tag === "image" && (state.phase === "loading" || state.phase === "drawn")) {
         continue;
       }
       states.delete(figure);
       // Every figure gone with this file lets go of it, so it is read afresh.
       if (state._tag === "image") release(state.key);
+    }
+    sync();
+  };
+
+  /** Loads the web image at `url` where it waits; its box stays until it is drawn. */
+  const loadAskedFor = (url: string) => {
+    for (const [figure, state] of states) {
+      if (state._tag !== "notAskedFor" || state.url !== url) continue;
+      states.delete(figure);
+      const button = figure.querySelector(`.${FIGURE_LOAD_CLASS}`);
+      if (button !== null) button.ariaDisabled = "true";
     }
     sync();
   };
@@ -472,6 +544,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
   const stopRenaming = source.onRenamed?.(renamed);
   const unsubscribe = source.files.onChange(cameBack);
   const stopRetrying = source.onRetry?.(cameBack);
+  onAskedFor.add(loadAskedFor);
   sync();
 
   return {
@@ -480,6 +553,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
       unsubscribe();
       stopRetrying?.();
       stopRenaming?.();
+      onAskedFor.delete(loadAskedFor);
       for (const state of states.values()) if (state._tag === "image") release(state.key);
       states.clear();
     },

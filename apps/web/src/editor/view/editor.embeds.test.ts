@@ -136,14 +136,87 @@ describe("![alt](destination) embeds", () => {
   });
 });
 
+/** A web image no other test has loaded: what is loaded stays so while Kushi is open. */
+const webImage = (): string => `${WEB_IMAGE}?${crypto.randomUUID()}`;
+
+/** The boxes of the web images below line `line` that wait to be loaded. */
+const waitingBelow = (view: EditorView, line: number): string[] =>
+  Array.from(
+    lineAt(view, line).nextElementSibling?.querySelectorAll<HTMLElement>(".kushi-figure-waiting") ??
+      [],
+    (box) => box.innerText.replace(/\s+/g, " ").trim(),
+  );
+
+/** Presses the button that loads the first web image waiting below line `line`. */
+const loadBelow = async (view: EditorView, line: number): Promise<void> => {
+  const button =
+    lineAt(view, line).nextElementSibling?.querySelector(".kushi-figure-waiting button") ??
+    panic(`no web image waits below line ${line}`);
+  await userEvent.click(button);
+};
+
+/** Whether the browser asked for `url`. */
+const wasAskedFor = (url: string): boolean => performance.getEntriesByName(url).length > 0;
+
 describe("web images", () => {
-  test("![說明](http://…) shows the image the URL serves, without reading the vault", async () => {
-    const vault = fakeVault({});
-    const view = mount(`![說明](${WEB_IMAGE})\n看 ![](${WEB_IMAGE}) 這張`, vault);
+  test("![說明](http://…) asks the web for nothing until it is pressed, then shows the image", async () => {
+    const [url, other] = [webImage(), webImage()];
+    const vault = fakeVault({ "a.png": png(40, 30) });
+    const view = mount(`![說明](${url})\n![說明](${other})\n![[a.png]]`, vault);
+    // The vault's is drawn by now, so the others would have been asked for.
+    await expect.poll(() => sizesBelow(view, 2)).toEqual(["40x30"]);
+    expect(waitingBelow(view, 0)).toEqual(["localhost 的圖片 載入"]);
+    expect([url, other].map(wasAskedFor)).toEqual([false, false]);
+    await loadBelow(view, 0);
     await expect.poll(() => sizesBelow(view, 0)).toEqual(["50x40"]);
+    expect(imagesBelow(view, 0)[0]?.src).toBe(url);
+    // Another of the same site is not loaded with it: its address may carry something else.
+    expect(waitingBelow(view, 1)).toEqual(["localhost 的圖片 載入"]);
+    expect([url, other].map(wasAskedFor)).toEqual([true, false]);
+    expect(vault.reads).toEqual(["a.png"]);
+  });
+
+  test("one loaded shows wherever it is, and in a note opened later", async () => {
+    const url = webImage();
+    const first = mount(`![](${url})\n看 ![](${url}) 這張`, fakeVault({}));
+    const second = mount(`![](${url})`, fakeVault({}));
+    await loadBelow(first, 1);
+    await expect.poll(() => sizesBelow(first, 0)).toEqual(["50x40"]);
+    await expect.poll(() => sizesBelow(first, 1)).toEqual(["50x40"]);
+    await expect.poll(() => sizesBelow(second, 0)).toEqual(["50x40"]);
+    const later = mount(`![](${url})`, fakeVault({}));
+    await expect.poll(() => sizesBelow(later, 0)).toEqual(["50x40"]);
+  });
+
+  test("its box says the site's whole name, as the browser would ask for it", async () => {
+    const view = mount(
+      "![](https://Example.com@圖片.test:8080/a.png?secret)\n" +
+        `![](https://${"long-name.".repeat(20)}test/a.png)`,
+      fakeVault({}),
+    );
+    expect(waitingBelow(view, 0)).toEqual(["xn--ldss64d.test 的圖片 載入"]);
+    const box = lineAt(view, 1).nextElementSibling ?? panic("no figure");
+    expect(box.textContent).toContain(`${"long-name.".repeat(20)}test`);
+    expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+  });
+
+  test("pressing it leaves the caret and the text as they are", async () => {
+    const url = webImage();
+    const view = mount(`第一行\n![](${url})`, fakeVault({}));
+    await placeCaret(view, 0, 2);
+    await loadBelow(view, 1);
     await expect.poll(() => sizesBelow(view, 1)).toEqual(["50x40"]);
-    expect(imagesBelow(view, 0)[0]?.src).toBe(WEB_IMAGE);
-    expect(vault.reads).toEqual([]);
+    expect(snapshotOf(view).selection).toEqual(caret(0, 2));
+    expect(view.text()).toBe(`第一行\n![](${url})`);
+  });
+
+  test("a URL being typed is never asked for, before it is whole or after", async () => {
+    const url = webImage();
+    const view = mount(`![](${url}`, fakeVault({}));
+    await placeCaret(view, 0, `![](${url}`.length);
+    await userEvent.keyboard("&a=1)");
+    await expect.poll(() => waitingBelow(view, 0)).toEqual(["localhost 的圖片 載入"]);
+    expect(wasAskedFor(url) || wasAskedFor(`${url}&a=1`)).toBe(false);
   });
 
   test("a scheme other than http: or https: is never loaded and cannot be loaded", async () => {
@@ -162,19 +235,22 @@ describe("web images", () => {
     const broken = "http://localhost:1/images/not%20there.png?size=2";
     const host = `${new URL(import.meta.url).origin}/`;
     const view = mount(`![說明](${broken})\n![說明](${host})`, fakeVault({}));
+    await loadBelow(view, 0);
+    await loadBelow(view, 1);
     await expect
       .poll(() => [boxesBelow(view, 0), boxesBelow(view, 1)])
       .toEqual([["無法載入 not there.png"], [`無法載入 ${new URL(host).hostname}`]]);
   });
 
-  test("shows even before the vault is listed", async () => {
-    const view = mountForTest(`![](${WEB_IMAGE})`, {
+  test("can be loaded even before the vault is listed", async () => {
+    const view = mountForTest(`![](${webImage()})`, {
       images: {
         files: { current: () => undefined, onChange: () => () => {} },
         notePath: NOTE_PATH,
         read: () => new Promise(() => {}),
       },
     });
+    await loadBelow(view, 0);
     await expect.poll(() => sizesBelow(view, 0)).toEqual(["50x40"]);
   });
 });
@@ -551,7 +627,8 @@ describe("an embed's size", () => {
 
   test("![說明|300](…) and ![說明|300x200](http://…) set it the same way", async () => {
     const vault = fakeVault({ "a.png": png(60, 40) });
-    const view = mount(`![說明|300](a.png)\n![|200x100](${WEB_IMAGE})\n![說明|abc](a.png)`, vault);
+    const view = mount(`![說明|300](a.png)\n![|200x100](${webImage()})\n![說明|abc](a.png)`, vault);
+    await loadBelow(view, 1);
     await expect
       .poll(() => [0, 1, 2].map((line) => imagesBelow(view, line).length))
       .toEqual([1, 1, 1]);

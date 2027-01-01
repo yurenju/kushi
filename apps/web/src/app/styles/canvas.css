@@ -262,6 +262,12 @@
     pointer-events: none;
   }
 
+  /* But for what loads an image from the web. */
+  & .kushi-figure-load {
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
   /* Nor scrolls for itself. */
   & :is(.kushi-code-scroll, .kushi-table-scroll) {
     overflow: hidden;

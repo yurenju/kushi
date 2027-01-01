@@ -244,6 +244,22 @@ describe("a note on a card", () => {
   });
 });
 
+test("an image from the web on a card waits to be loaded, and pressing it there loads it, moving nothing", async () => {
+  const url = `${new URL("../editor/view/test-images/web-50x40.png", import.meta.url).href}?${crypto.randomUUID()}`;
+  await open(vaultWith([file("a", 0, "甲.md")], { "甲.md": `![](${url})` }), AT_START);
+  await cardsLoaded("a");
+  expect(performance.getEntriesByName(url)).toEqual([]);
+  const before = canvasSnapshot();
+  await userEvent.click(textOf("a")?.querySelector("button") ?? panic("nothing to press"));
+  await expect.poll(() => textOf("a")?.querySelector("img")?.naturalWidth).toBe(50);
+  const { view, selected, unsaved } = canvasSnapshot();
+  expect({ view, selected, unsaved }).toEqual({
+    view: before.view,
+    selected: before.selected,
+    unsaved: before.unsaved,
+  });
+});
+
 test("a card of a section starts there and ends where it does; all of the note when it is gone", async () => {
   const text = "開頭\n\n# 一\n一的字\n\n## 細\n細的字\n\n# 二\n二的字 ^塊\n\n結尾 ^end-1";
   const part = (id: string, x: number, subpath: string) => file(id, x, "甲.md", { subpath });

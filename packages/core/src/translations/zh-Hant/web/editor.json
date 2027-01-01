@@ -11,6 +11,18 @@
     "from": "Can’t load {file}",
     "text": "無法載入 {file}"
   },
+  "webImage": {
+    "from": "Image from {host}",
+    "text": "{host} 的圖片"
+  },
+  "loadWebImage": {
+    "from": "Load",
+    "text": "載入"
+  },
+  "loadWebImageFrom": {
+    "from": "Load image from {host}",
+    "text": "載入 {host} 的圖片"
+  },
   "openEmbedded": {
     "from": "Open {note}",
     "text": "開啟「{note}」"

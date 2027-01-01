@@ -23,6 +23,14 @@
     "from": "Edit",
     "text": "編集"
   },
+  "nothingToEdit": {
+    "from": "There is no text to edit here right now",
+    "text": "今ここに編集できるテキストはありません"
+  },
+  "noCards": {
+    "from": "There are no cards to find",
+    "text": "カードがまだありません"
+  },
   "writing": {
     "from": "Editing",
     "text": "編集中"

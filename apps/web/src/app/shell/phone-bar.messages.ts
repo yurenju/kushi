@@ -29,6 +29,15 @@ export const phoneBarMessages = defineMessages("phone-bar", {
       "Button, on a note opened on a phone to be read: begins writing in it, bringing the keyboard",
     en: "Edit",
   },
+  nothingToEdit: {
+    about:
+      "Notice, after a tap on Edit, off for now: the page has no text, or it cannot be changed yet",
+    en: "There is no text to edit here right now",
+  },
+  noCards: {
+    about: "Notice, after a tap on Find card, off for now: the canvas has no cards",
+    en: "There are no cards to find",
+  },
   writing: {
     about: "At the top of a phone while a note is being written in, beside the button Done",
     en: "Editing",

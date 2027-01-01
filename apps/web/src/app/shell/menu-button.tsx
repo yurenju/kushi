@@ -100,8 +100,6 @@ type MenuButtonLook = {
   readonly sheetTitle?: string | undefined;
   /** What the menu says above everything else in it, in either layout; a separator is under it. */
   readonly about?: ReactNode;
-  /** What the Bottom Sheet has above the items: how things stand, and what can be done with it. */
-  readonly sheetTop?: SheetTop | undefined;
   /** What the button shows. */
   readonly children: ReactNode;
 };
@@ -181,7 +179,6 @@ export const ItemsMenuButton = (
             {(closeSheet) => (
               <SheetMenu
                 about={props.about}
-                top={props.sheetTop}
                 groups={props.groups}
                 labelledBy={triggerId}
                 close={closeSheet}

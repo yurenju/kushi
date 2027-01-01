@@ -264,12 +264,16 @@ export const VaultShell = (props: {
   /** The folder the pane in use is at, which the phone layout has a page for. */
   const { address: atFolder, folder, trail, goUp, leaveDeleted } = useFolderPage(item);
   const onFolderPage = phone && atFolder !== undefined;
-  /** 更多 at the bottom of the phone layout, and what the page there has for it. */
+  /** 更多 at the bottom of the phone layout, and what the page of each pane has for it. */
   const moreButton = useRef<HTMLButtonElement>(null);
-  const pageMenu = useRef<PageMenu>(undefined);
-  const offerPageMenu = useCallback((menu: PageMenu | undefined) => {
-    pageMenu.current = menu;
-  }, []);
+  const [pageMenus] = useState(() => new Map<NodeId, PageMenu>());
+  const offerPageMenu = useCallback(
+    (pane: NodeId, menu: PageMenu | undefined) => {
+      if (menu === undefined) pageMenus.delete(pane);
+      else pageMenus.set(pane, menu);
+    },
+    [pageMenus],
+  );
   /** The page the phone layout shows, of those in a pane. */
   const phonePage: PhonePageInPane =
     atFolder === undefined
@@ -778,7 +782,7 @@ export const VaultShell = (props: {
                     <PhoneBar
                       actions={actions}
                       published={publishedIn(used)}
-                      pageMenu={() => pageMenu.current}
+                      pageMenu={() => pageMenus.get(used.id)}
                       moreButton={moreButton}
                       reads={reads}
                       onWrite={text?.begin}

@@ -473,7 +473,7 @@ p.breadcrumb,
   border-top: 1px solid var(--line);
 }
 
-/* What a menu says of what it acts on, above its items: how long the note is. */
+/* What the group of items under it is: 前往. */
 .menu-heading {
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-1);
@@ -481,6 +481,7 @@ p.breadcrumb,
   color: var(--ink-muted);
 }
 
+/* What a menu says of what it acts on, above its items: how long the note is. */
 .menu-about {
   margin: 0;
   padding: var(--space-1) var(--space-3);

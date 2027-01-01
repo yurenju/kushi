@@ -27,7 +27,7 @@ const open = async (files: Readonly<Record<string, string>> = { "茶.md": NOTE }
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const openOutline = () => userEvent.click(button("大綱"));
 const item = (name: string) =>
-  page.getByRole("dialog", { name: "大綱" }).getByRole("button", { name });
+  page.getByRole("dialog", { name: "大綱" }).getByRole("button", { name, exact: true });
 const current = () => textsOf('.outline [aria-current="location"]');
 const headingTop = (words: string) =>
   (
@@ -41,10 +41,9 @@ const barBottom = () =>
 test("lists the headings; a tap closes it and goes there, clear of the top bar, which stays", async () => {
   await open();
   await openOutline();
-  await expect.poll(() => textsOf(".outline button")).toEqual(["買茶", "水溫", "收尾"]);
-  expect(textsOf(".bottom-sheet-title")).toEqual(["茶"]);
-  // Before the first one, none is read.
-  expect(current()).toEqual([]);
+  await expect.poll(() => textsOf(".outline button")).toEqual(["茶", "買茶", "水溫", "收尾"]);
+  // Before the first one, it is at the note's name.
+  expect(current()).toEqual(["茶"]);
   const indent = (name: string) =>
     Number.parseFloat(getComputedStyle(item(name).element()).paddingInlineStart);
   expect(indent("水溫")).toBeGreaterThan(indent("買茶"));
@@ -56,6 +55,8 @@ test("lists the headings; a tap closes it and goes there, clear of the top bar, 
   expect(document.querySelector(".phone-bar")?.getAttribute("data-immersed")).toBe("false");
   await openOutline();
   await expect.poll(current).toEqual(["水溫"]);
+  await userEvent.click(item("茶").first());
+  await expect.poll(() => window.scrollY).toBe(0);
 });
 
 test("one folded away is unfolded first", async () => {

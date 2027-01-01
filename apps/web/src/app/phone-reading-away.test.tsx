@@ -110,6 +110,16 @@ test("scrolled by the app it stays; another page opens with it there", async () 
   expect(away()).toBe("there");
 });
 
+test("at the top by something else than a scroll, as for a tap on the status bar, it is there", async () => {
+  await open();
+  await shown("第1行");
+  await wheel(600);
+  await expect.poll(away).toBe("away");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  window.scrollTo({ top: 0, behavior: "instant" });
+  await expect.poll(away).toBe("there");
+});
+
 test("a folded heading keeps its chevron", async () => {
   await open();
   await shown("第1行");

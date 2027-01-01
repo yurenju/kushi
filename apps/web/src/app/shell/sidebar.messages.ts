@@ -6,20 +6,19 @@ export const sidebarMessages = defineMessages("sidebar", {
   width: { about: "aria-label of the sidebar’s edge, which can be dragged", en: "Sidebar width" },
   search: {
     about:
-      "Button: opens the box that finds a note by its name; on a phone the aria-label of an icon",
+      "Button: opens the box that finds a note by its name; on a phone a short word under an icon",
     en: "Search",
   },
   today: {
-    about: "Link: opens today’s daily note; on a phone the aria-label of an icon",
+    about: "Link: opens today’s daily note; on a phone a short word under an icon",
     en: "Today",
   },
   tasks: {
-    about: "Link: opens the page with all tasks; on a phone the aria-label of an icon",
+    about: "Link: opens the page with all tasks; on a phone a short word under an icon",
     en: "Tasks",
   },
   newNote: {
-    about:
-      "Button: makes an empty note and opens it; on a phone the aria-label of a round button +",
+    about: "Button: makes an empty note and opens it",
     en: "New note",
   },
   browseTree: {

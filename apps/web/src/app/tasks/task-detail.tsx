@@ -183,6 +183,15 @@ const TaskOnPage = (props: {
     if (editing.keepTyped()) end();
   };
 
+  /** What the editor has now, once something was typed or checked in it. */
+  const [inEditor, setInEditor] = useState<string>();
+  const [drawn, setDrawn] = useState({ version: 0, text: task.description });
+  if (drawn.text !== task.description) {
+    const isThere = inEditor === task.description;
+    setDrawn({ version: drawn.version + (isThere ? 0 : 1), text: task.description });
+    if (!isThere) setInEditor(undefined);
+  }
+
   const hasText = task.folder === null || task.description !== "";
   const canWrite = hasText && editable && !beingLinked.has(task.id);
   const { reading, end: endWriting } = usePageText({
@@ -233,8 +242,8 @@ const TaskOnPage = (props: {
         <div ref={text} className="task-detail-text">
           <TaskDescription
             // The editor has the text once it is there: changed on another device, it is another
-            // one. While it is typed in, the task stays as it was.
-            key={task.description}
+            // one. While it is typed in, the task stays as it was, and becomes what the editor has.
+            key={drawn.version}
             ref={description}
             of={task.id}
             asPage
@@ -247,6 +256,7 @@ const TaskOnPage = (props: {
             readOnly={!editable || beingLinked.has(task.id)}
             reading={reading}
             onType={(typed) => {
+              setInEditor(typed);
               const wasBegun = isBegun();
               if (!isBegun()) {
                 // Only following a file that moved, as the task itself did.

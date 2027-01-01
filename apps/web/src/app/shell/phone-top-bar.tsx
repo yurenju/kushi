@@ -15,10 +15,7 @@ import { VaultMenu } from "./vault-menu.tsx";
 import { sidebarMessages } from "./sidebar.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
-/** The page the phone layout shows (MobileShell in docs/design-system.md), as `data-page` says it. */
-export type PhonePage = { readonly kind: "list" } | PhonePageInPane;
-
-/** One that is in a pane (窗格), as all but the list page are. */
+/** The page in a pane (窗格) the phone layout shows (MobileShell in docs/design-system.md), as its top bar needs it. */
 export type PhonePageInPane =
   | {
       readonly kind: "folder";
@@ -61,7 +58,16 @@ export const WritingTopBar = (props: { readonly onDone: () => void }) => (
     <p className="writing-now" role="status">
       {t(phoneBarMessages.writing)}
     </p>
-    <button type="button" className="top-bar-button writing-done" onClick={props.onDone}>
+    <button
+      type="button"
+      className="top-bar-button writing-done"
+      onClick={({ currentTarget }) => {
+        const pane = currentTarget.closest(".pane");
+        props.onDone();
+        // The button goes; the text keeps the focus, for a screen reader and the keys that scroll.
+        pane?.querySelector<HTMLElement>("[data-reading]")?.focus({ preventScroll: true });
+      }}
+    >
       {t(phoneBarMessages.done)}
     </button>
   </>

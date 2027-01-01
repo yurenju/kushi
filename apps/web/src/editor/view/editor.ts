@@ -1189,7 +1189,7 @@ export const mountEditor = (
   const moveInHistory = (move: HistoryMove) => shared.whenFree(() => moveInHistoryNow(move));
 
   const moveInHistoryNow = (move: HistoryMove) => {
-    if (composition !== undefined || readOnly || destroyed) return;
+    if (composition !== undefined || !canWrite() || destroyed) return;
     const edit = move === "undo" ? shared.undo() : shared.redo();
     if (edit === undefined) return;
     state = edit.state;
@@ -1628,7 +1628,7 @@ export const mountEditor = (
     selectedText: () => selectedText(syncedState(), tables.shown),
     onSelectAll: () => select(selectAll(state).selection),
     indentsItems: () =>
-      document.activeElement === element && indentsItems(syncedState(), tables.shown),
+      canWrite() && document.activeElement === element && indentsItems(syncedState(), tables.shown),
     onChooseTask: () => {
       state = syncedState();
       return chooseTask();

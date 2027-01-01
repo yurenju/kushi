@@ -26,6 +26,10 @@
       --depth: 4;
     }
 
+    &[data-depth="5"] {
+      --depth: 5;
+    }
+
     &[aria-current="location"] {
       background: var(--label-raised);
       font-weight: 600;

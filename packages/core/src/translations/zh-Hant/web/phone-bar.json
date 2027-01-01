@@ -23,6 +23,14 @@
     "from": "Edit",
     "text": "編輯"
   },
+  "nothingToEdit": {
+    "from": "There is no text to edit here right now",
+    "text": "現在這裡沒有可以編輯的文字"
+  },
+  "noCards": {
+    "from": "There are no cards to find",
+    "text": "這裡還沒有卡片"
+  },
   "writing": {
     "from": "Editing",
     "text": "正在編輯"

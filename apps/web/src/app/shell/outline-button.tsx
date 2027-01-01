@@ -11,11 +11,12 @@ import { phoneBarMessages } from "./phone-bar.messages.ts";
 import "../styles/outline.css";
 
 /** Deeper than this, a heading has no more room to be further in. */
-const DEEPEST = 4;
+const DEEPEST = 5;
 
 /**
- * 大綱 (docs/design-system.md): a Bottom Sheet with the headings of the note
- * at `file`, the one being read marked. A tap on one goes there.
+ * 大綱 (docs/design-system.md): a Bottom Sheet with the name of the note at
+ * `file` and its headings, the one being read marked. A tap on one goes
+ * there; on the name, to the top.
  */
 export const OutlineButton = (props: { readonly file: NotePath | undefined }) => {
   const { file } = props;
@@ -43,16 +44,28 @@ export const OutlineButton = (props: { readonly file: NotePath | undefined }) =>
       {opened !== undefined && file !== undefined && (
         <BottomSheet
           label={t(phoneBarMessages.outline)}
-          title={titles.of(file) ?? withoutNoteExtension(nameOf(file))}
+          title={t(phoneBarMessages.outline)}
           opener={button}
           focusOn={() => current.current}
           onClose={() => setOpened(undefined)}
         >
-          {(close) =>
-            opened.headings.length === 0 ? (
-              <p className="outline-none">{t(phoneBarMessages.noHeadings)}</p>
-            ) : (
+          {(close) => (
+            <>
               <ul className="outline">
+                <li>
+                  <button
+                    ref={opened.current === undefined ? current : undefined}
+                    type="button"
+                    className="menu-item"
+                    aria-current={opened.current === undefined ? "location" : undefined}
+                    onClick={() => {
+                      close();
+                      window.scrollTo({ top: 0 });
+                    }}
+                  >
+                    {titles.of(file) ?? withoutNoteExtension(nameOf(file))}
+                  </button>
+                </li>
                 {opened.headings.map((heading) => {
                   const isCurrent = heading === opened.current;
                   return (
@@ -61,7 +74,7 @@ export const OutlineButton = (props: { readonly file: NotePath | undefined }) =>
                         ref={isCurrent ? current : undefined}
                         type="button"
                         className="menu-item"
-                        data-depth={Math.min(heading.depth, DEEPEST)}
+                        data-depth={Math.min(heading.depth + 1, DEEPEST)}
                         aria-current={isCurrent ? "location" : undefined}
                         onClick={() => {
                           close();
@@ -74,8 +87,11 @@ export const OutlineButton = (props: { readonly file: NotePath | undefined }) =>
                   );
                 })}
               </ul>
-            )
-          }
+              {opened.headings.length === 0 && (
+                <p className="outline-none">{t(phoneBarMessages.noHeadings)}</p>
+              )}
+            </>
+          )}
         </BottomSheet>
       )}
     </>

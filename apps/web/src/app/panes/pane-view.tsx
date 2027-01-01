@@ -1,10 +1,5 @@
 import { type ReactNode, Suspense, useCallback, useRef } from "react";
-import {
-  isCanvas,
-  isNote,
-  nameOf as fileNameOf,
-  type NotePath,
-} from "@kushi/core/core/vault/index.ts";
+import { isCanvas, isNote } from "@kushi/core/core/vault/index.ts";
 import { type NodeId, type Pane, type PaneItem, shownIn } from "@kushi/core/core/panes/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { AddButton } from "../canvas/add-button.tsx";
@@ -71,14 +66,13 @@ const PageMenu = (props: { readonly actions: CommandActions }) =>
   );
 
 /** ⋯ of a canvas (白板): what a note's has, but for 列印…. */
-const CanvasMenu = (props: { readonly canvas: NotePath; readonly actions: CommandActions }) => (
+const CanvasMenu = (props: { readonly actions: CommandActions }) => (
   <MenuButton
     commands={[["splitRight"], ["renameNote", "moveNote"], ["deleteNote"]]}
     actions={props.actions}
     className="top-bar-button"
     label={t(panesMessages.canvasMenu)}
     sheetLabel={t(panesMessages.canvasMenu)}
-    sheetTitle={fileNameOf(props.canvas)}
   >
     <MoreIcon />
   </MenuButton>
@@ -183,10 +177,8 @@ export const PaneView = (props: {
                 {props.published !== undefined && (
                   <PublishedButton of={props.published} actions={actions} />
                 )}
-                {file !== undefined && isNote(file) && <NoteMenu note={file} actions={actions} />}
-                {file !== undefined && isCanvas(file) && (
-                  <CanvasMenu canvas={file} actions={actions} />
-                )}
+                {file !== undefined && isNote(file) && <NoteMenu actions={actions} />}
+                {file !== undefined && isCanvas(file) && <CanvasMenu actions={actions} />}
                 {(item.kind === "day" ||
                   item.kind === "week" ||
                   item.kind === "month" ||

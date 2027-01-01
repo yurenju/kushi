@@ -8,7 +8,7 @@ const SCROLLS_ON_MS = 200;
  * Whether what is around a text being read goes away (沉浸 in
  * docs/design-system.md), while `active`: as the person scrolls down in
  * `area`, and comes back (`scrolledBy`). The page scrolled by the app, to
- * where it was left or to a heading, changes nothing. Another `page` begins
+ * where it was left or to a heading, does not have it go. Another `page` begins
  * with it there. Also returns how a tap has it go or come back, and how to
  * bring it back.
  */
@@ -42,13 +42,11 @@ export const useReadingAway = (
     };
     const onScroll = () => {
       const top = window.scrollY;
-      if (scrolling === undefined) {
-        now.current = { ...now.current, turnedAt: top };
-        return;
-      }
-      byPerson();
       const end = document.documentElement.scrollHeight - window.innerHeight;
-      now.current = scrolledBy(now.current, { top, end });
+      // Not by the person, it only comes back at an edge: an iPhone goes to the top for a tap on its status bar.
+      const last = scrolling === undefined ? { ...now.current, turnedAt: top } : now.current;
+      if (scrolling !== undefined) byPerson();
+      now.current = scrolledBy(last, { top, end });
       setAwayOn(now.current.away ? page : undefined);
     };
     element.addEventListener("touchmove", byPerson, { passive: true });

@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import { TAP_MS, type WindowPoint } from "../../editor/view/index.ts";
+import { usePaneInUse } from "../panes/panes.tsx";
 import { useBackCloses } from "./back-closes.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
 import { useForTouch } from "./touch-screen.ts";
@@ -64,11 +65,13 @@ export const usePageText = (text: {
 }): { readonly reading: boolean; readonly end: () => void } => {
   const offer = useContext(OfferTextContext);
   const reads = useReads();
+  const isInUse = usePaneInUse();
   const [editing, setEditing] = useState(() => text.startsWriting?.() ?? false);
   const [didRead, setDidRead] = useState(reads);
   if (didRead !== reads) {
     setDidRead(reads);
-    if (reads) setEditing(isWriting());
+    // Writing goes on, though a phone's keyboard may be put away as it is turned.
+    if (reads) setEditing((last) => last || (isInUse && isWriting()));
   }
   const begin = (point: WindowPoint | undefined) => {
     text.begin(point);
@@ -76,6 +79,11 @@ export const usePageText = (text: {
   };
   const end = () => {
     if (!reads || !editing) return;
+    // Its name is done with too, and the note renamed.
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLElement && activeElement.closest(".note-name-head") !== null) {
+      activeElement.blur();
+    }
     text.end();
     setEditing(false);
   };
@@ -101,7 +109,7 @@ const DOUBLE_TAP_SLOP = 24;
 
 /** What a tap does something else on than to the text. */
 const INTERACTIVE =
-  "a, button, input, textarea, select, label, summary, dialog, [popover], [role=button], [role=checkbox], [role=menuitem], [role=link], .kushi-link, .kushi-fold-toggle, .kushi-task-mark, .kushi-task-tag";
+  "a, button, input, textarea, select, label, summary, dialog, [popover], [role=button], [role=checkbox], [role=menuitem], [role=link], .kushi-link, .kushi-fold-toggle, .kushi-task-mark, .kushi-task-tag, [contenteditable]:not([contenteditable=false])";
 
 /**
  * Tells of each tap on the page in `area` that is for no more than the page
@@ -135,7 +143,7 @@ export const useTaps = (
       if (at - downAt >= TAP_MS) return;
       const before = last;
       last = undefined;
-      if (!(target instanceof Element) || event.defaultPrevented || event.button !== 0) return;
+      if (!(target instanceof Element) || event.button !== 0) return;
       if (target.closest(INTERACTIVE) !== null || target.closest("main") === null) return;
       const second =
         before !== undefined &&
@@ -144,6 +152,8 @@ export const useTaps = (
       // A mouse's double click selects the word.
       if (!second && (wasSelecting || document.getSelection()?.isCollapsed === false)) return;
       if (!second) last = { x, y, at };
+      // For a word marked in the text (重複的字詞): twice is still to write there.
+      if (!second && event.defaultPrevented) return;
       tapped({ point: { x, y }, target, second });
     };
     element.addEventListener("pointerdown", onPointerDown, { capture: true });

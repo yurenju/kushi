@@ -1,7 +1,5 @@
-import { nameOf, type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
 import { MenuButton } from "./menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
-import { useTitlesNow } from "../vault/note-titles.ts";
 import { NoteLength } from "../vault/word-count.tsx";
 import type { CommandActions } from "./commands.ts";
 import { sidebarMessages } from "./sidebar.messages.ts";
@@ -14,9 +12,7 @@ import { t } from "../../lib/i18n/index.ts";
  * app's actions are in the vault menu (VaultMenu). The shell shows it only
  * while a note is open.
  */
-export const NoteMenu = (props: { readonly note: NotePath; readonly actions: CommandActions }) => {
-  // As it is called over its text.
-  const title = useTitlesNow().of(props.note) ?? withoutNoteExtension(nameOf(props.note));
+export const NoteMenu = (props: { readonly actions: CommandActions }) => {
   return (
     <MenuButton
       commands={[
@@ -31,7 +27,6 @@ export const NoteMenu = (props: { readonly note: NotePath; readonly actions: Com
       className="top-bar-button"
       label={t(sidebarMessages.noteMenu)}
       sheetLabel={t(sidebarMessages.noteMenu)}
-      sheetTitle={title}
       about={<NoteLength />}
     >
       <MoreIcon />

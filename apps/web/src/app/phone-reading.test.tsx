@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
+import { clickAtEnd, splitRight } from "./panes-testing.ts";
 import { choosePointing } from "./shell/touch-screen.ts";
 import { openAppOn, storedTask, tasksFileText, vaultOf } from "./tasks/testing.ts";
 import {
@@ -10,6 +11,7 @@ import {
   emulateTouchScreen,
   showOnComputer,
   showOnPhone,
+  textsOf,
   touchDrag,
   touchTap,
   unmountApps,
@@ -150,6 +152,53 @@ describe("a note opens to be read", () => {
     await expect.poll(() => addressOf(router)).toBe("/");
   });
 
+  test("back ends the naming of a new note too, and names it", async () => {
+    const app = await open("/");
+    await userEvent.click(button("新增筆記"));
+    const name = page.getByRole("textbox", { name: "筆記名稱" });
+    await expect.element(name).toHaveFocus();
+    await userEvent.keyboard("咖啡");
+    app.router.history.back();
+    await expect.element(name).not.toHaveFocus();
+    await expect.poll(() => addressOf(app.router)).toBe("/n/咖啡.md");
+    expect(isWritten()).toBe(false);
+  });
+
+  test("two taps on a word marked as repeated write there too", async () => {
+    await open("/n/茶.md", { "茶.md": "天氣很好，天氣很熱" });
+    await expect.poll(() => text().textContent).toContain("天氣很好");
+    await userEvent.click(button("更多"));
+    await userEvent.click(page.getByRole("menuitem", { name: "標出重複的字詞" }));
+    await expect.element(page.getByRole("button", { name: /^天氣/ })).toBeVisible();
+    await doubleTap("天氣");
+    expect(isWritten()).toBe(true);
+  });
+
+  test("with a keyboard, what is read keeps its words, and the focus goes on through it", async () => {
+    await open("/n/茶.md", { "茶.md": "- 先燒水" });
+    await expect.poll(() => text().textContent).toContain("先燒水");
+    await userEvent.click(button("編輯"));
+    await userEvent.keyboard("※");
+    await done();
+    expect(document.activeElement).toBe(text());
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    expect(text().textContent).toContain("※");
+    await userEvent.keyboard("{Tab}");
+    expect(document.activeElement).not.toBe(text());
+  });
+
+  test("編輯 says so where there is no text", async () => {
+    await open("/day/2026-12-23", {
+      ".kushi/settings.json": JSON.stringify({
+        version: 1,
+        changedAt: "2026-12-20T09:00:00.000Z",
+      }),
+    });
+    // Forced: Playwright takes what is aria-disabled for not clickable.
+    await userEvent.click(button("編輯"), { force: true });
+    await expect.element(page.getByText("現在這裡沒有可以編輯的文字")).toBeVisible();
+  });
+
   test("another note opened while it is written in is read", async () => {
     const { router } = await open("/n/茶.md");
     await shown("先燒水");
@@ -218,6 +267,34 @@ describe("the layout changes", () => {
     expect(editor.textContent).not.toContain("※");
   });
 
+  test("turned on its side and back with the keyboard away, it is still written in", async () => {
+    await open("/n/茶.md");
+    await shown("先燒水");
+    await userEvent.click(button("編輯"));
+    text().blur();
+    await showOnComputer();
+    await expect.element(button("完成")).not.toBeInTheDocument();
+    await showOnPhone();
+    await expect.element(button("完成")).toBeVisible();
+    expect(isWritten()).toBe(true);
+  });
+
+  test("narrow, 更多 has nothing of the task in a pane that is out of sight", async () => {
+    await showOnComputer();
+    const { router } = await open("/n/茶.md", {
+      ".kushi/tasks.json": tasksFileText([{ ...storedTask("打包行李"), id: "pack" }]),
+    });
+    await shown("先燒水");
+    await splitRight();
+    await router.navigate({ to: "/tasks/$task", params: { task: "pack" } });
+    await expect.element(page.getByText("打包行李").first()).toBeVisible();
+    await clickAtEnd(0, 1);
+    await showOnPhone();
+    await done();
+    await userEvent.click(button("更多"));
+    expect(textsOf(".bottom-sheet-title")).toEqual(["茶"]);
+  });
+
   test("for a mouse, a narrow window has no 編輯: a click writes", async () => {
     choosePointing("mouse");
     await open("/n/茶.md");
@@ -258,6 +335,7 @@ describe("a task's page", () => {
   test("a box checked while it is read is kept at once", async () => {
     const app = await openTask();
     await shown("帶傘");
+    const editor = text();
     const mark = document.querySelector(".kushi-task-mark") ?? panic("no box");
     const { right, width } = getComputedStyle(mark, "::before");
     const box = mark.getBoundingClientRect();
@@ -267,7 +345,11 @@ describe("a task's page", () => {
     );
     await expect.poll(saved(app, ".kushi/tasks.json")).toContain("[x] 外套");
     expect(isWritten()).toBe(false);
-    await expect.element(button("編輯")).toBeVisible();
+    // The same editor, with what can be undone in it.
+    expect(text()).toBe(editor);
+    await userEvent.click(button("編輯"));
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await expect.poll(saved(app, ".kushi/tasks.json")).toContain("[ ] 外套");
   });
 });
 

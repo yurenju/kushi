@@ -17,6 +17,7 @@ import {
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { CalendarIcon, EditIcon, MoreIcon, PlusIcon, SearchIcon, TasksIcon } from "../icons.tsx";
+import { useNotices } from "../notice/notices.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { fileOf, taskShownIn, usePaneItem } from "../panes/panes.tsx";
 import { type Published, publishedItems, useCopyAddress } from "../publishing/published.tsx";
@@ -105,6 +106,8 @@ export const PhoneBar = (props: {
   const shown = usePhonePage(item);
   const bar = useRef<HTMLElement>(null);
   useTopBarLetsGo(bar);
+  const notices = useNotices();
+  const sayWhyOff = (text: string) => notices.show({ key: "button-off", tone: "info", text });
 
   const button = (key: BarButton): ReactNode => {
     switch (key) {
@@ -130,7 +133,9 @@ export const PhoneBar = (props: {
             className="phone-bar-button"
             // An empty canvas has none.
             aria-disabled={runnable(actions, "findCard") === undefined || undefined}
-            onClick={() => runnable(actions, "findCard")?.()}
+            onClick={
+              runnable(actions, "findCard") ?? (() => sayWhyOff(t(phoneBarMessages.noCards)))
+            }
           >
             <SearchIcon />
             {t(phoneBarMessages.findCard)}
@@ -175,7 +180,10 @@ export const PhoneBar = (props: {
             className="phone-bar-button"
             aria-disabled={props.onWrite === undefined || undefined}
             // At once: an iPhone brings its keyboard only for a focus given in the tap itself.
-            onClick={() => props.onWrite?.()}
+            onClick={() => {
+              if (props.onWrite === undefined) sayWhyOff(t(phoneBarMessages.nothingToEdit));
+              else props.onWrite();
+            }}
           >
             <EditIcon />
             {t(phoneBarMessages.edit)}

@@ -341,6 +341,11 @@
     position: fixed;
     inset-block-end: var(--above-buttons);
     transition: inset-block-end var(--duration-away) var(--ease-move);
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
     inset-inline: calc(var(--page-margin) + var(--safe-left))
       calc(var(--page-margin) + var(--safe-right));
     padding-block: var(--space-2);

@@ -7,6 +7,7 @@ export {
   changePublishing,
   changeTaskFoldersFolder,
   changeTaskFoldersTemplate,
+  changeWeekStartsOn,
   emptySettingsFile,
   folderAtPlace,
   type FolderPlace,

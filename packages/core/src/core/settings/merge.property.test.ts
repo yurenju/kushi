@@ -16,7 +16,7 @@ const fields = (...known: readonly string[]) =>
 /** The text of any settings file; few moments, so that two often have the same one, said in two ways. */
 const anySettings = fc
   .tuple(
-    fields("version", "changedAt", "dailyNotes", "taskFolders"),
+    fields("version", "changedAt", "dailyNotes", "taskFolders", "weekStartsOn"),
     fields("folder", "subfolders", "template"),
     fc.constantFrom(
       "2026-12-23T09:00:00.000Z",
@@ -36,8 +36,9 @@ const anySettings = fc
       ),
       { nil: undefined },
     ),
+    fc.option(fc.constantFrom("sunday", "monday"), { nil: undefined }),
   )
-  .map(([more, daily, changedAt, folder, subfolders, template, taskFolders]) =>
+  .map(([more, daily, changedAt, folder, subfolders, template, taskFolders, weekStartsOn]) =>
     JSON.stringify({
       ...more,
       version: 1,
@@ -49,6 +50,7 @@ const anySettings = fc
         ...(template === undefined ? {} : { template }),
       },
       ...(taskFolders === undefined ? {} : { taskFolders }),
+      ...(weekStartsOn === undefined ? {} : { weekStartsOn }),
     }),
   );
 

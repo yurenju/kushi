@@ -1,9 +1,9 @@
 /** What 一個月 is shown with, in its address and in the pane it is in. */
-import { type Month, dayInMonth } from "@kushi/core/core/daily-notes/index.ts";
+import { firstLookedAt, type Month } from "@kushi/core/core/daily-notes/index.ts";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import { type Day, isDay } from "@kushi/core/core/tasks/index.ts";
 
-/** The day chosen in the month, unless it is the one looked at in it anyway (`dayInMonth`). */
+/** The day chosen in the month, unless it is the one looked at in it anyway (`firstLookedAt`). */
 export type MonthSearch = { readonly day?: Day };
 
 /** What of `raw`, the search of an address or the params of a pane, is a month's. */
@@ -14,5 +14,5 @@ export const monthSearchOf = ({ day }: Readonly<Record<string, unknown>>): Month
 export const monthAt = (month: Month, day: Day, today: Day): PaneItem => ({
   kind: "month",
   month,
-  ...(dayInMonth(month, undefined, today) === day ? {} : { params: { day } }),
+  ...(firstLookedAt(month, today) === day ? {} : { params: { day } }),
 });

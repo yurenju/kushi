@@ -18,6 +18,7 @@ import {
 } from "./events/testing.ts";
 import { storedTask } from "./tasks/testing.ts";
 import { comeBack, showOnComputer, showOnPhone, textsOf, unmountApps } from "./testing.tsx";
+import { SETTINGS, settings } from "./today-testing.ts";
 
 afterEach(async () => {
   unmountApps();
@@ -72,6 +73,14 @@ describe("一天", () => {
     expect(groups()).toEqual(["行程", "任務"]);
     // The whole week of it, so that turning to another day of it shows at once.
     expect(server.eventsAsked()).toEqual(["2026-12-20 2026-12-26"]);
+  });
+
+  test("has asked for its week from Monday where weeks start then", async () => {
+    const file = settings({ folder: "日記" }, { weekStartsOn: "monday" });
+    const server = serverWith(tasks(), { [SETTINGS]: file });
+    server.giveEvents(() => linked(events()));
+    await visit(server, "/day/2026-12-27");
+    await expect.poll(() => server.eventsAsked().at(-1)).toBe("2026-12-21 2026-12-27");
   });
 
   test("a day with a daily note has them too, and one without events has no such group", async () => {

@@ -13,6 +13,7 @@ import { EventsEnded } from "../events/events-ended.tsx";
 import { useEvents } from "../events/use-events.ts";
 import { useOpening, usePaneItem } from "../panes/panes.tsx";
 import { pageMessages } from "../routes/routes.messages.ts";
+import { useSettingsShown } from "../settings/vault-settings.ts";
 import { NoNote } from "../vault/no-note.tsx";
 import { DayTasks } from "./day-tasks.tsx";
 import { tasksMessages } from "./tasks.messages.ts";
@@ -21,8 +22,8 @@ import { useDayLists } from "./use-day-lists.tsx";
 import "../styles/task-week.css";
 
 /**
- * 一週 (Week View, docs/design-system.md): the seven days from a Sunday that
- * the day the pane is at is among, each with its events and the tasks planned
+ * 一週 (Week View, docs/design-system.md): the seven days of the
+ * week the day the pane is at is in, each with its events and the tasks planned
  * for it (`tasksInWeek`), and a row that adds one to it. Beside one another in a wide
  * pane, under one another in any other: the same elements, laid out by
  * task-week.css alone, so what is half typed stays.
@@ -45,13 +46,16 @@ const Week = (props: {
   const { clock } = useRouteContext({ from: "__root__" });
   const opening = useOpening();
   const { today, file, list, adds, offNotice, over } = useDayLists(clock);
-  const days = daysOfWeek(weekStart(props.day));
+  const { weekStartsOn } = useSettingsShown();
+  const days = daysOfWeek(weekStart(props.day, weekStartsOn));
   const [first, last] = [days[0] ?? props.day, days.at(-1) ?? props.day];
   const eventsOn = useEvents(first, last);
   return (
     <div className="task-page week-page">
       <WeekHead
         day={props.day}
+        first={first}
+        last={last}
         today={today}
         // The weeks gone over are not pages to go back to.
         onTurn={(day) => opening.turnInto({ kind: "week", day })}
@@ -78,21 +82,22 @@ const Week = (props: {
 /** Which week it is, and the ways to others: to the same day of the week there. */
 const WeekHead = (props: {
   readonly day: Day;
+  readonly first: Day;
+  readonly last: Day;
   readonly today: Day;
   readonly onTurn: (day: Day) => void;
 }) => {
-  const { day, today, onTurn } = props;
-  const first = weekStart(day);
-  const last = daysOfWeek(first).at(-1) ?? first;
+  const { day, first, last, today, onTurn } = props;
+  const { weekStartsOn } = useSettingsShown();
   return (
     <TurnHead
       title={t(tasksMessages.weekRange, {
         from: dateLabel(first, today),
         to: dateLabel(last, today),
       })}
-      previous={{ label: t(tasksMessages.previousWeek), to: weekAway(day, -1) }}
+      previous={{ label: t(tasksMessages.previousWeek), to: weekAway(day, -1, weekStartsOn) }}
       now={{ label: t(tasksMessages.thisWeek), to: today }}
-      next={{ label: t(tasksMessages.nextWeek), to: weekAway(day, 1) }}
+      next={{ label: t(tasksMessages.nextWeek), to: weekAway(day, 1, weekStartsOn) }}
       onTurn={onTurn}
     />
   );

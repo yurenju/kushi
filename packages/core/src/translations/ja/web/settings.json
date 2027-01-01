@@ -187,6 +187,22 @@
     "from": "Only the format changes",
     "text": "形式だけを変えます"
   },
+  "dayViews": {
+    "from": "Day, week, and month",
+    "text": "日・週・月"
+  },
+  "weekStart": {
+    "from": "Weeks start on",
+    "text": "週の始まり"
+  },
+  "weekFromSunday": {
+    "from": "Sunday",
+    "text": "日曜日"
+  },
+  "weekFromMonday": {
+    "from": "Monday",
+    "text": "月曜日"
+  },
   "thisDevice": {
     "from": "This device",
     "text": "この端末"

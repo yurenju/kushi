@@ -165,6 +165,18 @@ export const settingsMessages = defineMessages("settings", {
   edgeOriginal: { about: "A choice of that setting: the size stays", en: "Don’t scale down" },
   edgeOriginalAbout: { about: "Under that choice", en: "Only the format changes" },
 
+  dayViews: {
+    about:
+      "Heading of a section: how a day, a week and a month are shown, the three ways to look at the days",
+    en: "Day, week, and month",
+  },
+  weekStart: {
+    about: "Name of a setting: the first day of a week; beside it the choices Sunday and Monday",
+    en: "Weeks start on",
+  },
+  weekFromSunday: { about: "A choice of the setting Weeks start on", en: "Sunday" },
+  weekFromMonday: { about: "A choice of the setting Weeks start on", en: "Monday" },
+
   thisDevice: { about: "Heading of a section", en: "This device" },
   thisDeviceAbout: { about: "Under that heading", en: "Only for this device. Not synced." },
   theme: { about: "Name of a setting: light or dark", en: "Appearance" },

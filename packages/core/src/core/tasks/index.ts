@@ -1,5 +1,6 @@
 export {
   type Day,
+  DEFAULT_WEEK_START,
   dayAway,
   daysOfWeek,
   dayToSay,
@@ -12,9 +13,11 @@ export {
   nextMidnight,
   type QuickDay,
   quickDays,
-  sinceSunday,
+  sinceWeekStart,
+  WEEK_STARTS,
   weekAway,
   weekStart,
+  type WeekStartsOn,
 } from "./days.ts";
 export { findTasks, type LocalMoment, type TaskQuery } from "./finding.ts";
 export {

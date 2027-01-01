@@ -358,6 +358,24 @@ describe("the calendar", () => {
     await expect.element(calendarButton()).toHaveFocus();
   });
 
+  test("from Monday where that is set, Home and End go to the ends of the row on screen", async () => {
+    await openAppOn(
+      diary({ [SETTINGS]: settings({ folder: "日記" }, { weekStartsOn: "monday" }) }),
+      "/day/2026-12-27",
+    );
+    await ready();
+    calendarButton().element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(dayWithFocus).toBe("2026-12-27");
+    expect(textsOf(".calendar th")).toEqual(["一", "二", "三", "四", "五", "六", "日"]);
+    const days = daysThat("");
+    expect([days[0], days.at(-1), days.length]).toEqual(["2026-11-30", "2027-01-03", 35]);
+    await userEvent.keyboard("{Home}");
+    expect(dayWithFocus()).toBe("2026-12-21");
+    await userEvent.keyboard("{End}");
+    expect(dayWithFocus()).toBe("2026-12-27");
+  });
+
   test("Esc and a press outside close it, the focus back on the button", async () => {
     await openAppOn(diary(), DAY);
     await ready();

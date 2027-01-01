@@ -242,6 +242,9 @@ describe("a task's page", () => {
     await shown("帶傘");
     await tap("傘");
     expect(isWritten()).toBe(false);
+    // The next one has the buttons back.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await tap("傘");
     await userEvent.click(button("編輯"));
     await userEvent.keyboard("{End}※");
     await done();

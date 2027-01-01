@@ -108,14 +108,60 @@
     var(--page-margin) + var(--phone-bar-height) + var(--space-2) + var(--safe-bottom)
   );
   --above-corner: var(--above-buttons);
-  --under-page: calc(var(--above-corner) + var(--space-3));
+  /* The same with the buttons away: the text stays where it is. */
+  --under-page: calc(
+    var(--page-margin) + var(--phone-bar-height) + var(--space-2) + var(--safe-bottom) +
+      var(--space-3)
+  );
+
+  &:has(.phone-bar[data-away]) {
+    --above-buttons: calc(var(--page-margin) + var(--safe-bottom));
+  }
 
   &:has(.pane-place:not([hidden]) > .repeated-words-bar) {
     --above-corner: calc(var(--above-buttons) + var(--words-bar-height) + var(--space-2));
+    --under-page: calc(
+      var(--page-margin) + var(--phone-bar-height) + var(--space-2) + var(--safe-bottom) +
+        var(--words-bar-height) + var(--space-2) + var(--space-3)
+    );
   }
 
   /* A canvas and the rows of a folder go under them, and with a keyboard up keyboard.css has more room. */
   &:not([data-keyboard="up"]) .app-main:not(:has(.canvas-pane, .folder-page)) {
     padding-block-end: var(--under-page);
   }
+}
+
+/* Read on, they go off the edges they are at (沉浸, docs/design-system.md). */
+:root:has(.phone-bar) .pane > .top-bar,
+.phone-bar {
+  transition:
+    opacity var(--duration-away) var(--ease-move),
+    translate var(--duration-away) var(--ease-move);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.pane[data-away] > .top-bar[data-immersed="true"] {
+  translate: 0 -100%;
+}
+
+.phone-bar[data-away] {
+  translate: 0 calc(100% + var(--page-margin));
+}
+
+/* Of what is folded, they stay: there is more to read there. */
+.pane .kushi-fold-toggle {
+  transition: opacity var(--duration-away);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.pane[data-away] .kushi-line:not([data-section-folded]) > .kushi-fold-toggle {
+  opacity: 0;
+  pointer-events: none;
 }

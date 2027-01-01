@@ -92,7 +92,9 @@ export const PhoneBar = (props: {
   readonly onWrite: (() => void) | undefined;
   /** It is written in: no button is there until that is over. */
   readonly writing: boolean;
-  /** Typing goes on: it fades out, as the top bar does. */
+  /** Scrolled away while the page is read: what floats over it goes down to where it was. */
+  readonly away: boolean;
+  /** Typing goes on, or that is so: it fades out, as the top bar does. */
   readonly immersed: boolean;
   readonly onReveal: () => void;
 }) => {
@@ -192,6 +194,7 @@ export const PhoneBar = (props: {
       aria-label={t(phoneBarMessages.label)}
       data-immersed={props.immersed}
       data-writing={props.writing}
+      data-away={props.away || undefined}
       onFocus={props.onReveal}
     >
       {barButtons(shown, props.reads).map(button)}

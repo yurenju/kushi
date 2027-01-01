@@ -107,6 +107,7 @@ import { focusOnce, useListFocus } from "./page-focus.ts";
 import { OfferPageMenuContext, type PageMenu } from "./page-menu.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { isOnText, usePageTexts, useReads, useTaps } from "./reading.ts";
+import { useReadingAway } from "./reading-away.ts";
 import { usePhoneLayout } from "./phone-layout.ts";
 import {
   ListTopBar,
@@ -217,7 +218,7 @@ export const VaultShell = (props: {
   const [switching, setSwitching] = useState<QuickSwitcherOpening | undefined>(undefined);
   const openSwitcher = useCallback(() => setSwitching({ mode: "notes" }), []);
   const mainArea = useRef<HTMLDivElement>(null);
-  const [typing, reveal] = useImmersion(mainArea);
+  const [typing, stopTyping] = useImmersion(mainArea);
   const opening = useOpening();
   const { clock, diagnostics } = useRouteContext({ from: "__root__" });
   const readActivity = remoteOf(props.vault)?.activity;
@@ -245,8 +246,11 @@ export const VaultShell = (props: {
   const [texts, offerText] = usePageTexts<NodeId>();
   const text = reads ? texts.get(used.id) : undefined;
   const writing = text?.editing === true;
-  useTaps(mainArea, reads, ({ point, target, second }) => {
-    if (second && !writing && isOnText(target, point)) text?.begin(point);
+  const isRead = text !== undefined && !writing;
+  const readingAway = useReadingAway(mainArea, isRead, item);
+  useTaps(mainArea, isRead, ({ point, target, second }) => {
+    if (!second) readingAway.toggle();
+    else if (isOnText(target, point)) text?.begin?.(point);
   });
   const listing = useVaultListing();
   const listed = useSyncExternalStore(listing.subscribe, listing.tree);
@@ -282,7 +286,12 @@ export const VaultShell = (props: {
     item.kind === "month" ||
     item.kind === "settings" ||
     onCanvas;
-  const immersed = typing && !notWriting;
+  const immersed = (typing && !notWriting) || readingAway.away;
+  const { bringBack } = readingAway;
+  const reveal = useCallback(() => {
+    stopTyping();
+    bringBack();
+  }, [stopTyping, bringBack]);
   // The computer's layout has the file tree for the folder the pane in use is at:
   // shown, and open down to it, as that or the layout comes to be so.
   const inTree = phone ? undefined : atFolder;
@@ -617,6 +626,7 @@ export const VaultShell = (props: {
         published={publishedIn(pane)}
         onOffer={offer}
         onOfferText={offerText}
+        away={pane === used && readingAway.away}
         reading={reads && texts.get(pane.id)?.editing !== true}
         immersed={immersed}
         onReveal={reveal}
@@ -774,6 +784,7 @@ export const VaultShell = (props: {
                       onWrite={text?.begin}
                       writing={writing}
                       immersed={immersed}
+                      away={readingAway.away}
                       onReveal={reveal}
                     />
                   </PaneProvider>

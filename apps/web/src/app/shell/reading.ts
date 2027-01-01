@@ -29,8 +29,8 @@ export const useReads = (): boolean => {
 /** The text of a page, as the shell sees it. */
 export type PageText = {
   readonly editing: boolean;
-  /** Begins writing in it, at once, in the person's own gesture: an iPhone brings its keyboard only then. The caret goes where a tap at `point` is for. */
-  readonly begin: (point?: WindowPoint) => void;
+  /** Undefined while it cannot be written in. Begins writing in it, at once, in the person's own gesture: an iPhone brings its keyboard only then. The caret goes where a tap at `point` is for. */
+  readonly begin: ((point?: WindowPoint) => void) | undefined;
   /** Back to reading, where the page is. */
   readonly end: () => void;
 };
@@ -83,8 +83,12 @@ export const usePageText = (text: {
   const onEnd = useEffectEvent(end);
   const { canWrite } = text;
   useLayoutEffect(() => {
-    if (!canWrite || offer === undefined) return undefined;
-    offer({ editing, begin: (point) => onBegin(point), end: () => onEnd() });
+    if (offer === undefined) return undefined;
+    offer({
+      editing,
+      begin: canWrite ? (point) => onBegin(point) : undefined,
+      end: () => onEnd(),
+    });
     return () => offer(undefined);
   }, [canWrite, offer, editing]);
   useBackCloses(end, reads && editing, true);

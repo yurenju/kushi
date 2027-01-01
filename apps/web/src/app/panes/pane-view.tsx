@@ -112,7 +112,9 @@ export const PaneView = (props: {
   readonly onOfferText: (pane: NodeId, text: PageText | undefined) => void;
   /** Whether that is read now (閱讀), not written in. */
   readonly reading: boolean;
-  /** Typing goes on: the top bar fades out. */
+  /** What is around the text, and in its margin, is out of the way of reading it. */
+  readonly away: boolean;
+  /** Typing goes on, or that is so: the top bar fades out. */
   readonly immersed: boolean;
   /** Brings the top bar back, for the focus moving into it. */
   readonly onReveal: () => void;
@@ -160,6 +162,7 @@ export const PaneView = (props: {
           }
           data-used={used}
           data-first={props.first}
+          data-away={props.away || undefined}
         >
           <header
             ref={topBar}

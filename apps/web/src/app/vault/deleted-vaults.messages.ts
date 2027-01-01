@@ -55,7 +55,7 @@ export const deletedVaultsMessages = defineMessages("deleted-vaults", {
   whatGoes: {
     about:
       "Text of the dialog. {contents} is a list: “2,140 notes, 386 other files, and 212 tasks”",
-    en: "This vault has {contents}. They disappear from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
+    en: "This vault has {contents}. All of it disappears from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
   },
   emptyGoes: {
     about: "The same text, for a vault with no notes, files or tasks",

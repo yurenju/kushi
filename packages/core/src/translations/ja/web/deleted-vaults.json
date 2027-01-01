@@ -64,7 +64,7 @@
     }
   },
   "whatGoes": {
-    "from": "This vault has {contents}. They disappear from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
+    "from": "This vault has {contents}. All of it disappears from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
     "text": "{contents}が、すべての端末から消えます。30 日以内なら復元でき、その後は完全に削除されます。"
   },
   "emptyGoes": {

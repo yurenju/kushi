@@ -217,7 +217,7 @@ describe("deleting a vault from the vault list", () => {
     await onTheList();
     await askToDelete("日記本");
     await expect.poll(dialogText).toContain("刪除筆記庫「日記本」？");
-    await expect.poll(dialogText).toContain("裡面有 2 篇筆記和1 個其他檔案，會從每台裝置上消失。");
+    await expect.poll(dialogText).toContain("裡面有 2 篇筆記和 1 個其他檔案，會從每台裝置上消失。");
     expect(dialogText()).not.toContain("任務");
     expect(document.querySelector(".dialog-warning")).toBeNull();
     await expect.element(confirm()).toBeDisabled();
@@ -232,7 +232,7 @@ describe("deleting a vault from the vault list", () => {
     server.setContents({ published: 3, tasks: 212, notes: 2140 });
     await askToDelete("日記本");
     await expect.poll(dialogText).toContain("有 3 篇文章發布在網站上");
-    await expect.poll(dialogText).toContain("2,140 篇筆記、1 個其他檔案和212 個任務");
+    await expect.poll(dialogText).toContain("2,140 篇筆記、1 個其他檔案和 212 個任務");
   });
 
   test("takes it off the list, where it can be restored from, and 復原 brings it back at once", async () => {

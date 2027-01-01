@@ -20,7 +20,8 @@
   font: var(--ui-body);
   color: var(--ink-muted);
 
-  & p {
+  /* A dialog opened from the list keeps its own margins. */
+  & p:where(:not(.dialog *)) {
     margin: 0;
   }
 

@@ -64,7 +64,7 @@
     }
   },
   "whatGoes": {
-    "from": "This vault has {contents}. They disappear from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
+    "from": "This vault has {contents}. All of it disappears from every device. You can restore the vault within 30 days; after that it’s deleted for good.",
     "text": "裡面有 {contents}，會從每台裝置上消失。30 天內可以還原，之後永久刪除。"
   },
   "emptyGoes": {

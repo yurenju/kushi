@@ -99,7 +99,6 @@ import { deletedVaultsMessages } from "../vault/deleted-vaults.messages.ts";
 import { listChanges } from "../vault/list-changes.ts";
 import { VaultDeletedScreen } from "../vault/vault-deleted-screen.tsx";
 import { VaultListScreen } from "../vault/vault-list.tsx";
-import { NoticeArea } from "../notice/notice-area.tsx";
 import {
   createVaultListing,
   type VaultListing,
@@ -206,15 +205,16 @@ const openVault = (
 };
 
 /**
- * Whether `list` still has `vault`, which was open before it: a vault on the
- * server by what its server says, one not deleted; a folder by its name, as
- * the vault has nothing else to go by.
+ * Whether `vault`, open before the vault list, has gone from it: a vault on
+ * the server deleted, or a folder taken off `last`, which `list` is in place
+ * of. A folder goes by its name, as the vault has nothing else to go by.
  */
-const isListedIn = (list: VaultList, vault: Vault): boolean => {
+const isGoneFrom = (vault: Vault, list: VaultList, last: VaultList | undefined): boolean => {
   const remote = remoteOf(vault);
-  return remote === undefined
-    ? list.folders.some(({ name }) => name === vault.name)
-    : remote.deleted?.() === undefined;
+  if (remote !== undefined) return remote.deleted?.() !== undefined;
+  const isIn = (each: VaultList | undefined) =>
+    each?.folders.some(({ name }) => name === vault.name) ?? false;
+  return isIn(last) && !isIn(list);
 };
 
 /** Where the source starts: the vault opened last time, or the list. */
@@ -599,13 +599,14 @@ const Workspace = () => {
     const list = await vaultSource.list();
     setState((last) => {
       if (when === "ifShown" && last._tag !== "List") return last;
+      const lastList = last._tag === "List" ? last.list : undefined;
       const open = last._tag === "Ready" ? last : last._tag === "List" ? last.before : undefined;
       return {
         _tag: "List",
         list,
         problem,
         // Nothing to go back to once it was deleted from the list, or taken off it.
-        before: open !== undefined && isListedIn(list, open.vault) ? open : undefined,
+        before: open && isGoneFrom(open.vault, list, lastList) ? undefined : open,
       };
     });
   };
@@ -739,9 +740,8 @@ const Workspace = () => {
                   },
                 })}
           />
-          <NoticeArea notices={listNotices} immersed={false} />
           <PageCorner />
-          <CommandsNeedVault clock={clock} />
+          <CommandsNeedVault notices={listNotices} />
         </>
       );
     case "Deleted":
@@ -764,7 +764,7 @@ const Workspace = () => {
             }}
           />
           <PageCorner />
-          <CommandsNeedVault clock={clock} />
+          <CommandsNeedVault notices={listNotices} />
         </>
       );
     case "Ready":

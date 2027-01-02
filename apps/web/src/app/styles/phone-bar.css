@@ -11,10 +11,51 @@
   display: flex;
   padding-inline: var(--space-3);
   border-radius: var(--radius-full);
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-popover);
   user-select: none;
   -webkit-user-select: none;
+
+  /* The text fades out around them, down to the window's bottom: no half a row
+     shows at their edges. Over the list of 重複的字詞 too, which is above it. */
+  --fade-above: var(--space-5);
+
+  :root:has(.pane-place:not([hidden]) > .repeated-words-bar) & {
+    --fade-above: calc(var(--words-bar-height) + var(--space-2) + var(--space-5));
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: calc(-1 * var(--fade-above)) calc(-1 * (var(--page-margin) + var(--safe-bottom)));
+    inset-inline: calc(-1 * (var(--page-margin) + var(--safe-left)))
+      calc(-1 * (var(--page-margin) + var(--safe-right)));
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--paper) calc(var(--space-5) + var(--phone-bar-height) / 2)
+    );
+    /* What it is over is tapped as if it were not there. */
+    pointer-events: none;
+  }
+
+  /* A canvas goes on under them, in every direction. */
+  :root:has(.pane-place:not([hidden]) .canvas-pane) &::before {
+    display: none;
+  }
+
+  /* Their own surface, a box of its own to be over what fades. */
+  &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--line-floating);
+    border-radius: inherit;
+    background: var(--paper-floating);
+    box-shadow: var(--shadow-floating);
+    pointer-events: none;
+  }
 
   /* Its room under the page stays, for the text not to move. */
   &[data-writing="true"] {
@@ -69,23 +110,18 @@
   border-radius: var(--radius-md);
   background: none;
   font: var(--ui-section);
-  color: var(--ink-quote);
+  color: var(--ink);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 
-  &:hover {
-    color: var(--ink);
-  }
-
   &[aria-current="page"] {
     font-weight: 600;
-    color: var(--ink);
   }
 
   &[aria-disabled="true"] {
-    color: var(--ink-faint);
+    color: var(--ink-meta);
     cursor: default;
   }
 
@@ -130,6 +166,11 @@
   &:not([data-keyboard="up"]) .app-main:not(:has(.canvas-pane, .folder-page)) {
     padding-block-end: var(--under-page);
   }
+}
+
+/* Just above the buttons, and so over what fades around them. */
+:root:has(.phone-bar) :is(.notice-area, .update-bar) {
+  z-index: 2;
 }
 
 /* Read on, they go off the edges they are at (沉浸, docs/design-system.md). */

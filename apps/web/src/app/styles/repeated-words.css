@@ -339,6 +339,8 @@
 
   .repeated-words-bar {
     position: fixed;
+    /* Over what fades around the buttons. */
+    z-index: 2;
     inset-block-end: var(--above-buttons);
     transition: inset-block-end var(--duration-away) var(--ease-move);
 

@@ -98,8 +98,56 @@ describe("the buttons at the bottom of a phone", () => {
     const words = page.getByRole("region", { name: "重複的字詞" });
     await expect.element(words).toBeVisible();
     await expect.poll(() => boxOf(words).bottom).toBe(boxOf(bar()).top - 8);
+    // The text fades out from over them, and under them.
+    const fade = getComputedStyle(bar().element(), "::before");
+    expect(boxOf(bar()).top + Number.parseFloat(fade.top)).toBeLessThan(boxOf(words).top);
+    expect(Number(getComputedStyle(words.element()).zIndex)).toBeGreaterThan(
+      Number(getComputedStyle(bar().element()).zIndex),
+    );
     window.scrollTo(0, document.documentElement.scrollHeight);
     await expect.poll(() => boxOf(last).bottom).toBeLessThanOrEqual(boxOf(words).top);
+  });
+
+  test("have the text beside them fade out, which can be tapped all the same", async () => {
+    const files = { "想法.md": "今天去學校。\n\n".repeat(60) };
+    const vault = createMemoryVault({ name: "筆記庫", files });
+    await renderApp("/n/想法.md", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    await expect.element(bar()).toBeVisible();
+    await expect.element(page.getByText("今天去學校。").first()).toBeVisible();
+    const { top, bottom } = boxOf(bar());
+    const fade = getComputedStyle(bar().element(), "::before");
+    expect(fade.backgroundImage).toContain("linear-gradient");
+    // From over them to the very bottom of the window, as wide as it is.
+    expect(Number.parseFloat(fade.width)).toBe(390);
+    expect(Number.parseFloat(fade.height)).toBeGreaterThan(844 - top);
+    for (const y of [top - 10, bottom + 10]) {
+      const tapped = document.elementFromPoint(195, y) ?? panic("nothing is there");
+      expect(bar().element().contains(tapped)).toBe(false);
+    }
+  });
+
+  test("have notices over what fades around them", async () => {
+    const files = { "白板.canvas": '{"nodes":[],"edges":[]}' };
+    const vault = createMemoryVault({ name: "筆記庫", files });
+    await renderApp("/n/白板.canvas", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    // An empty canvas has no cards to find, which a notice says.
+    await expect.poll(() => document.querySelector(".canvas-pane")).not.toBeNull();
+    // Playwright does not click what is aria-disabled.
+    await userEvent.click(bar().getByRole("button", { name: "找卡片" }), { force: true });
+    await expect.poll(() => document.querySelector(".notice-area .notice")).not.toBeNull();
+    const notices = document.querySelector(".notice-area") ?? panic("there are no notices");
+    expect(Number(getComputedStyle(notices).zIndex)).toBeGreaterThan(
+      Number(getComputedStyle(bar().element()).zIndex),
+    );
+  });
+
+  test("have nothing fade on a canvas, which goes on under them", async () => {
+    const files = { "白板.canvas": '{"nodes":[],"edges":[]}' };
+    const vault = createMemoryVault({ name: "筆記庫", files });
+    await renderApp("/n/白板.canvas", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    await expect.element(bar().getByRole("button", { name: "找卡片" })).toBeVisible();
+    await expect.poll(() => document.querySelector(".canvas-pane")).not.toBeNull();
+    expect(getComputedStyle(bar().element(), "::before").display).toBe("none");
   });
 
   test("are not there on a computer, and come as the window gets narrow", async () => {

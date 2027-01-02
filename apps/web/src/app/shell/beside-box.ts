@@ -23,7 +23,10 @@ export const placeBeside = (
   const gap = Number.parseFloat(getComputedStyle(list).getPropertyValue("--gap")) || 0;
   const [over, under] = [top - start - 2 * gap, end - bottom - 2 * gap];
   list.style.removeProperty("--room");
+  // As high as it ends up: one on its way there is not yet, and only what is important wins over that.
+  list.style.setProperty("height", "auto", "important");
   const height = list.offsetHeight;
+  list.style.removeProperty("height");
   const staysOn = (side: Side) => (side === "under" ? under : over) >= Math.min(height, LEAST);
   const side =
     kept !== undefined && staysOn(kept)

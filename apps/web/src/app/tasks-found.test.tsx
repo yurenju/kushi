@@ -77,6 +77,9 @@ const dayOf = ({ vault, clock }: App, title: string) => {
   clock.advance(1000);
   return storedFile(vault).tasks.find((task) => task.title === title)?.day;
 };
+const press = (element: Element) => {
+  if (element instanceof HTMLElement) element.click();
+};
 const rowOf = (title: string) =>
   [...document.querySelectorAll<HTMLElement>(ROWS)].find(
     (row) => row.querySelector(".found-task-title")?.textContent === title,
@@ -133,6 +136,20 @@ describe("what is typed", () => {
     await expect.poll(listed).toHaveLength(3);
   });
 
+  test("still there from before, is looked for with ↓", async () => {
+    const { router } = await openDay();
+    await type("打包");
+    await expect.element(list()).toBeVisible();
+    await router.navigate({ to: "/day/$day", params: { day: "2026-12-24" } });
+    await expect.element(list()).not.toBeInTheDocument();
+    await router.navigate({ to: "/day/$day", params: { day: "2026-12-23" } });
+    await expect.element(input()).toHaveValue("打包");
+    input().element().focus();
+    await expect.element(list()).not.toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(listed).toHaveLength(3);
+  });
+
   test("its caret is moved by ← and → while nothing else is chosen", async () => {
     await openDay();
     await type("打包{ArrowLeft}大");
@@ -144,7 +161,7 @@ describe("one chosen", () => {
   test("is put on the day; the notice says where it was, and puts it back", async () => {
     const app = await openDay();
     await type("紙箱{ArrowDown}{Enter}");
-    await expect.element(page.getByText("「買紙箱」排到今天了，原本是12/28")).toBeVisible();
+    await expect.element(page.getByText("「買紙箱」排到今天了，原本是 12/28")).toBeVisible();
     expect(taskTitles()).toContain("買紙箱");
     await expect.element(input()).toHaveFocus();
     await expect.element(input()).toHaveValue("");
@@ -175,13 +192,20 @@ describe("one chosen", () => {
     expect(dayOf(app, "買過期的藥")).toBe("2026-12-21");
   });
 
+  test("is what Enter takes with Shift too", async () => {
+    const app = await openDay();
+    await type("廚房{ArrowDown}{Shift>}{Enter}{/Shift}");
+    await expect.poll(() => dayOf(app, "打包廚房")).toBe("2026-12-23");
+    expect(taskTitles()).not.toContain("廚房");
+  });
+
   test.each(["2026-12-22", "2026-12-30"])("is put on the day of the note, %s", async (day) => {
     const app = await openDay(day);
     await type("買票");
     await expect.element(list()).toBeVisible();
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect
-      .element(page.getByText(`「買票」排到12/${day.slice(-2)}了，原本是12/23`))
+      .element(page.getByText(`「買票」排到 12/${day.slice(-2)} 了，原本是 12/23`))
       .toBeVisible();
     await expect.poll(() => dayOf(app, "買票")).toBe(day);
   });
@@ -270,6 +294,32 @@ describe("with what else is typed in the box", () => {
     await commit("廚");
     await expect.poll(listed).toEqual([">新增「打包廚」", "打包廚房"]);
   });
+
+  test.runIf(inChromium)("a tag being composed brings up no list but its own", async () => {
+    await openDay("2026-12-22", [storedTask("打包書 #家裡")]);
+    await type("打包 #");
+    await expect.element(page.getByRole("listbox", { name: "標籤" })).toBeVisible();
+    await compose("ㄐ");
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+    await commit("家");
+    await expect.element(page.getByRole("listbox", { name: "標籤" })).toBeVisible();
+    expect(page.getByRole("listbox").elements()).toHaveLength(1);
+    // Closed, no other comes in its place until the tag is done.
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+    await userEvent.keyboard(" ");
+    await expect.element(list()).toBeVisible();
+  });
+
+  test.runIf(inChromium)("one pressed while composing leaves no list behind", async () => {
+    const app = await openDay();
+    await type("打包");
+    await compose("ㄔㄨˊ");
+    const row = rowOf("打包廚房");
+    row.click();
+    await expect.poll(() => dayOf(app, "打包廚房")).toBe("2026-12-23");
+    await expect.element(list()).not.toBeInTheDocument();
+  });
 });
 
 describe("in the phone layout, one list at a time", () => {
@@ -330,16 +380,23 @@ describe("in the phone layout, one list at a time", () => {
     await showOnPhone(390, 400);
     const parents = ["甲", "乙", "丙", "丁", "戊"].map((name) => storedTask(`整理${name}`));
     const under = parents.map(({ id, title }) => storedTask(`${title}的櫃子`, { parent: id }));
-    await openDay("2026-12-22", [...parents, ...under]);
+    await openDay("2026-12-22", [...parents, ...under, storedTask("買票", { day: "2026-12-22" })]);
     await type("整理");
     await expect.element(list()).toBeVisible();
     const scroller = () => list().element();
-    scroller().scrollTop = 1000;
-    const { scrollTop } = scroller();
-    expect(scrollTop).toBeGreaterThan(0);
-    await userEvent.click(button("展開「整理甲」的子任務"));
-    expect(listed()).toEqual(["整理甲", ">  整理甲的櫃子"]);
+    const scrollTop = 60;
+    scroller().scrollTop = scrollTop;
+    expect(scroller().scrollTop).toBe(scrollTop);
+    // Not by the pointer, which scrolls to what it presses.
+    press(button("展開「整理甲」的子任務").element());
+    await expect.poll(listed).toEqual(["整理甲", ">  整理甲的櫃子"]);
     await userEvent.click(button("回到搜尋結果"));
+    expect(scroller().scrollTop).toBe(scrollTop);
+    // And stays so, whatever else is drawn anew.
+    expect(listed()[0]).toBe(">新增「整理」");
+    const ticket = page.getByRole("checkbox", { name: "買票" });
+    press(ticket.element());
+    await expect.element(ticket).toBeChecked();
     expect(scroller().scrollTop).toBe(scrollTop);
   });
 });
@@ -397,6 +454,24 @@ describe("seen to move", () => {
     expect(left("買紙箱")).toBeGreaterThan(was[1] ?? 0);
   });
 
+  test("over the box, it does not cover it however fast the keys are", async () => {
+    await openDay("2026-12-22");
+    await type("廚房{ArrowDown}");
+    const box = () => input().element().getBoundingClientRect();
+    await showKeyboard(box().bottom + 20);
+    const bottom = () =>
+      document.querySelector(".found-tasks")?.getBoundingClientRect().bottom ?? NaN;
+    await expect.poll(bottom).toBeLessThan(box().top);
+    const was = bottom();
+    await showMotion();
+    await userEvent.keyboard("{ArrowRight}");
+    holdMotion(0);
+    await userEvent.keyboard("{ArrowRight}");
+    finishMotion();
+    expect(listed()).toEqual(["新增「廚房」", "打包廚房", ">  買紙箱", "  包碗盤"]);
+    expect(bottom()).toBeCloseTo(was);
+  });
+
   test("typed on meanwhile, what is found is there at once", async () => {
     await openDay();
     await type("廚{ArrowDown}");
@@ -419,11 +494,7 @@ describe("seen to move", () => {
     const goneLeft = () =>
       document.querySelector(".found-tasks-leaving > *")?.getBoundingClientRect().left ?? NaN;
     const at = pageLeft();
-    const press = async (name: string) => {
-      const element = button(name).element();
-      if (element instanceof HTMLElement) element.click();
-    };
-    await press("看上一層「打包廚房」");
+    press(button("看上一層「打包廚房」").element());
     holdMotion(0);
     expect(goneLeft()).toBeCloseTo(at);
     const from = pageLeft();
@@ -432,7 +503,7 @@ describe("seen to move", () => {
     const halfway = pageLeft();
     expect(halfway).toBeLessThan(from);
     expect(goneLeft()).toBeLessThan(at);
-    await press("回到搜尋結果");
+    press(button("回到搜尋結果").element());
     holdMotion(0);
     expect(goneLeft()).toBeCloseTo(halfway);
     expect(pageLeft()).toBeLessThan(at);

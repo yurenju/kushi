@@ -183,8 +183,11 @@ const fold = (look: Look, at: Unfolded, task: Task): Going => {
   const risen = look.found.filter(({ id }) => at.lifted.get(id) === task.id);
   const open = new Set(at.open);
   open.delete(task.id);
-  // What was opened on the way up goes with it.
-  for (const one of risen) for (const { id } of look.all.above(one)) open.delete(id);
+  // What was opened on the way up to it goes with it, not what it is in itself.
+  for (const one of risen) {
+    const way = look.all.above(one).map(({ id }) => id);
+    for (const id of way.slice(way.indexOf(task.id))) open.delete(id);
+  }
   const ids = new Set(risen.map(({ id }) => id));
   const lifted = new Map([...at.lifted].filter(([id]) => !ids.has(id)));
   return { to: { ...at, open, lifted, chosen: risen[0]?.id ?? task.id }, by: "close" };

@@ -26,7 +26,7 @@ export const AddRow = (props: {
 }) => {
   const { label, onEscape } = props;
   const [title, setTitle] = useState(props.startsWith ?? "");
-  const looked = useLookedFor();
+  const looked = useLookedFor(title);
   const type = (typed: string) => {
     setTitle(typed);
     props.onType?.(typed);
@@ -37,16 +37,21 @@ export const AddRow = (props: {
   );
   const box = useRef<HTMLInputElement>(null);
   const tags = useTagSuggestions(box);
+  const clear = () => {
+    type("");
+    // Also while composing: nothing is left to look for.
+    looked.lookFor("");
+  };
   const add = () => {
     flushSync(() => {
-      if (props.onAdd(title)) type("");
+      if (props.onAdd(title)) clear();
     });
     // The task added is over it now, and may have pushed it out of sight.
     box.current?.scrollIntoView({ block: "nearest" });
   };
   const found = useFoundTasks(box, props.fills, looked, {
-    isHidden: tags.list !== null,
-    onClear: () => type(""),
+    isHidden: tags.isAtTag,
+    onClear: clear,
     onAdd: add,
   });
   const onKeyDown = (event: KeyboardEvent) => {

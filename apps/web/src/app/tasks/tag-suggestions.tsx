@@ -201,13 +201,17 @@ export const useTagSuggestions = (
   readonly boxProps: AriaAttributes;
   readonly onKey: (event: KeyboardEvent) => boolean;
   readonly list: ReactNode;
+  /** Whether it is a tag that is typed now, its list out of sight or not: no other comes in its place. */
+  readonly isAtTag: boolean;
 } => {
   const { file } = useTasks();
   const { typed, close } = useTypedTag(box);
   const id = useId();
-  const open = typed !== undefined && !typed.closed && !typed.composing;
-  const used = useMemo(() => (open ? usedTags(file) : []), [open, file]);
-  const tags = open ? completionsOf(used, typed.typed) : [];
+  const isTyping = typed !== undefined && !typed.closed;
+  const open = isTyping && !typed.composing;
+  const used = useMemo(() => (isTyping ? usedTags(file) : []), [isTyping, file]);
+  const tags = isTyping ? completionsOf(used, typed.typed) : [];
+  const isAtTag = typed !== undefined && (typed.closed || tags.length > 0);
   /** The one chosen of those listed for `of`: for anything else typed, the first. */
   const [choice, setChoice] = useState({ of: "", index: 0 });
   const of = open ? `${typed.from}#${typed.typed}` : "";
@@ -215,7 +219,7 @@ export const useTagSuggestions = (
   const chosen = choice.of === of && choice.index < count ? choice.index : 0;
 
   if (!open || count === 0) {
-    return { boxProps: { "aria-autocomplete": "list" }, onKey: () => false, list: null };
+    return { boxProps: { "aria-autocomplete": "list" }, onKey: () => false, list: null, isAtTag };
   }
 
   const put = (tag: Tag | undefined) => {
@@ -256,5 +260,6 @@ export const useTagSuggestions = (
         <TagList id={id} tags={tags} chosen={chosen} onChoose={({ tag }) => put(tag)} />
       </Suggestions>
     ),
+    isAtTag,
   };
 };

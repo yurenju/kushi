@@ -112,14 +112,14 @@
   },
   "plannedTodayFrom": {
     "from": "“{title}” is now on today’s list. It was on {before}",
-    "text": "「{title}」排到今天了，原本是{before}"
+    "text": "「{title}」排到今天了，原本是 {before}"
   },
   "plannedOn": {
     "from": "“{title}” is now on {day}",
-    "text": "「{title}」排到{day}了"
+    "text": "「{title}」排到 {day} 了"
   },
   "plannedOnFrom": {
     "from": "“{title}” is now on {day}. It was on {before}",
-    "text": "「{title}」排到{day}了，原本是{before}"
+    "text": "「{title}」排到 {day} 了，原本是 {before}"
   }
 }

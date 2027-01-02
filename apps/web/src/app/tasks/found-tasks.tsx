@@ -57,6 +57,9 @@ export type DayToFill = {
   readonly onGoTo: (task: Task) => void;
 };
 
+/** What scrolls in the list. */
+const SCROLLER = ".found-tasks-page:not([data-leaving]) > ul";
+
 /** Of all tasks put on a day this way: several in a row would cover a phone's screen. */
 const PLANNED = "task-planned";
 
@@ -101,10 +104,10 @@ type LookedFor = {
   readonly at: LookingAround | undefined;
 };
 
-/** What `useFoundTasks` looks for; `lookFor` is told of what is in the box, but while an input method is composing. */
-export const useLookedFor = () => {
+/** What `useFoundTasks` looks for, not before something is typed though `startsWith` may be there; `lookFor` is told of what is in the box, but while an input method is composing. */
+export const useLookedFor = (startsWith: string) => {
   const [lookedFor, setLookedFor] = useState<LookedFor>({
-    query: "",
+    query: startsWith,
     isOpen: false,
     at: undefined,
   });
@@ -188,7 +191,7 @@ export const useFoundTasks = (
   }
 
   const at = settled(look, lookedFor.at?._tag === start._tag ? lookedFor.at : start);
-  const scroller = () => list.current?.querySelector(".found-tasks-page:not([data-leaving]) > ul");
+  const scroller = () => list.current?.querySelector(SCROLLER);
   const go = ({ to, by }: Going) => {
     if (by === undefined) return;
     const change = () => {
@@ -213,7 +216,9 @@ export const useFoundTasks = (
     box.current?.scrollIntoView({ block: "nearest" });
   };
   const onKey = (event: KeyboardEvent): boolean => {
-    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
+    const isModified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
+    // Enter adds what is typed with them too, so it takes the chosen one with them as well.
+    if (isModified && event.key !== "Enter") return false;
     const chosen = at.chosen === null ? undefined : look.all.get(at.chosen);
     const keys: Record<string, (() => void) | undefined> = {
       ArrowDown: () => go(step(look, at, 1)),
@@ -309,16 +314,24 @@ const FoundTasks = (props: ListProps) => {
       if (list.current === null || row == null) return;
       const { left: x, top, bottom, width } = row.getBoundingClientRect();
       list.current.style.inlineSize = `${width}px`;
+      // While it is measured it is as high as it can be, which scrolls it back.
+      const scroller = list.current.querySelector(SCROLLER);
+      const scrollTop = scroller?.scrollTop ?? 0;
       side.current = placeBeside(
         list.current,
         { x, top, bottom },
         isAsFound ? undefined : side.current,
       );
+      if (scroller !== null) scroller.scrollTop = scrollTop;
     };
     place();
     return onPlaceChange(list.current, place);
   });
+  const seen = useRef<{ readonly at: LookingAround; readonly query: string }>(undefined);
   useLayoutEffect(() => {
+    // Only when it is another one, or another list: someone may have scrolled it since.
+    if (seen.current?.at === at && seen.current.query === query) return;
+    seen.current = { at, query };
     document.getElementById(chosenId)?.closest(".found-task")?.scrollIntoView({ block: "nearest" });
   });
   // A finger on what takes no focus leaves it, and the keyboard, where they are.

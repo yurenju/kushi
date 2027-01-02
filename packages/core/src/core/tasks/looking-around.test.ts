@@ -125,6 +125,19 @@ describe("unfolded in place (on a computer)", () => {
     expect(boxes.rows).toEqual([">買紙箱"]);
   });
 
+  test("folding one in the middle leaves what it is in as it is", () => {
+    const file = fileOf(["搬家"], ["廚房", "搬家"], ["廚房紙箱", "廚房"], ["碗", "廚房"]);
+    const kitchen = looking(unfolded, "廚房", file);
+    expect(kitchen.rows).toEqual([">＋", "廚房", "廚房紙箱"]);
+    kitchen.does(
+      (look, now) => up(look, now, "廚房紙箱"),
+      (look, now) => up(look, now, "廚房"),
+    );
+    expect(kitchen.rows).toEqual(["搬家 ▾", ">  廚房 ▾", "    廚房紙箱", "    碗"]);
+    kitchen.does((look, now) => openOrClose(look, now, "廚房"));
+    expect(kitchen.rows).toEqual(["搬家 ▾", "  廚房", ">廚房紙箱"]);
+  });
+
   test("one task is listed once, wherever it was found", () => {
     const both = looking(unfolded, "打包");
     // 打包衣服 is under nothing: 打包廚房 goes under 搬家.

@@ -27,6 +27,10 @@
     "from": "This change is not in the history of the note.",
     "text": "這篇筆記的修改紀錄裡沒有這一次。"
   },
+  "notSaved": {
+    "from": "The server has no version from that entry of the activity log. You can choose another from the list.",
+    "text": "伺服器沒有活動紀錄那一筆的版本。可以從清單選別的。"
+  },
   "allChanges": {
     "from": "See all changes",
     "text": "看全部的修改"

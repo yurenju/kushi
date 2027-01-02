@@ -27,6 +27,10 @@
     "from": "This change is not in the history of the note.",
     "text": "このノートの履歴に、この変更はありません。"
   },
+  "notSaved": {
+    "from": "The server has no version from that entry of the activity log. You can choose another from the list.",
+    "text": "アクティビティログのその記録に当たるバージョンは、サーバーにありません。一覧からほかのものを選べます。"
+  },
   "allChanges": {
     "from": "See all changes",
     "text": "すべての変更を見る"

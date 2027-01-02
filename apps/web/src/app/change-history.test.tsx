@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
+import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import {
   button,
@@ -238,6 +239,59 @@ describe("the note as it is now", () => {
     window.dispatchEvent(new Event("focus"));
     await expect.poll(() => listed()[0]).toHaveLength(3);
     await expect.element(heading()).toHaveTextContent("1 月 2 日 20:40");
+  });
+});
+
+describe("修改紀錄 in the activity log (活動紀錄)", () => {
+  const ofNote = (name = "檸檬樹") =>
+    page.getByRole("link", { name: `「${name}」的修改紀錄`, exact: true });
+
+  test("opens the time of writing the entry is in, and Back returns to the log", async () => {
+    const { router } = await openHistory("/activity");
+    // 19:39, 21:04, then 14:52, 14:31 and 14:18; the first is 建立.
+    await expect.poll(() => ofNote().all().length).toBe(5);
+    await userEvent.click(ofNote().nth(3));
+    await expect.element(heading()).toHaveTextContent("1 月 1 日 14:18–14:52");
+    await expect.poll(shown).toHaveLength(3);
+    router.history.back();
+    await expect.element(heading()).toHaveTextContent("活動紀錄");
+  });
+
+  test("follows the note to where it is now", async () => {
+    await openHistory("/activity", {
+      then: async (server) => {
+        await server.move(notePath(NOTE), notePath("散文/樹.md"), { links: "rewrite" });
+        await server.createFolder(notePath("封存"));
+        await server.move(notePath("散文"), notePath("封存/散文"), { links: "rewrite" });
+      },
+    });
+    await userEvent.click(ofNote("樹").nth(1));
+    await expect.element(heading()).toHaveTextContent("1 月 1 日 21:04");
+    await expect.poll(summary).toBe("整合金鑰「Claude」 · 加了 1 字");
+  });
+
+  test("is not there for a note deleted, nor on a server that does not say who made a version", async () => {
+    await openHistory("/activity", {
+      then: async (server) => {
+        const read = await server.read(notePath(NOTE));
+        if (read._tag === "Ok") await server.deleteFile(notePath(NOTE), read.value.version);
+      },
+    });
+    await expect.element(page.getByText("在垃圾桶裡", { exact: false })).toBeVisible();
+    expect(ofNote().all()).toHaveLength(0);
+    unmountApps();
+    await openHistory("/activity", { hasChangeHistory: false });
+    await expect.element(page.getByText("改了", { exact: false }).first()).toBeVisible();
+    expect(ofNote().all()).toHaveLength(0);
+  });
+
+  test("says that no version is of that entry, and shows none", async () => {
+    await openHistory(`/history/${NOTE}?by=device:nobody&saved=5`);
+    await expect.element(page.getByText(/^伺服器沒有活動紀錄那一筆的版本/u)).toBeVisible();
+    expect(shown()).toEqual([]);
+    expect(document.querySelector('.history-list [aria-current="true"]')).toBeNull();
+    await userEvent.click(session("21:04"));
+    await expect.poll(shown).toHaveLength(3);
   });
 });
 

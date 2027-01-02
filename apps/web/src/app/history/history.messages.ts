@@ -27,6 +27,11 @@ export const historyMessages = defineMessages("history", {
     about: "In place of a change, when the address names one the note does not have",
     en: "This change is not in the history of the note.",
   },
+  notSaved: {
+    about:
+      "In place of a change opened from an entry of the activity log, when no version on the server is of it; the list is beside or under it",
+    en: "The server has no version from that entry of the activity log. You can choose another from the list.",
+  },
   allChanges: { about: "Link under that, to the list", en: "See all changes" },
   range: {
     about: "When someone wrote: {from} and {to} are times of day, as “14:18”",

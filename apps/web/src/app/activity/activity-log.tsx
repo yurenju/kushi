@@ -19,6 +19,8 @@ import type {
 } from "@kushi/core/sync/protocol.ts";
 import { useRemoteStatus } from "../vault/remote-status.ts";
 import { useVault } from "../vault/vault-context.ts";
+import { nameOf, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
+import { historyAt } from "../panes/history-item.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { agoLabel } from "../shell/sync-state.ts";
 import { useNow } from "../shell/use-now.ts";
@@ -28,6 +30,7 @@ import { useMoves, useMovesUnderWay } from "../vault/moves.ts";
 import { useTitlesNow } from "../vault/note-titles.ts";
 import { renamingOffInMenu, useWhyRenamingOff } from "../vault/remote-status.ts";
 import { daysOf, type SentencePart } from "./activity-view.ts";
+import { changedNotes, type ChangedNote } from "./changed-notes.ts";
 import { undoableMoves } from "./undoable-moves.ts";
 import "../styles/activity.css";
 import { t } from "../../lib/i18n/index.ts";
@@ -59,7 +62,8 @@ type Filter = "all" | "problems";
  * between 全部 and 只看問題, then the entries grouped by day, newest
  * first, each a time, a sentence whose paths open their files, details,
  * and the device or integration key that made it. A rename or a move that
- * can be undone (`undoableMoves`) has 復原.
+ * can be undone (`undoableMoves`) has 復原, and a change of a note still
+ * there (`changedNotes`) 修改紀錄.
  */
 export const ActivityLog = (props: {
   readonly vaultName: string;
@@ -159,6 +163,7 @@ const Entries = (props: {
   const ids = useId();
   const { isMainNote } = useTitlesNow();
   const undoable = undoableMoves(loaded._tag === "Loaded" ? loaded.entries : [], isMainNote);
+  const changed = changedNotes(loaded._tag === "Loaded" ? loaded.entries : []);
   const undoMove = useUndoMove();
   /** The ID of the entry being undone. */
   const [undoing, setUndoing] = useState<string | undefined>(undefined);
@@ -313,6 +318,7 @@ const Entries = (props: {
                             onUndo={(made, button) => void undo(entry.id, made, button)}
                           />
                         )}
+                      <HistoryLink changed={changed.get(entry.id)} />
                     </div>
                   </div>
                 </li>
@@ -374,6 +380,22 @@ const UndoButton = (props: {
         {t(movingMessages.undo)}
       </button>
     </div>
+  );
+};
+
+/** 修改紀錄 on a change of a note: what was changed then. None where the server does not tell what that needs. */
+const HistoryLink = (props: { readonly changed: ChangedNote | undefined }) => {
+  const supported = useRemoteStatus(useVault())?.hasChangeHistory === true;
+  if (props.changed === undefined || !supported) return null;
+  const { path, saved } = props.changed;
+  return (
+    <PaneLink
+      item={historyAt(path, { by: saved.by, saved: saved.at })}
+      className="button activity-history"
+      aria-label={t(activityMessages.historyOf, { name: withoutNoteExtension(nameOf(path)) })}
+    >
+      {t(activityMessages.history)}
+    </PaneLink>
   );
 };
 

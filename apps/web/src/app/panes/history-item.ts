@@ -8,6 +8,13 @@ export type HistorySearch = {
   readonly version?: string;
   /** That version by itself, not its session. */
   readonly alone?: true;
+  /**
+   * In place of a version: the one that holds what was saved by this device
+   * or key (`by`, its ID) at this time (`saved`, in milliseconds), as an
+   * entry of the activity log (活動紀錄) has it.
+   */
+  readonly by?: string;
+  readonly saved?: number;
   /** Compared with the note as it is now (和現在比), not with what was before. */
   readonly against?: "now";
 };
@@ -15,11 +22,14 @@ export type HistorySearch = {
 /** What of `raw`, the search of an address or the params of a pane, is a change history's. */
 export const historySearchOf = (raw: Readonly<Record<string, unknown>>): HistorySearch => {
   const { version, alone, against } = raw;
+  const by = typeof raw["by"] === "number" ? String(raw["by"]) : raw["by"];
+  const saved = Number(raw["saved"]);
   // An ID of digits alone is a number in an address typed by hand.
   const id = typeof version === "number" ? String(version) : version;
   return {
     ...(typeof id === "string" ? { version: id } : {}),
     ...(typeof id === "string" && (alone === true || alone === "true") ? { alone: true } : {}),
+    ...(typeof by === "string" && Number.isSafeInteger(saved) ? { by, saved } : {}),
     ...(against === "now" ? { against } : {}),
   };
 };
@@ -37,5 +47,8 @@ export const historyAt = (path: NotePath | string, search: HistorySearch = {}): 
 };
 
 /** Whether `item` is a version looked at, which the phone layout has on a page of its own, after the list. */
-export const isVersionShown = (item: PaneItem): boolean =>
-  item.kind === "history" && historySearchOf(item.params ?? {}).version !== undefined;
+export const isVersionShown = (item: PaneItem): boolean => {
+  if (item.kind !== "history") return false;
+  const { version, by } = historySearchOf(item.params ?? {});
+  return version !== undefined || by !== undefined;
+};

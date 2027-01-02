@@ -19,6 +19,7 @@ import {
 import {
   chosenBy,
   comparedOf,
+  versionMadeBy,
   type WritingSession,
 } from "@kushi/core/workflows/change-history/writing-sessions.ts";
 import { onReadAgain } from "@kushi/core/workflows/read-again.ts";
@@ -187,8 +188,15 @@ const NoteHistory = (props: {
   const phone = usePhoneLayout();
   const opening = useOpening();
   const page = useRef<HTMLDivElement>(null);
-  const { version, alone = false, against } = search;
-  const onList = phone && version === undefined;
+  const { alone = false, against, by, saved } = search;
+  const isSaved = search.version === undefined && by !== undefined && saved !== undefined;
+  const version =
+    isSaved && versions !== undefined
+      ? versionMadeBy(versions, { by, at: saved })?.id
+      : search.version;
+  /** What was saved is in none of the versions: which it was is not guessed. */
+  const isLost = isSaved && versions !== undefined && version === undefined;
+  const onList = phone && version === undefined && (isLost || !isSaved);
 
   let content: ReactNode;
   if (versions === undefined) {
@@ -203,7 +211,9 @@ const NoteHistory = (props: {
       </div>
     );
   } else {
-    const chosen = chosenBy(versions, version === undefined ? undefined : { id: version, alone });
+    const chosen = isLost
+      ? undefined
+      : chosenBy(versions, version === undefined ? undefined : { id: version, alone });
     /** Looks at something else: on a page of its own in the phone layout, or else in place of the last. */
     const show = (next: HistorySearch, apart: boolean) => {
       const item = historyAt(path, next);
@@ -231,12 +241,17 @@ const NoteHistory = (props: {
     content = (
       <>
         {onList && <ListHeading path={path} />}
+        {onList && isLost && (
+          <p className="history-note history-lost" role="status">
+            {t(historyMessages.notSaved)}
+          </p>
+        )}
         {(onList || !phone) && list}
         {!onList &&
           (chosen === undefined ? (
             <div className="history-change">
               <p className="history-note" role="status">
-                {t(historyMessages.versionGone)}
+                {t(isLost ? historyMessages.notSaved : historyMessages.versionGone)}
               </p>
               {phone && (
                 <p>

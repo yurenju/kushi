@@ -69,6 +69,10 @@
   color: var(--ink-meta);
 }
 
+.history-lost {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
 /* Most are read at once: that they are is said only once it takes a while. */
 .history-loading {
   animation: history-loading 0s var(--duration-open) both;

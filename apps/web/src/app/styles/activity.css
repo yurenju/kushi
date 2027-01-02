@@ -155,6 +155,11 @@
   color: var(--ink-muted);
 }
 
+/* 修改紀錄, where 復原 is. */
+.activity-history {
+  margin-inline-start: auto;
+}
+
 /* A path in a sentence: a link, ink text over a faint underline. */
 .activity-path {
   color: var(--ink);

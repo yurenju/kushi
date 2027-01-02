@@ -1,4 +1,11 @@
-import { folderOf, isWithin, movedAlong, nameOf, type NotePath } from "./note-path.ts";
+import {
+  folderOf,
+  foldersAbove,
+  isWithin,
+  movedAlong,
+  nameOf,
+  type NotePath,
+} from "./note-path.ts";
 import type { VaultEntry, VaultFile, VaultFolder } from "./vault.ts";
 
 // `numeric` orders the numbers inside names by value: "2" before "10".
@@ -78,6 +85,27 @@ export const withMoved = (
     });
   const rest = withoutEntry(tree, from);
   return into === undefined ? [...rest, along(moving)] : placed(rest);
+};
+
+/**
+ * `tree` with `file` in it, along with the folders it is in that are missing.
+ * As it is when something is at its path already, or a file is in the place
+ * of one of those. In no particular order (`visibleTree`).
+ */
+export const withAdded = (tree: readonly VaultEntry[], file: VaultFile): readonly VaultEntry[] => {
+  const above = foldersAbove(file.path);
+  const placed = (entries: readonly VaultEntry[], depth: number): readonly VaultEntry[] => {
+    const path = above[depth];
+    const there = entries.find((entry) => entry.path === (path ?? file.path));
+    if (path === undefined) return there === undefined ? [...entries, file] : entries;
+    if (there?.kind === "file") return entries;
+    const children = placed(there?.children ?? [], depth + 1);
+    const folder: VaultEntry = { kind: "folder", name: nameOf(path), path, ...there, children };
+    return there === undefined
+      ? [...entries, folder]
+      : entries.map((entry) => (entry === there ? folder : entry));
+  };
+  return placed(tree, 0);
 };
 
 /** The folder at `path` in `tree`; undefined when no folder is there. */

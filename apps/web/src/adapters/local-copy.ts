@@ -21,6 +21,7 @@
 import {
   AlreadyExists,
   ChangedOutside,
+  entriesIn,
   FileNotFound,
   isInDotEntry,
   isInTrash,
@@ -1697,6 +1698,12 @@ export const localCopyAdapter = (
     name: options.name,
     listTree,
     lastTree,
+    namesIn: async (within) => {
+      if (!downloading) return files.namesIn(within);
+      // Some of it may still be on the server only.
+      const tree = await listTree();
+      return tree._tag === "Err" ? tree : ok(entriesIn(tree.value, within).map(({ name }) => name));
+    },
     readNote: async (asked) => {
       const path = await onceMoved(asked);
       return orServer(

@@ -15,6 +15,7 @@ import { taskShownIn, useOpening, usePanes } from "../panes/panes.tsx";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
+import { useRecorder } from "../vault/recording.ts";
 import { useMoveEntry } from "../vault/moving.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -83,6 +84,7 @@ export const useLinkFolder = (
     openNotes,
     comingBack: useComingBack(),
     clock,
+    recorder: useRecorder(),
     untitled: () => t(fileNameMessages.untitled),
   };
 

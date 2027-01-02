@@ -450,6 +450,8 @@ describe("the titles of notes (筆記標題) a Local Copy lists", () => {
     await until(vault, () => vault.remote.download?.()?.done === 1);
     expect(await titleOf(vault, "a.md")).toBe("甲");
     expect(await titleOf(vault, "b.md")).toBe("乙");
+    const names = await vault.namesIn?.(undefined);
+    expect(names?._tag === "Ok" && names.value.toSorted()).toEqual(["a.md", "b.md"]);
     release();
     await synced(vault);
   });

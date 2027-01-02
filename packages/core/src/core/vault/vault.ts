@@ -181,6 +181,14 @@ export interface Vault {
    * there now and hold what is gone. Undefined when nothing is known.
    */
   readonly lastTree?: () => Promise<readonly VaultEntry[] | undefined>;
+  /**
+   * The names of what is directly in `folder` (the top when undefined) now,
+   * dot entries left out; none when no folder is there. Only a vault that can
+   * tell without listing all it holds has it.
+   */
+  readonly namesIn?: (
+    folder: NotePath | undefined,
+  ) => AsyncResult<readonly string[], ListTreeError>;
   /** The text and version of the file at `path`. */
   readonly readNote: (path: NotePath) => AsyncResult<NoteFile, ReadNoteError>;
   /** The bytes of the file at `path` as they are, any kind of file (an image), never decoded. */

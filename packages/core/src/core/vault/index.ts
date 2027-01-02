@@ -14,6 +14,7 @@ export {
   folderAt,
   foldersIn,
   visibleTree,
+  withAdded,
   withMoved,
   withoutEntry,
 } from "./file-tree.ts";

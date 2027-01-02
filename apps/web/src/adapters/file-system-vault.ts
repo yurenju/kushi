@@ -93,6 +93,25 @@ const accessFailed = (cause: unknown) => new VaultAccessFailed(cause);
 const missingOrFailed = (path: NotePath) => (cause: unknown) =>
   isMissing(cause) ? new FileNotFound(path) : accessFailed(cause);
 
+/** Follows `segments` from `root` to the folder there, for `path`; with `create`, makes those on the way that are missing. */
+const followed = async (
+  root: FileSystemDirectoryHandle,
+  segments: readonly string[],
+  path: NotePath,
+  options: { readonly create?: boolean } = {},
+): AsyncResult<FileSystemDirectoryHandle, FileNotFound | VaultAccessFailed> => {
+  let folder = root;
+  for (const segment of segments) {
+    const next = await fromPromise(
+      () => folder.getDirectoryHandle(segment, options),
+      missingOrFailed(path),
+    );
+    if (next._tag === "Err") return next;
+    folder = next.value;
+  }
+  return ok(folder);
+};
+
 /**
  * Follows `path` from `root` to the folder it is in, and gives its name
  * there; with `create`, makes the folders on the way that are missing.
@@ -107,16 +126,22 @@ const parentOf = async (
 > => {
   const segments = path.split("/");
   const name = segments.pop() ?? "";
-  let folder = root;
-  for (const segment of segments) {
-    const next = await fromPromise(
-      () => folder.getDirectoryHandle(segment, options),
-      missingOrFailed(path),
-    );
-    if (next._tag === "Err") return next;
-    folder = next.value;
-  }
-  return ok({ folder, name });
+  const folder = await followed(root, segments, path, options);
+  return folder._tag === "Err" ? folder : ok({ folder: folder.value, name });
+};
+
+/** The names of what is directly in `folder`, dot entries left out; none when no folder is there. */
+const namesAt = async (
+  root: FileSystemDirectoryHandle,
+  folder: NotePath | undefined,
+): AsyncResult<readonly string[], VaultAccessFailed> => {
+  const at = folder === undefined ? ok(root) : await followed(root, folder.split("/"), folder);
+  if (at._tag === "Err") return at.error._tag === "FileNotFound" ? ok([]) : err(at.error);
+  return fromPromise(async () => {
+    const names: string[] = [];
+    for await (const name of at.value.keys()) if (!isDotEntry(name)) names.push(name);
+    return names;
+  }, accessFailed);
 };
 
 /** Follows `path` from `root` to its file's handle; a missing step is FileNotFound. */
@@ -282,9 +307,12 @@ declare global {
  * The vault in a folder on this computer, through File System Access (local
  * mode only: the API is Chromium's, see docs/agents/coding-standards.md).
  */
-export const fileSystemVault = (root: FileSystemDirectoryHandle): Vault => ({
+export const fileSystemVault = (
+  root: FileSystemDirectoryHandle,
+): Vault & Required<Pick<Vault, "namesIn">> => ({
   name: root.name,
   listTree: () => fromPromise(() => listFolder(root), accessFailed),
+  namesIn: (folder) => namesAt(root, folder),
   readNote: (path) =>
     gen(async function* () {
       const { file, bytes } = yield* await contentAt(root, path);

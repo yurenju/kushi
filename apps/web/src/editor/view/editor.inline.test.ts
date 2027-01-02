@@ -146,31 +146,60 @@ describe("inline styles", () => {
     expect(styleAt(view, 0, 0).textDecorationLine).toBe("none");
   });
 
-  test("a divider is its faint --- followed by a thin line-strong rule to the end of the line", () => {
-    const view = mount("上一段\n---\n下一段");
-    const line = lineAt(view, 1);
-    expect(lineOf(view, 1).text).toBe("---");
-    expect(styleAt(view, 1, 0).color).toBe(INK_FAINT);
-    const mark = line.firstElementChild ?? panic("no mark");
-    const rule = getComputedStyle(mark, "::after");
-    expect(rule.borderBlockStartColor).toBe(LINE_STRONG);
-    expect(rule.borderBlockStartWidth).toBe("1px");
-    // The rule starts a small gap after the --- and runs past the end of the
-    // line, which clips it there.
+  /** The rule drawn on the divider's line `line`: where it starts, and its computed style. */
+  const ruleOf = (view: EditorView, line: number) => {
+    const mark = lineAt(view, line).firstElementChild ?? panic("no mark");
+    const before = getComputedStyle(mark, "::before");
+    const isWhole = before.content !== "none";
+    const style = isWhole ? before : getComputedStyle(mark, "::after");
     const dashes = document.createRange();
-    dashes.selectNodeContents(mark.firstChild ?? panic("no --- text"));
-    const ruleLeft =
-      dashes.getBoundingClientRect().right + Number.parseFloat(rule.marginInlineStart);
-    expect(ruleLeft).toBeGreaterThan(dashes.getBoundingClientRect().right);
-    expect(ruleLeft + Number.parseFloat(rule.width)).toBeGreaterThan(
-      line.getBoundingClientRect().right,
+    dashes.selectNodeContents(mark.firstChild ?? panic("no source text"));
+    const { left, right } = dashes.getBoundingClientRect();
+    return {
+      style,
+      dashes: { left, right },
+      left: isWhole ? left : right + Number.parseFloat(style.marginInlineStart),
+    };
+  };
+
+  const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+  test("a divider is a thin line-strong rule across the whole line, its --- unseen", () => {
+    for (const source of ["---", "* * *", "  ___"]) {
+      const view = mount(`上一段\n${source}\n下一段`);
+      const line = lineAt(view, 1);
+      const box = line.getBoundingClientRect();
+      expect(lineOf(view, 1).text).toBe(source);
+      expect(styleAt(view, 1, 0).color).toBe(TRANSPARENT);
+      const { style, left } = ruleOf(view, 1);
+      expect(style.borderBlockStartColor).toBe(LINE_STRONG);
+      expect(style.borderBlockStartWidth).toBe("1px");
+      expect(left).toBeCloseTo(box.left, 1);
+      // It reaches the end of the line, which clips it there.
+      expect(left + Number.parseFloat(style.width)).toBeGreaterThanOrEqual(box.right);
+      expect(getComputedStyle(line).overflowX).toBe("clip");
+      // As tall as a body line, give or take Firefox's float rounding.
+      expect(box.height).toBeCloseTo(lineAt(view, 0).getBoundingClientRect().height, 3);
+    }
+  });
+
+  test("with the caret on it, a divider is its faint --- and the rule after them", async () => {
+    const view = mount("上一段\n---\n下一段");
+    await placeCaret(view, 1, 0);
+    expect(styleAt(view, 1, 0).color).toBe(INK_FAINT);
+    const { style, dashes, left } = ruleOf(view, 1);
+    expect(style.borderBlockStartColor).toBe(LINE_STRONG);
+    expect(left).toBeGreaterThan(dashes.right);
+    expect(left + Number.parseFloat(style.width)).toBeGreaterThan(
+      lineAt(view, 1).getBoundingClientRect().right,
     );
-    expect(getComputedStyle(line).overflowX).toBe("clip");
-    // As tall as a body line, give or take Firefox's float rounding.
-    expect(line.getBoundingClientRect().height).toBeCloseTo(
-      lineAt(view, 0).getBoundingClientRect().height,
-      3,
-    );
+    await userEvent.keyboard("{ArrowDown}");
+    await view.settled();
+    expect(styleAt(view, 1, 0).color).toBe(TRANSPARENT);
+    await userEvent.keyboard("{ArrowUp}");
+    await view.settled();
+    expect(view.state().selection.focus.line).toBe(1);
+    expect(styleAt(view, 1, 0).color).toBe(INK_FAINT);
   });
 
   test("a table's | and delimiter row are faint, where its source shows; cell text is ink", () => {
@@ -254,14 +283,15 @@ describe("the layout does not jump", () => {
 });
 
 describe("editing a line with inline styles", () => {
-  test("clicking a divider's rule puts the caret on the divider's line", async () => {
+  test("clicking a divider's rule puts the caret after its ---, which show", async () => {
     const view = mount("上一段\n---\n\n下一段");
     await placeCaret(view, 3, 0);
     const line = lineAt(view, 1);
     const { width, height } = line.getBoundingClientRect();
     await userEvent.click(line, { position: { x: width - 20, y: height / 2 } });
     await view.settled();
-    expect(view.state().selection.focus.line).toBe(1);
+    expect(view.state().selection).toEqual(caret(1, 3));
+    expect(styleAt(view, 1, 0).color).toBe(INK_FAINT);
   });
 
   test("typing inside bold adds bold text; typing the closing * turns the text into em", async () => {

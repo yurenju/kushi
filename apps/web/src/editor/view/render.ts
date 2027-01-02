@@ -158,6 +158,7 @@ export const BULLET_MARK_CLASS = "kushi-bullet-mark";
  * Set on the line element of a heading, a task or an unordered list item
  * while the caret is at its start or the selection covers its opening mark:
  * the raw `#`s show, or the `- [ ]` or `-` instead of the box or the bullet.
+ * Also on a divider or a line of embeds only the selection reaches onto.
  */
 export const SOURCE_ATTRIBUTE = "data-show-source";
 
@@ -185,7 +186,7 @@ export const LINE_MARK_CLASS = "kushi-line-mark";
 /** Holds the whitespace right before a line's text, hanging just left of it, unseen. */
 export const HANGING_SPACE_CLASS = "kushi-hanging-space";
 
-/** Holds source always drawn faint, such as a divider's `---` or a table's `|`. */
+/** Holds source drawn faint, such as a table's `|`, or a divider's `---` while the line shows its source. */
 export const MARK_CLASS = "kushi-mark";
 
 /**

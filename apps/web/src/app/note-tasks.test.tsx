@@ -379,7 +379,7 @@ describe("a task line and its task, while the note is open", () => {
     const above = () => textsOf(".daily-tasks :is(.task-title, .task-tag)");
     await expect.poll(above).toEqual(["買票", "#旅行"]);
     // The last row above completes them.
-    await userEvent.click(page.getByRole("textbox", { name: "新增任務" }));
+    await userEvent.click(page.getByRole("combobox", { name: "新增任務" }));
     await userEvent.keyboard("訂房 #旅{Enter}{Enter}");
     await expect.poll(above).toEqual(["買票", "#旅行", "訂房", "#旅行"]);
     await renameAbove("買車票 #重要");

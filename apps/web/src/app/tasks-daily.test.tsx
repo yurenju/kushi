@@ -62,7 +62,7 @@ const openNote = async (
 
 const editorText = () => document.querySelector(".kushi-editor")?.textContent ?? "";
 const list = () => page.getByRole("region", { name: /^任務，/ });
-const input = () => page.getByRole("textbox", { name: "新增任務" });
+const input = () => page.getByRole("combobox", { name: "新增任務" });
 const boxOf = (title: string) => page.getByRole("checkbox", { name: title });
 const rowOf = (title: string) => list().getByRole("listitem").filter({ hasText: title });
 /** The rows as they show: each one's title and the day it says. */

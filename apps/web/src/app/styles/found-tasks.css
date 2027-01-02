@@ -1,0 +1,284 @@
+/* The tasks there are already, under the box a new one is typed in (DailyTasks in
+   docs/design-system.md). How it goes from one list to the next is in found-tasks-motion.ts. */
+.found-tasks {
+  /* allow-px: between the list and the box. */
+  --gap: 4px;
+  --row-inset: var(--space-2);
+
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  /* allow-px: about eight rows of a computer. */
+  max-block-size: min(340px, var(--room, 100vh));
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink);
+  font: var(--ui-body);
+  user-select: none;
+
+  &:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  & kbd {
+    font: inherit;
+  }
+}
+
+.found-tasks-page {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-block-size: 0;
+
+  & > ul {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    margin: 0;
+    padding: var(--space-1);
+    overflow-y: auto;
+    outline: none;
+    list-style: none;
+  }
+}
+
+/* Under the rows that go to their new places. */
+.found-tasks-leaving {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+
+  & > .found-tasks-page {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+}
+
+.found-task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-1) var(--row-inset);
+  /* allow-px: under a parent, as far in as the chevron's column is wide. */
+  padding-inline-start: calc(var(--row-inset) + var(--depth, 0) * 22px);
+  border-radius: var(--radius-item);
+  list-style: none;
+  cursor: default;
+
+  &[data-chosen="true"] {
+    background: var(--label-raised);
+  }
+
+  & button {
+    border: none;
+    border-radius: var(--radius-item);
+    background: none;
+    font: inherit;
+    color: var(--ink-muted);
+    cursor: pointer;
+  }
+}
+
+.found-task-add {
+  position: relative;
+  /* allow-px: the 1px line between it and the tasks. */
+  margin-block-end: calc(2 * var(--space-1) + 1px);
+
+  /* Between it and the tasks. */
+  &::after {
+    position: absolute;
+    inset: calc(100% + var(--space-1)) 0 auto;
+    border-block-end: 1px solid var(--line);
+    content: "";
+  }
+
+  & > .found-task-title {
+    flex: 1;
+  }
+}
+
+.found-task-how {
+  color: var(--ink-muted);
+}
+
+/* ＋, a chevron, or the room for one. */
+.found-task-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  /* allow-px: a chevron of 14px and what can be pressed around it. */
+  inline-size: 20px;
+  block-size: 20px;
+  padding: 0;
+  color: var(--ink-muted);
+
+  & svg {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  /* › turned to point down. */
+  &[data-open="true"] svg {
+    rotate: 90deg;
+  }
+
+  &:is(button):hover {
+    background: var(--paper);
+    color: var(--ink);
+  }
+}
+
+.found-task-text {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.found-task-title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.found-task-above {
+  display: block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  padding: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .found-task > .found-task-text > & {
+    font: var(--ui-section);
+    color: var(--ink-muted);
+    text-align: start;
+  }
+
+  &:is(button):hover {
+    text-decoration: underline;
+  }
+}
+
+.found-task-day {
+  flex: none;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+
+  &[data-overdue="true"] {
+    color: var(--warn);
+  }
+}
+
+.found-tasks-hints {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  overflow: hidden;
+  border-block-start: 1px solid var(--line);
+  background: var(--paper-raised);
+  font: var(--ui-section);
+  color: var(--ink-muted);
+  white-space: nowrap;
+
+  /* No keys to press. */
+  :where(:root[data-touch]) & {
+    display: none;
+  }
+}
+
+/* The phone layout: one list at a time, each row as high as a finger needs. */
+.found-task-below,
+.found-tasks-back > button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+
+  & svg {
+    flex: none;
+    inline-size: 14px;
+    block-size: 14px;
+  }
+}
+
+.found-tasks-back {
+  flex: none;
+  padding: var(--space-1);
+  border-block-end: 1px solid var(--line);
+
+  & > button {
+    max-inline-size: 100%;
+    min-block-size: var(--touch-target);
+    padding: 0 var(--space-3) 0 var(--space-2);
+    border: none;
+    border-radius: var(--radius-item);
+    background: none;
+    font: var(--ui-touch-small);
+    color: var(--ink);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--label-raised);
+    }
+
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+@media screen and (width < 720px) {
+  .found-task {
+    align-items: center;
+    min-block-size: var(--touch-target);
+    font: var(--ui-touch);
+  }
+
+  /* In line with the names, which have no chevron before them. */
+  .found-task.found-task-add > .found-task-fold {
+    inline-size: 14px;
+  }
+
+  .found-task-day {
+    font: var(--ui-body);
+  }
+
+  .found-task button.found-task-below {
+    margin-inline-end: calc(-1 * var(--space-1));
+    min-block-size: var(--touch-target);
+    padding: 0 var(--space-2);
+    font: var(--ui-body);
+  }
+}
+
+:where(:root[data-touch]) .found-task {
+  align-items: center;
+  min-block-size: var(--touch-target);
+
+  & .found-task-fold {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    margin-block: calc(-1 * var(--space-1));
+  }
+
+  /* What a finger can press of it reaches the row's own edge. */
+  & button.found-task-above {
+    margin-block-end: calc(-1 * var(--space-1));
+    padding-block-end: var(--space-2);
+  }
+}

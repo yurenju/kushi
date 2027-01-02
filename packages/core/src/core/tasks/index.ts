@@ -68,6 +68,24 @@ export {
   writtenTag,
 } from "./tags.ts";
 export { redescribed, tasksAfterMove } from "./tasks-after-move.ts";
+export {
+  back,
+  choose,
+  type Going,
+  goLeft,
+  goRight,
+  levels,
+  type Look,
+  type LookedAt,
+  type LookingAround,
+  openOrClose,
+  rowsIn,
+  settled,
+  showsAdding,
+  step,
+  unfolded,
+  up,
+} from "./looking-around.ts";
 export { type ParentChoice, parentSearch } from "./moving.ts";
 export {
   ABOVE_SEPARATOR,
@@ -106,3 +124,4 @@ export {
   UnreadableTasksFile,
   writeTasksFile,
 } from "./tasks-file.ts";
+export { type TasksForDay, tasksForDay } from "./tasks-for-day.ts";

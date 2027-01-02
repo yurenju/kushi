@@ -7,6 +7,8 @@ import { useEvents } from "../events/use-events.ts";
 import { taskPageAt, useOpening } from "../panes/panes.tsx";
 import { useSettingsShown } from "../settings/vault-settings.ts";
 import { AddRow } from "./add-row.tsx";
+import { focusAndShow } from "../shell/page-focus.ts";
+import { rowIdOf, taskCheckId, type TaskPlace } from "./task-focus.ts";
 import { TaskGroup } from "./task-group.tsx";
 import { useTasks, useTaskStore } from "./task-store.ts";
 import { TasksOffNotice } from "./tasks-off-notice.tsx";
@@ -47,7 +49,7 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
         // To the topmost, open on the task page.
         onGoTo={([top]) => opening.open(taskPageAt(top?.id))}
       >
-        <AddToDay day={day} />
+        <AddToDay day={day} today={listed.today} place={rows.place} />
       </TaskGroup>
       {over}
     </div>
@@ -55,7 +57,8 @@ export const DailyTasks = (props: { readonly day: Day; readonly clock: Clock }) 
 };
 
 /** The last row: a title typed here is a task of the day. While tasks cannot be changed, why. */
-const AddToDay = (props: { readonly day: Day }) => {
+const AddToDay = (props: { readonly day: Day; readonly today: Day; readonly place: TaskPlace }) => {
+  const { day, today, place } = props;
   const store = useTaskStore();
   const { off } = useTasks();
   // While the file is still being read, a task can be added: it waits for it.
@@ -65,9 +68,17 @@ const AddToDay = (props: { readonly day: Day }) => {
   return (
     <AddRow
       label={t(tasksMessages.addTask)}
-      startsWith={store.newTasks.get(props.day)}
-      onType={(title) => store.newTasks.set(props.day, title)}
-      onAdd={(title) => store.add(title, props.day) !== undefined}
+      startsWith={store.newTasks.get(day)}
+      onType={(title) => store.newTasks.set(day, title)}
+      onAdd={(title) => store.add(title, day) !== undefined}
+      fills={{
+        day,
+        today,
+        onGoTo: ({ id }) => {
+          const box = document.getElementById(taskCheckId(rowIdOf(place, id, undefined)));
+          if (box !== null) focusAndShow(box, true);
+        },
+      }}
     />
   );
 };

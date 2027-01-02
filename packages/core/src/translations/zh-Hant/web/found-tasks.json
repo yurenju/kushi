@@ -1,0 +1,125 @@
+{
+  "label": {
+    "from": "Existing tasks",
+    "text": "現有的任務"
+  },
+  "add": {
+    "from": "<how>Add</how> “{title}”",
+    "text": "<how>新增</how>「{title}」"
+  },
+  "undated": {
+    "from": "No date",
+    "text": "沒排日期"
+  },
+  "listed": {
+    "from": "On this list",
+    "text": "已在清單裡"
+  },
+  "below": {
+    "from": {
+      "one": "{count} subtask",
+      "other": "{count} subtasks"
+    },
+    "text": {
+      "other": "{count} 個子任務"
+    }
+  },
+  "seeBelow": {
+    "from": "Show the subtasks of “{title}”",
+    "text": "展開「{title}」的子任務"
+  },
+  "hideBelow": {
+    "from": "Hide the subtasks of “{title}”",
+    "text": "收合「{title}」的子任務"
+  },
+  "seeAbove": {
+    "from": "Show “{title}”, one level up",
+    "text": "看上一層「{title}」"
+  },
+  "results": {
+    "from": "Search results",
+    "text": "搜尋結果"
+  },
+  "backToResults": {
+    "from": "Back to the search results",
+    "text": "回到搜尋結果"
+  },
+  "backTo": {
+    "from": "Back to “{title}”",
+    "text": "回到「{title}」"
+  },
+  "under": {
+    "from": "under “{path}”",
+    "text": "屬於「{path}」"
+  },
+  "hasBelow": {
+    "from": {
+      "one": "{count} subtask, hidden",
+      "other": "{count} subtasks, hidden"
+    },
+    "text": {
+      "other": "{count} 個子任務，已收合"
+    }
+  },
+  "showsBelow": {
+    "from": {
+      "one": "{count} subtask, shown",
+      "other": "{count} subtasks, shown"
+    },
+    "text": {
+      "other": "{count} 個子任務，已展開"
+    }
+  },
+  "hintChoose": {
+    "from": "choose an existing task",
+    "text": "選現有的任務"
+  },
+  "hintToday": {
+    "from": "do it today",
+    "text": "排到今天"
+  },
+  "hintThisDay": {
+    "from": "do it this day",
+    "text": "排到這一天"
+  },
+  "hintGoTo": {
+    "from": "go to it on the list",
+    "text": "移到清單裡的這一個"
+  },
+  "hintSeeBelow": {
+    "from": "show subtasks",
+    "text": "展開子任務"
+  },
+  "hintHideBelow": {
+    "from": "hide subtasks",
+    "text": "收合"
+  },
+  "hintToParent": {
+    "from": "to its parent",
+    "text": "到父任務"
+  },
+  "hintSeeAbove": {
+    "from": "one level up",
+    "text": "看上一層"
+  },
+  "hintBack": {
+    "from": "back to the results",
+    "text": "回搜尋結果"
+  },
+  "plannedToday": {
+    "from": "“{title}” is now on today’s list",
+    "text": "「{title}」排到今天了"
+  },
+  "plannedTodayFrom": {
+    "from": "“{title}” is now on today’s list. It was on {before}",
+    "text": "「{title}」排到今天了，原本是{before}"
+  },
+  "plannedOn": {
+    "from": "“{title}” is now on {day}",
+    "text": "「{title}」排到{day}了"
+  },
+  "plannedOnFrom": {
+    "from": "“{title}” is now on {day}. It was on {before}",
+    "text": "「{title}」排到{day}了，原本是{before}"
+  }
+}

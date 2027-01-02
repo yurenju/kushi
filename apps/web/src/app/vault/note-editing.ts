@@ -724,6 +724,9 @@ export const openForPanes = (
       if (onlyRelinks) relinked = content.text();
     },
     addOutsideStep: content.addOutsideStep,
+    note: content.note,
+    removeImage: content.removeImage,
+    putImageBack: content.putImageBack,
     title: () => noteTitleIn(content.note()),
     editTitle: content.editTitle,
     hold: async () => {

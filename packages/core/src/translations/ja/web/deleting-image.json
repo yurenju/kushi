@@ -1,0 +1,161 @@
+{
+  "menu": {
+    "from": "Image",
+    "text": "画像"
+  },
+  "item": {
+    "from": "Delete image…",
+    "text": "画像を削除…"
+  },
+  "button": {
+    "from": "Delete image",
+    "text": "画像を削除"
+  },
+  "stillStoring": {
+    "from": "Still saving the image",
+    "text": "画像を保存しています"
+  },
+  "title": {
+    "from": "Delete “{name}”?",
+    "text": "「{name}」を削除しますか？"
+  },
+  "toTrash": {
+    "from": "It is removed from this note, and the file goes to the trash, where it can be restored for 30 days.",
+    "text": "このノートから取り除き、ファイルをゴミ箱に移動します。30 日以内なら元に戻せます。"
+  },
+  "toVaultTrash": {
+    "from": "It is removed from this note, and the file goes to the .trash folder in the vault.",
+    "text": "このノートから取り除き、ファイルを保管庫の .trash フォルダに移動します。"
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "削除"
+  },
+  "titleFileStays": {
+    "from": "Remove “{name}” from this note?",
+    "text": "「{name}」をこのノートから取り除きますか？"
+  },
+  "fileStays": {
+    "from": "The file stays.",
+    "text": "ファイルは残ります。"
+  },
+  "usedHere": {
+    "from": "This note uses it in another place too.",
+    "text": "このノートのほかの場所でも使われています。"
+  },
+  "usedByNotes": {
+    "from": {
+      "one": "{count} other note uses it:",
+      "other": "{count} other notes use it:"
+    },
+    "text": {
+      "other": "ほかに {count} 件のノートで使われています："
+    }
+  },
+  "usedOnCanvases": {
+    "from": {
+      "one": "{count} canvas uses it:",
+      "other": "{count} canvases use it:"
+    },
+    "text": {
+      "other": "{count} 件のキャンバスで使われています："
+    }
+  },
+  "usedByTasks": {
+    "from": {
+      "one": "The description of {count} task uses it:",
+      "other": "The descriptions of {count} tasks use it:"
+    },
+    "text": {
+      "other": "{count} 件のタスクの説明で使われています："
+    }
+  },
+  "offline": {
+    "from": "While offline, it isn’t known whether something else uses it.",
+    "text": "オフラインのため、ほかで使われているかどうかを確認できません。"
+  },
+  "remove": {
+    "from": "Remove",
+    "text": "取り除く"
+  },
+  "deleted": {
+    "from": "Deleted “{name}”.",
+    "text": "「{name}」を削除しました。"
+  },
+  "removed": {
+    "from": "Removed “{name}” from this note.",
+    "text": "「{name}」をこのノートから取り除きました。"
+  },
+  "whyUsed": {
+    "from": "Something else may use it, so the file stays.",
+    "text": "ほかで使われている可能性があるため、ファイルは残しました。"
+  },
+  "whyOffline": {
+    "from": "While offline, it isn’t known whether something else uses it, so the file stays.",
+    "text": "オフラインで、ほかで使われているかどうかを確認できないため、ファイルは残しました。"
+  },
+  "whyNotSaved": {
+    "from": "The note isn’t saved yet, so the file stays.",
+    "text": "ノートがまだ保存されていないため、ファイルは残しました。"
+  },
+  "whyNotOnServer": {
+    "from": "The note hasn’t reached the server yet, so the file stays.",
+    "text": "ノートがまだサーバーに届いていないため、ファイルは残しました。"
+  },
+  "whyNotTrashed": {
+    "from": "The file couldn’t be moved to the trash and stays where it is.",
+    "text": "ファイルをゴミ箱に移動できず、元の場所に残っています。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "restoring": {
+    "from": "Restoring “{name}”…",
+    "text": "「{name}」を元に戻しています…"
+  },
+  "restored": {
+    "from": "Restored “{name}”.",
+    "text": "「{name}」を元に戻しました。"
+  },
+  "notRestored": {
+    "from": "“{name}” wasn’t restored.",
+    "text": "「{name}」を元に戻せませんでした。"
+  },
+  "whyNotRestoredOffline": {
+    "from": "It can’t be restored while offline.",
+    "text": "オフラインのときは元に戻せません。"
+  },
+  "whyNotRestoredFirstSync": {
+    "from": "It can’t be restored until the sync is done.",
+    "text": "同期が終わるまで元に戻せません。"
+  },
+  "whyNotInTrash": {
+    "from": "It is no longer in the trash.",
+    "text": "ゴミ箱にもうありません。"
+  },
+  "whyTaken": {
+    "from": "Something else is where it was.",
+    "text": "元の場所に別のものがあります。"
+  },
+  "whyNotPutBack": {
+    "from": "The file couldn’t be taken out of the trash.",
+    "text": "ファイルをゴミ箱から取り出せませんでした。"
+  },
+  "notPutBack": {
+    "from": "“{name}” couldn’t be put back in the note.",
+    "text": "「{name}」をノートに戻せませんでした。"
+  },
+  "fileIsThere": {
+    "from": "The file is where it was.",
+    "text": "ファイルは元の場所にあります。"
+  },
+  "notFound": {
+    "from": "“{name}” is no longer in this note.",
+    "text": "「{name}」はもうこのノートにありません。"
+  },
+  "enlarged": {
+    "from": "“{name}”, enlarged",
+    "text": "拡大した「{name}」"
+  }
+}

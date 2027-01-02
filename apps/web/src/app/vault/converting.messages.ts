@@ -6,7 +6,6 @@ export const convertingMessages = defineMessages("converting", {
     about: "Menu item of an image: asks before it converts the file",
     en: "Convert to WebP…",
   },
-  menu: { about: "aria-label of the menu of an image in a note", en: "Image" },
   title: {
     about: "Title of the dialog. {name} is the image’s file name",
     en: "Convert “{name}” to WebP?",

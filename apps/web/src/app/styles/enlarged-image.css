@@ -1,0 +1,120 @@
+/* An image of a note, tapped on a phone (圖片放大 in docs/design-system.md):
+   over the whole screen, on sunk paper, a bar at the top and a pill at the bottom. */
+.enlarged-image:modal {
+  box-sizing: border-box;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  border: none;
+  background: var(--paper-sunk);
+  color: var(--ink);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  /* Two fingers are for the image, and never for the page. */
+  touch-action: none;
+}
+
+.enlarged-image-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  block-size: 48px;
+  padding-inline: var(--space-1);
+  /* As much on the other side, for the name to be in the middle. */
+  padding-inline-end: calc(var(--space-1) + var(--touch-target));
+}
+
+.enlarged-image-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-quote);
+  cursor: pointer;
+
+  & svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+}
+
+.enlarged-image-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--ui-body);
+  color: var(--ink-muted);
+}
+
+.enlarged-image-screen {
+  flex: 1;
+  min-block-size: 0;
+
+  & img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+/* Over an image made larger. */
+.enlarged-image-top,
+.enlarged-image-bottom {
+  position: relative;
+  z-index: 1;
+}
+
+.enlarged-image-top {
+  background: var(--paper-sunk);
+}
+
+.enlarged-image-bottom {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding-block: var(--space-4) var(--page-margin);
+  pointer-events: none;
+}
+
+.enlarged-image-delete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 52px;
+  padding-inline: var(--page-margin);
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-popover);
+  font: var(--ui-body);
+  color: var(--danger);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+
+  &:disabled {
+    color: var(--ink-meta);
+    cursor: default;
+  }
+
+  & svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+}

@@ -5,6 +5,8 @@ import type {
   OutsideStep,
   Replacement,
   TextCount,
+  NoteContent,
+  NoteText,
   TitleEdit,
 } from "@kushi/core/editor/core/index.ts";
 import type {
@@ -53,6 +55,11 @@ export type OpenNote = OpenFile &
     readonly rewriteLinks: (replacementsFor: (text: string) => readonly Replacement[]) => void;
     /** `step` was done outside the note just now: undoing in it takes that back in its turn (`NoteContent.addOutsideStep`). */
     readonly addOutsideStep: (step: OutsideStep) => void;
+    /** The note as it is now, for an image in it to be told by its place. */
+    readonly note: () => NoteText;
+    /** Takes an image out of it, and puts one back (`NoteContent.removeImage`, `putImageBack`). */
+    readonly removeImage: NoteContent["removeImage"];
+    readonly putImageBack: NoteContent["putImageBack"];
     /** What the note says for its title (筆記標題) as it is now; undefined for nothing. */
     readonly title: () => string | undefined;
     /** Begins typing that above the text (`NoteContent.editTitle`). */

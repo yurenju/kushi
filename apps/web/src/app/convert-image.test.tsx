@@ -311,20 +311,16 @@ describe("from a note", () => {
     expect(size).toEqual({ width: 320, height: 240 });
   });
 
-  test("the browser's own menu comes on a GIF, one not found and the text", async () => {
-    const vault = vaultOf({ [NOTE]: "字\n![[動.gif]]\n![[沒有.jpg]]\n", "動.gif": GREEN });
+  test("a GIF has no such item in its menu", async () => {
+    const vault = vaultOf({ [NOTE]: "字\n![[動.gif]]\n", "動.gif": GREEN });
     await open(vault, `/n/${NOTE}`);
     await expect.poll(() => drawnIn()).toHaveLength(1);
-    await expect.poll(() => document.querySelector(".kushi-figure-failed")).not.toBeNull();
-    const at = [
-      figure(),
-      document.querySelector(".kushi-figure-failed") ?? panic("nothing failed"),
-      document.querySelector(".kushi-line") ?? panic("no line"),
-    ];
-    expect(at.map(rightClick)).toEqual([true, true, true]);
+    expect(rightClick(figure())).toBe(false);
+    await expect.element(page.getByRole("menuitem", { name: /^刪除圖片…/u })).toBeVisible();
+    await expect.element(item()).not.toBeInTheDocument();
   });
 
-  test("and on a phone, on any image", async () => {
+  test("the browser's own menu comes on a phone, on any image", async () => {
     await showOnPhone();
     await open(vaultOf(), `/n/${NOTE}`);
     await expect.poll(() => drawnIn()).toHaveLength(1);

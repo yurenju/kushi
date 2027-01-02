@@ -26,6 +26,8 @@ type UndoStep = {
   readonly taskLink?: TaskLinkChange;
   /** What was done, for a step that changed nothing of the note itself. */
   readonly outside?: OutsideStep;
+  /** The image the step took out of the note, for one whose file goes with it. */
+  readonly removal?: RemovalStep;
 };
 
 /**
@@ -35,6 +37,19 @@ type UndoStep = {
  * elsewhere already is no step any more.
  */
 export type OutsideStep = { readonly undo: () => boolean; readonly redo: () => boolean };
+
+/**
+ * What goes with taking an image out of a note (刪除圖片): its file, which
+ * may have gone to the trash and is to be back before the link is. `undo`
+ * tells whether the link can be back now; "waits" when getting the file back
+ * has begun, after which the link is put back (`NoteContent.putImageBack`);
+ * "gone" when the file cannot come back, so that the step is none any more.
+ * `redone`: the image was taken out again.
+ */
+export type RemovalStep = {
+  readonly undo: () => "now" | "waits" | "gone";
+  readonly redone: () => void;
+};
 
 /**
  * The undo and redo stacks, newest step last. `newestStepGrows` is whether

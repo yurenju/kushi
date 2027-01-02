@@ -13,7 +13,7 @@ import {
 } from "@kushi/core/core/vault/index.ts";
 import { type AsyncResult, fromPromise, match } from "@kushi/core/lib/result/index.ts";
 import type { Embed, ImageSize } from "@kushi/core/editor/core/index.ts";
-import { NOTE_EMBED_CONTENT_CLASS, ownElements } from "./dom-position.ts";
+import { ownElements } from "./dom-position.ts";
 import type { LinkFiles } from "./link-suggestions.ts";
 import { embedOfFigure, FIGURE_CLASS } from "./render.ts";
 import { type Message } from "@kushi/core/lib/i18n/index.ts";
@@ -150,7 +150,7 @@ const FAILURES: Readonly<Record<Failure, Message<"file">>> = {
  * decoded in a Markdown destination; for a web image, the URL's file name,
  * else its host, else the URL as written.
  */
-const nameShownFor = (embed: Embed): string => {
+export const nameShownFor = (embed: Embed): string => {
   if (embed.syntax === "wiki") return nameOf(embed.target);
   if (embed.syntax === "markdown") return nameOf(markdownDestinationPath(embed.target));
   const url = URL.parse(embed.target);
@@ -216,25 +216,14 @@ type FigureState =
   | { readonly _tag: "image"; readonly key: ImageKey; readonly phase: ImagePhase };
 
 /** The file `embed`, in the note at `notePath`, shows an image of. */
-const fileOf = (files: LinkedFiles, notePath: NotePath, embed: Embed): NotePath | undefined => {
+export const fileOfImage = (
+  files: LinkedFiles,
+  notePath: NotePath,
+  embed: Embed,
+): NotePath | undefined => {
   if (embed.syntax === "web") return undefined;
   const resolve = embed.syntax === "wiki" ? resolveLink : resolveMarkdownDestination;
   return resolve(files, notePath, embed.target);
-};
-
-/** The file of `files` whose image is drawn at `element`, in the note at `notePath`; undefined for one on the web, or none. */
-export const imageShownAt = (
-  element: Element,
-  files: LinkedFiles,
-  notePath: NotePath,
-): NotePath | undefined => {
-  const figure = element.closest(`.${FIGURE_CLASS}`);
-  return figure === null ||
-    figure.querySelector("img") === null ||
-    // Of a note embedded in this one, whose place is another.
-    figure.closest(`.${NOTE_EMBED_CONTENT_CLASS}`) !== null
-    ? undefined
-    : fileOf(files, notePath, embedOfFigure(figure));
 };
 
 export type EmbedImages = {
@@ -411,7 +400,7 @@ export const attachEmbedImages = (root: HTMLElement, source: ImageSource): Embed
     }
     const files = source.files.current();
     if (files === undefined) return { _tag: "Waiting" };
-    const path = fileOf(files, source.notePath, embed);
+    const path = fileOfImage(files, source.notePath, embed);
     return path === undefined ? { _tag: "Failed", failure: "missing" } : fromVault(path);
   };
 

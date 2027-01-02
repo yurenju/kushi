@@ -99,11 +99,11 @@ const store = (
     }
   });
 
-/** The conversions going on in each vault: one at a time, so an image asked for twice is converted once. */
+/** The conversions, and deletions of images (刪除圖片), going on in each vault: one at a time, so an image asked for twice is converted once. */
 const goingOn = new WeakMap<Vault, Promise<void>>();
 
-/** Runs `work` once the conversions begun in `vault` before it are done. */
-const inTurn = (vault: Vault, work: () => Promise<void>): Promise<void> => {
+/** Runs `work` once those begun in `vault` before it are done. */
+export const inTurn = (vault: Vault, work: () => Promise<void>): Promise<void> => {
   const mine = (goingOn.get(vault) ?? Promise.resolve()).then(work, work);
   goingOn.set(vault, mine);
   return mine;

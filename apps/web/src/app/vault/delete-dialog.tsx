@@ -137,7 +137,12 @@ const unreadIn = ({ tasks, notes, canvases, published }: Found): readonly string
   ].filter((says) => says !== undefined);
 
 /** What the check found: a warning, of articles that stay on the website first, what it could not read, or, with neither, that nothing uses it. */
-const CheckResult = (props: { readonly question: DeleteQuestion; readonly found: Found }) => {
+export const CheckResult = (props: {
+  readonly question: DeleteQuestion;
+  readonly found: Found;
+  /** Something else is said that it is used by, or may be. */
+  readonly isElse?: boolean;
+}) => {
   const uses = usesIn(props.question, props.found);
   const unread = unreadIn(props.found);
   return (
@@ -164,7 +169,7 @@ const CheckResult = (props: { readonly question: DeleteQuestion; readonly found:
           {says}
         </p>
       ))}
-      {uses.length === 0 && unread.length === 0 && (
+      {uses.length === 0 && unread.length === 0 && props.isElse !== true && (
         <span className="visually-hidden">{props.question.notUsed}</span>
       )}
     </>

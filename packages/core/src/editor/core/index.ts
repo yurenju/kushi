@@ -31,6 +31,12 @@ export {
   imagePlaceAt,
 } from "./image-links.ts";
 export { boundaries } from "./graphemes.ts";
+export {
+  type EmbedPlace,
+  imageEmbedsOn,
+  type RemovedImage,
+  withoutImage,
+} from "./image-removal.ts";
 export { createKeptHistories, type KeptHistories } from "./kept-histories.ts";
 export {
   type NoteText,
@@ -177,6 +183,7 @@ export {
   STEP_PAUSE_MS,
   UNDO_STEP_LIMIT,
   undo,
+  type RemovalStep,
 } from "./history.ts";
 export {
   canvasMoveOf,

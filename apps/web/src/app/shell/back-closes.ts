@@ -200,9 +200,12 @@ export const useBackCloses = (
   open = true,
   /** As `BackCloses.opened` takes it. */
   stays = false,
+  /** In any layout: for what a phone has over its whole screen, which may be turned. */
+  always = false,
 ): void => {
   const { backCloses } = useRouteContext({ from: "__root__" });
-  const closable = usePhoneLayout() && open;
+  const inPhoneLayout = usePhoneLayout();
+  const closable = (inPhoneLayout || always) && open;
   const onBack = useEffectEvent(close);
   useLayoutEffect(
     () => (closable ? backCloses.opened(() => onBack(), { stays }) : undefined),

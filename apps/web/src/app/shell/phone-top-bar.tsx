@@ -2,9 +2,11 @@ import { useRouteContext } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { nameOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import { taskShownIn, useOpening, usePaneItem } from "../panes/panes.tsx";
+import { trashedShownIn } from "../panes/trash-item.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { BackIcon, FolderIcon } from "../icons.tsx";
 import { useTaskBack } from "../tasks/task-back.ts";
+import { useTrashBack } from "../trash/trash-back.ts";
 import { FolderPageTitle } from "../vault/folder-page.tsx";
 import { useShownPath } from "../vault/moves.ts";
 import { useVault } from "../vault/vault-context.ts";
@@ -76,7 +78,7 @@ export const WritingTopBar = (props: { readonly onDone: () => void }) => (
 /**
  * The start of a pane's top bar in the phone layout, up to the sync status: ‹
  * and, in the middle, where the page is. ‹ leads up to the list, or a folder,
- * but from the page of a task (任務內頁) back to where that was opened.
+ * but from the page of a task (任務內頁) or of a deleted file back to where that was opened.
  */
 export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const { page } = props;
@@ -84,8 +86,11 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const shownPath = useShownPath();
   const opening = useOpening();
   const { listEntry } = useRouteContext({ from: "__root__" });
-  const task = taskShownIn(usePaneItem());
+  const paneItem = usePaneItem();
+  const task = taskShownIn(paneItem);
   const goBack = useTaskBack();
+  const isInTrash = trashedShownIn(paneItem) !== undefined;
+  const goToTrash = useTrashBack();
   const goUp = page.kind === "folder" ? page.goUp : undefined;
   return (
     <>
@@ -95,13 +100,19 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
         type="button"
         className="top-bar-button"
         aria-label={t(
-          task !== undefined
+          task !== undefined || isInTrash
             ? sidebarMessages.back
             : goUp === undefined
               ? sidebarMessages.backToList
               : sidebarMessages.upOneFolder,
         )}
-        onClick={task === undefined ? (goUp ?? listEntry.goToList) : () => goBack(task)}
+        onClick={
+          task !== undefined
+            ? () => goBack(task)
+            : isInTrash
+              ? goToTrash
+              : (goUp ?? listEntry.goToList)
+        }
       >
         <BackIcon />
       </button>

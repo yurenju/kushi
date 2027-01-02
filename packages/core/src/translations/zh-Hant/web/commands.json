@@ -214,5 +214,9 @@
   "unpublishArticle": {
     "from": "Unpublish…",
     "text": "取消發布…"
+  },
+  "trash": {
+    "from": "Trash",
+    "text": "垃圾桶"
   }
 }

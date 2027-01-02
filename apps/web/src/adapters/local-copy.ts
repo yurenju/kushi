@@ -1866,6 +1866,19 @@ export const localCopyAdapter = (
         };
       },
       activity: (query) => server.activity(query),
+      trash: {
+        list: async () => {
+          await Promise.allSettled(writing);
+          // Until everything is down for the first time, which can take long, what is deleted is not waited for.
+          if (!downloading) await syncChanged("trash");
+          return server.trash();
+        },
+        read: server.readTrashed,
+        restore: (id) => server.restoreTrashed(id, { rename: true }),
+        settle: async () => {
+          if (!downloading) await sync("trash");
+        },
+      },
       report: (event) => void reportsKept.report(event),
       watchMoves: (listener) => {
         moveListeners.add(listener);

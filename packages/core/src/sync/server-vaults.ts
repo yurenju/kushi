@@ -2,7 +2,6 @@
 // one and restoring it (ADR 0030). What is in one goes through
 // ./http-server-vault.ts.
 import { isRecord } from "../lib/record/index.ts";
-import { KEPT_MS } from "./history.ts";
 
 /** A vault on a server. */
 export type VaultSummary = { readonly id: string; readonly name: string };
@@ -38,9 +37,6 @@ export type VaultContents = {
   /** The notes that say they are published (發布). */
   readonly published: number;
 };
-
-/** When a vault deleted at `deletedAt` is deleted for good. */
-export const deletedForGoodAt = (deletedAt: number): number => deletedAt + KEPT_MS;
 
 const vaultIn = (value: unknown): VaultSummary | undefined =>
   isRecord(value) && typeof value["id"] === "string" && typeof value["name"] === "string"

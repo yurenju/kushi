@@ -35,8 +35,11 @@ export type PaneItem = (
       readonly month: string;
     }
   | {
-      /** `start`: nothing is chosen yet. `notFound`: an address of nothing in Kushi. */
-      readonly kind: "tasks" | "settings" | "activity" | "start" | "notFound";
+      /**
+       * `start`: nothing is chosen yet. `notFound`: an address of nothing in Kushi.
+       * The deleted file seen in the trash (垃圾桶) is a param (`file`), by its ID.
+       */
+      readonly kind: "tasks" | "settings" | "activity" | "trash" | "start" | "notFound";
     }
 ) & { readonly params?: ItemParams };
 
@@ -59,6 +62,7 @@ const nameOfItem = (item: PaneItem): string => {
     case "tasks":
     case "settings":
     case "activity":
+    case "trash":
     case "start":
     case "notFound":
       return "";

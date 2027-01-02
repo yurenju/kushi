@@ -23,6 +23,8 @@ export type RemoteView = {
   readonly online: boolean;
   /** Why the server takes no request of this device, where it does not. */
   readonly trouble?: LastingTrouble;
+  /** Whether its server can do what the trash page (垃圾桶) needs; absent while that is not known. */
+  readonly hasTrashPage?: boolean;
   /** How many changes wait to be sent. */
   readonly pending: number;
   readonly syncing: boolean;
@@ -70,9 +72,11 @@ export const remoteViewOf = (vault: Vault): RemoteView | undefined => {
   const unsynced = remote.unsynced?.();
   const retryAt = remote.retryAt?.();
   const trouble = remote.trouble?.();
+  const hasTrashPage = remote.hasTrashPage?.();
   return {
     online: remote.online(),
     ...(trouble === undefined ? {} : { trouble }),
+    ...(hasTrashPage === undefined ? {} : { hasTrashPage }),
     pending: remote.pending(),
     syncing: remote.syncing(),
     transferring: remote.transferring(),
@@ -112,6 +116,7 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
       : [
           remote.online(),
           remote.trouble?.(),
+          remote.hasTrashPage?.(),
           remote.pending(),
           remote.syncing(),
           remote.transferring(),

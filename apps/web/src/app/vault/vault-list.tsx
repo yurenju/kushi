@@ -9,7 +9,8 @@ import type {
 } from "../../adapters/vault-source.ts";
 import { match, unreachable } from "@kushi/core/lib/result/index.ts";
 import type { LocalCopyRecord } from "../../adapters/local-copy-memory.ts";
-import { type DeletedVault, deletedForGoodAt } from "@kushi/core/sync/server-vaults.ts";
+import { daysLeft } from "@kushi/core/sync/history.ts";
+import type { DeletedVault } from "@kushi/core/sync/server-vaults.ts";
 import { CloseIcon, DeleteIcon, OfflineIcon, OpenIcon } from "../menu-icons.tsx";
 import { type ActionItem, ItemsMenuButton } from "../shell/menu-button.tsx";
 import { MoreIcon } from "../icons.tsx";
@@ -407,11 +408,9 @@ const Row = (props: {
   );
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /** How long a vault deleted at `deletedAt` can still be restored, at `now`. */
 const daysLeftText = (deletedAt: number, now = Date.now()): string => {
-  const left = Math.ceil((deletedForGoodAt(deletedAt) - now) / DAY_MS);
+  const left = daysLeft(deletedAt, now);
   return left > 1
     ? t(deletedVaultsMessages.daysLeft, { count: left })
     : t(deletedVaultsMessages.lastDay);

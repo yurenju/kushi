@@ -214,5 +214,9 @@
   "unpublishArticle": {
     "from": "Unpublish…",
     "text": "公開を取り消す…"
+  },
+  "trash": {
+    "from": "Trash",
+    "text": "ゴミ箱"
   }
 }

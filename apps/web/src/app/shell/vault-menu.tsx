@@ -17,7 +17,7 @@ export const VaultMenu = (props: {
 }) => {
   return (
     <MenuButton
-      commands={[["activityLog", "switchVault"], ["markProblem"], ["settings"]]}
+      commands={[["activityLog", "trash", "switchVault"], ["markProblem"], ["settings"]]}
       actions={props.actions}
       className="vault-menu-button"
       menuClassName="vault-menu"

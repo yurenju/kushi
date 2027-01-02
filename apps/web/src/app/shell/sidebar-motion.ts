@@ -7,7 +7,7 @@ const MOVING_ATTRIBUTE = "data-sidebar-moves";
 
 /** What the text of a page is in, centred: the page moves with it. */
 const COLUMN =
-  ":is(.note-name-column, .kushi-editor, .task-page, .settings-page, .activity-log, .main-hint)";
+  ":is(.note-name-column, .kushi-editor, .task-page, .settings-page, .activity-log, .trash-page, .main-hint)";
 
 /** The animations under way in each shell. */
 const underWay = new WeakMap<HTMLElement, readonly Animation[]>();

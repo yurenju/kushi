@@ -13,11 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TasksRouteImport } from './routes/tasks'
+import { Route as TrashRouteImport } from './routes/trash'
 import { Route as DayDayRouteImport } from './routes/day.$day'
 import { Route as FSplatRouteImport } from './routes/f.$'
 import { Route as MonthMonthRouteImport } from './routes/month.$month'
 import { Route as NSplatRouteImport } from './routes/n.$'
 import { Route as TasksTaskRouteImport } from './routes/tasks_.$task'
+import { Route as TrashIdRouteImport } from './routes/trash_.$id'
 import { Route as WeekDayRouteImport } from './routes/week.$day'
 
 const IndexRoute = IndexRouteImport.update({
@@ -38,6 +40,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const TasksRoute = TasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrashRoute = TrashRouteImport.update({
+  id: '/trash',
+  path: '/trash',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DayDayRoute = DayDayRouteImport.update({
@@ -65,6 +72,11 @@ const TasksTaskRoute = TasksTaskRouteImport.update({
   path: '/tasks/$task',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrashIdRoute = TrashIdRouteImport.update({
+  id: '/trash_/$id',
+  path: '/trash/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WeekDayRoute = WeekDayRouteImport.update({
   id: '/week/$day',
   path: '/week/$day',
@@ -76,11 +88,13 @@ export interface FileRoutesByFullPath {
   '/activity': typeof ActivityRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
+  '/trash': typeof TrashRoute
   '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
   '/month/$month': typeof MonthMonthRoute
   '/n/$': typeof NSplatRoute
   '/tasks/$task': typeof TasksTaskRoute
+  '/trash/$id': typeof TrashIdRoute
   '/week/$day': typeof WeekDayRoute
 }
 export interface FileRoutesByTo {
@@ -88,11 +102,13 @@ export interface FileRoutesByTo {
   '/activity': typeof ActivityRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
+  '/trash': typeof TrashRoute
   '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
   '/month/$month': typeof MonthMonthRoute
   '/n/$': typeof NSplatRoute
   '/tasks/$task': typeof TasksTaskRoute
+  '/trash/$id': typeof TrashIdRoute
   '/week/$day': typeof WeekDayRoute
 }
 export interface FileRoutesById {
@@ -101,11 +117,13 @@ export interface FileRoutesById {
   '/activity': typeof ActivityRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRoute
+  '/trash': typeof TrashRoute
   '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
   '/month/$month': typeof MonthMonthRoute
   '/n/$': typeof NSplatRoute
   '/tasks_/$task': typeof TasksTaskRoute
+  '/trash_/$id': typeof TrashIdRoute
   '/week/$day': typeof WeekDayRoute
 }
 export interface FileRouteTypes {
@@ -115,11 +133,13 @@ export interface FileRouteTypes {
     | '/activity'
     | '/settings'
     | '/tasks'
+    | '/trash'
     | '/day/$day'
     | '/f/$'
     | '/month/$month'
     | '/n/$'
     | '/tasks/$task'
+    | '/trash/$id'
     | '/week/$day'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -127,11 +147,13 @@ export interface FileRouteTypes {
     | '/activity'
     | '/settings'
     | '/tasks'
+    | '/trash'
     | '/day/$day'
     | '/f/$'
     | '/month/$month'
     | '/n/$'
     | '/tasks/$task'
+    | '/trash/$id'
     | '/week/$day'
   id:
     | '__root__'
@@ -139,11 +161,13 @@ export interface FileRouteTypes {
     | '/activity'
     | '/settings'
     | '/tasks'
+    | '/trash'
     | '/day/$day'
     | '/f/$'
     | '/month/$month'
     | '/n/$'
     | '/tasks_/$task'
+    | '/trash_/$id'
     | '/week/$day'
   fileRoutesById: FileRoutesById
 }
@@ -152,11 +176,13 @@ export interface RootRouteChildren {
   ActivityRoute: typeof ActivityRoute
   SettingsRoute: typeof SettingsRoute
   TasksRoute: typeof TasksRoute
+  TrashRoute: typeof TrashRoute
   DayDayRoute: typeof DayDayRoute
   FSplatRoute: typeof FSplatRoute
   MonthMonthRoute: typeof MonthMonthRoute
   NSplatRoute: typeof NSplatRoute
   TasksTaskRoute: typeof TasksTaskRoute
+  TrashIdRoute: typeof TrashIdRoute
   WeekDayRoute: typeof WeekDayRoute
 }
 
@@ -188,6 +214,13 @@ declare module '@tanstack/react-router' {
       path: '/tasks'
       fullPath: '/tasks'
       preLoaderRoute: typeof TasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trash': {
+      id: '/trash'
+      path: '/trash'
+      fullPath: '/trash'
+      preLoaderRoute: typeof TrashRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/day/$day': {
@@ -225,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksTaskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/trash_/$id': {
+      id: '/trash_/$id'
+      path: '/trash/$id'
+      fullPath: '/trash/$id'
+      preLoaderRoute: typeof TrashIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/week/$day': {
       id: '/week/$day'
       path: '/week/$day'
@@ -240,11 +280,13 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityRoute: ActivityRoute,
   SettingsRoute: SettingsRoute,
   TasksRoute: TasksRoute,
+  TrashRoute: TrashRoute,
   DayDayRoute: DayDayRoute,
   FSplatRoute: FSplatRoute,
   MonthMonthRoute: MonthMonthRoute,
   NSplatRoute: NSplatRoute,
   TasksTaskRoute: TasksTaskRoute,
+  TrashIdRoute: TrashIdRoute,
   WeekDayRoute: WeekDayRoute,
 }
 export const routeTree = rootRouteImport

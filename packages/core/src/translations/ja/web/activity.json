@@ -125,8 +125,8 @@
     "text": "フォルダ {path} を削除しました"
   },
   "inTrash": {
-    "from": "In the trash. It can be restored within 30 days.",
-    "text": "ゴミ箱にあります。30 日以内なら復元できます。"
+    "from": "In {trash}. It can be restored within 30 days.",
+    "text": "{trash}にあります。30 日以内なら復元できます。"
   },
   "renamedFile": {
     "from": "Renamed {from} to {to}",
@@ -416,5 +416,9 @@
     "text": {
       "other": "ファイル {count} 件をインポート、未インポート {left} 件"
     }
+  },
+  "trash": {
+    "from": "the trash",
+    "text": "ゴミ箱"
   }
 }

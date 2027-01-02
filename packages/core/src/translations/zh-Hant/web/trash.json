@@ -1,0 +1,230 @@
+{
+  "title": {
+    "from": "Trash",
+    "text": "垃圾桶"
+  },
+  "intro": {
+    "from": "Files deleted from “{vault}” stay for 30 days, then they are deleted for good.",
+    "text": "「{vault}」裡刪除的檔案，留 30 天，之後永久刪除。"
+  },
+  "loading": {
+    "from": "Loading…",
+    "text": "載入中…"
+  },
+  "empty": {
+    "from": "The trash is empty.",
+    "text": "垃圾桶是空的。"
+  },
+  "offline": {
+    "from": "The trash cannot be shown offline, because deleted files are only on the server.",
+    "text": "離線時看不到垃圾桶，因為刪除的檔案只存在伺服器上。"
+  },
+  "failed": {
+    "from": "The trash could not be loaded.",
+    "text": "無法載入垃圾桶。"
+  },
+  "blank": {
+    "from": "Blank note",
+    "text": "空白的筆記"
+  },
+  "topFolder": {
+    "from": "Top of the vault",
+    "text": "最上層"
+  },
+  "deletedAt": {
+    "from": "Deleted {time}",
+    "text": "{time} 刪除"
+  },
+  "daysLeft": {
+    "from": {
+      "one": "{count} day left",
+      "other": "{count} days left"
+    },
+    "text": {
+      "other": "剩 {count} 天"
+    }
+  },
+  "lastDay": {
+    "from": "Less than a day left",
+    "text": "剩不到一天"
+  },
+  "restore": {
+    "from": "Restore",
+    "text": "還原"
+  },
+  "restoring": {
+    "from": "Restoring…",
+    "text": "還原中…"
+  },
+  "restoreNamed": {
+    "from": "Restore “{name}”",
+    "text": "還原「{name}」"
+  },
+  "cannotRestoreOffline": {
+    "from": "Files cannot be restored offline.",
+    "text": "離線時不能還原。"
+  },
+  "select": {
+    "from": "Select",
+    "text": "選取"
+  },
+  "stopSelecting": {
+    "from": "Stop selecting",
+    "text": "取消選取"
+  },
+  "selectAll": {
+    "from": "Select all",
+    "text": "全選"
+  },
+  "selected": {
+    "from": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "text": {
+      "other": "選了 {count} 個"
+    }
+  },
+  "selection": {
+    "from": "Selected files",
+    "text": "選取的檔案"
+  },
+  "fileDeleted": {
+    "from": "Deleted from “{folder}” on {date} at {time}. {left}",
+    "text": "{date} {time} 從「{folder}」刪除，{left}"
+  },
+  "fileDeletedAtTop": {
+    "from": "Deleted from the top of the vault on {date} at {time}. {left}",
+    "text": "{date} {time} 從最上層刪除，{left}"
+  },
+  "fileDaysLeft": {
+    "from": {
+      "one": "{count} day left.",
+      "other": "{count} days left."
+    },
+    "text": {
+      "other": "剩 {count} 天。"
+    }
+  },
+  "fileLastDay": {
+    "from": "Less than a day left.",
+    "text": "剩不到一天。"
+  },
+  "loadingFile": {
+    "from": "Loading…",
+    "text": "載入中…"
+  },
+  "fileFailed": {
+    "from": "The file could not be loaded.",
+    "text": "無法載入這個檔案。"
+  },
+  "canvasNotShown": {
+    "from": "A canvas can only be opened once it is restored.",
+    "text": "Canvas 要還原之後才能看。"
+  },
+  "fileNotShown": {
+    "from": "This file can only be opened once it is restored.",
+    "text": "這種檔案要還原之後才能打開。"
+  },
+  "imageBroken": {
+    "from": "This image cannot be displayed.",
+    "text": "無法顯示這張圖片。"
+  },
+  "gone": {
+    "from": "This file is no longer in the trash. It was restored, or its 30 days are over.",
+    "text": "這個檔案已經不在垃圾桶裡，可能已經還原，或超過了 30 天。"
+  },
+  "backToTrash": {
+    "from": "Back to the trash",
+    "text": "回到垃圾桶"
+  },
+  "restored": {
+    "from": "Restored “{name}” to “{folder}”.",
+    "text": "已還原「{name}」到「{folder}」。"
+  },
+  "restoredToTop": {
+    "from": "Restored “{name}” to the top of the vault.",
+    "text": "已還原「{name}」到最上層。"
+  },
+  "restoredAs": {
+    "from": "Restored as “{name}”, because “{folder}” already has “{taken}”.",
+    "text": "已還原成「{name}」，因為「{folder}」裡已經有「{taken}」。"
+  },
+  "restoredAsAtTop": {
+    "from": "Restored as “{name}”, because the top of the vault already has “{taken}”.",
+    "text": "已還原成「{name}」，因為最上層已經有「{taken}」。"
+  },
+  "open": {
+    "from": "Open",
+    "text": "打開"
+  },
+  "restoredMany": {
+    "from": {
+      "one": "Restored {count} file.",
+      "other": "Restored {count} files."
+    },
+    "text": {
+      "other": "已還原 {count} 個檔案。"
+    }
+  },
+  "renamed": {
+    "from": "“{path}” already exists, so the restored file is “{name}”.",
+    "text": "已經有「{path}」，所以還原的檔案叫「{name}」。"
+  },
+  "noneRestored": {
+    "from": "No files were restored.",
+    "text": "沒有還原任何檔案。"
+  },
+  "notRestoredOffline": {
+    "from": "“{name}” was not restored, because Kushi is offline.",
+    "text": "離線了，所以沒有還原「{name}」。"
+  },
+  "notRestoredFailed": {
+    "from": "“{name}” could not be restored. Try again.",
+    "text": "無法還原「{name}」，請再試一次。"
+  },
+  "notRestoredGone": {
+    "from": "“{name}” is no longer in the trash. It was restored, or its 30 days are over.",
+    "text": "「{name}」已經不在垃圾桶裡，可能已經還原，或超過了 30 天。"
+  },
+  "notRestoredFolderTaken": {
+    "from": "“{name}” was not restored and is still in the trash, because there is now a file where “{folder}” was.",
+    "text": "沒有還原「{name}」，它還在垃圾桶裡，因為原本的目錄「{folder}」的位置現在是一個檔案。"
+  },
+  "manyOffline": {
+    "from": {
+      "one": "{count} was not restored, because Kushi is offline.",
+      "other": "{count} were not restored, because Kushi is offline."
+    },
+    "text": {
+      "other": "離線了，有 {count} 個沒有還原。"
+    }
+  },
+  "manyFailed": {
+    "from": {
+      "one": "{count} could not be restored.",
+      "other": "{count} could not be restored."
+    },
+    "text": {
+      "other": "有 {count} 個無法還原。"
+    }
+  },
+  "manyGone": {
+    "from": {
+      "one": "{count} is no longer in the trash.",
+      "other": "{count} are no longer in the trash."
+    },
+    "text": {
+      "other": "有 {count} 個已經不在垃圾桶裡。"
+    }
+  },
+  "manyFolderTaken": {
+    "from": {
+      "one": "{count} was not restored, because there is now a file where its folder was.",
+      "other": "{count} were not restored, because there is now a file where their folder was."
+    },
+    "text": {
+      "other": "有 {count} 個沒有還原，因為原本目錄的位置現在是一個檔案。"
+    }
+  }
+}

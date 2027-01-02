@@ -26,6 +26,12 @@ const CANVAS_STEP_MS = 60 * 60 * 1000;
 /** How long an attachment's old versions, a canvas's (白板) and the task store's, and a deleted file in the trash, are kept. */
 export const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How many days what was deleted at `deletedAt` can still be restored for at `now`, one begun counted: 1 on the last. */
+export const daysLeft = (deletedAt: number, now: number): number =>
+  Math.max(1, Math.ceil((deletedAt + KEPT_MS - now) / DAY_MS));
+
 /** The newest history version of a file, as far as the rule below cares. */
 export type NewestVersion = {
   /** When the version started: the write that made it. */

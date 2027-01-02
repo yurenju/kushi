@@ -518,6 +518,7 @@ export const VaultShell = (props: {
     ...(readActivity === undefined
       ? {}
       : { activityLog: () => opening.open({ kind: "activity" }) }),
+    ...(remote?.hasTrashPage === true ? { trash: () => opening.open({ kind: "trash" }) } : {}),
     switchVault: props.onSwitchVault,
     markProblem: () => setMarkingProblem(true),
     settings: () => opening.open({ kind: "settings" }),

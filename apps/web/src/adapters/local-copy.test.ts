@@ -2119,6 +2119,22 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       expect(fullSyncs() - before).toBe(0);
     });
 
+    test("the server's trash lists a note just deleted here, and puts it back into the folder", async () => {
+      const { server } = pushingServer({ "日記/a.md": "甲", "b.md": "乙" });
+      const folder = await newFolder();
+      const tab = await openTab(folder, server);
+      const inTrash = tab.vault.remote.trash ?? panic("no trash");
+      await moveToTrash(tab.vault, notePath("日記/a.md"));
+
+      const listed = await inTrash.list();
+
+      expect(listed).toMatchObject({ value: [{ path: "日記/a.md", opening: "甲" }] });
+      const id = listed._tag === "Ok" ? (listed.value[0]?.id ?? "") : "";
+      expect(await inTrash.restore(id)).toMatchObject({ value: { path: "日記/a.md" } });
+      await inTrash.settle();
+      expect(await inFolder(folder, "日記/a.md")).toBe("甲");
+    });
+
     test("a note deleted here and changed on another device meanwhile comes back as it is there", async () => {
       const { memory, server, hold, release } = pushingServer({ "a.md": "甲", "b.md": "乙" });
       const folder = await newFolder();

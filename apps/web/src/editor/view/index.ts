@@ -16,10 +16,12 @@ export { isCommandKeyOnly, isCommandShiftOnly, isShortcut, platform } from "./ke
 export {
   ImageOffline,
   type ImageSource,
+  fileOfImage,
   imageLoadButtonAt,
-  imageShownAt,
+  nameShownFor,
   type ReadImageError,
 } from "./embed-images.ts";
+export { type ImageOnScreen, imageOnScreenAt } from "./image-places.ts";
 export type { NoteSource } from "./note-embeds.ts";
 export { boxLineAt, type ReadOnlyNote, readOnlyNote } from "./read-only.ts";
 export { BLANK_ATTRIBUTE } from "./blank-space.ts";

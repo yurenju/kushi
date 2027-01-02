@@ -137,7 +137,10 @@ const unreadIn = ({ tasks, notes, canvases, published }: Found): readonly string
   ].filter((says) => says !== undefined);
 
 /** What the check found: a warning, of articles that stay on the website first, what it could not read, or, with neither, that nothing uses it. */
-const CheckResult = (props: { readonly question: DeleteQuestion; readonly found: Found }) => {
+export const CheckResult = (props: {
+  readonly question: DeleteQuestion;
+  readonly found: Found;
+}) => {
   const uses = usesIn(props.question, props.found);
   const unread = unreadIn(props.found);
   return (

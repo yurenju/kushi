@@ -3,10 +3,6 @@
     "from": "Convert to WebP…",
     "text": "轉成 WebP…"
   },
-  "menu": {
-    "from": "Image",
-    "text": "圖片"
-  },
   "title": {
     "from": "Convert “{name}” to WebP?",
     "text": "把「{name}」轉成 WebP？"

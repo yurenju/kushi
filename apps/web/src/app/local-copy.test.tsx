@@ -1585,6 +1585,43 @@ describe("renaming and moving, with a folder on the computer", () => {
 
 // Files that did not sync (#219) ----------------------------------------------
 
+describe("deleting an image from a note, with a folder on the computer", () => {
+  const IMAGE = solidPng(60, 40, [60, 90, 200]);
+  const open = async () => {
+    const server = newServer({
+      日記本: { files: { "散步.md": "一\n![[海邊.png]]\n", "海邊.png": IMAGE } },
+    });
+    const device = await newDevice();
+    await signIn(server, device);
+    await syncToFolderAndSettle();
+    await userEvent.click(page.getByRole("treeitem", { name: "散步", exact: true }));
+    await expect.poll(() => document.querySelector(".kushi-figure img")).not.toBeNull();
+    await userEvent.click(document.querySelector(".kushi-figure img") ?? panic("no image"), {
+      button: "right",
+    });
+    await userEvent.click(page.getByRole("menuitem", { name: /^刪除圖片…/u }));
+    return { server, device };
+  };
+
+  test("the file goes to the trash of both the folder and the server, and undone it is back in both", async () => {
+    const { server, device } = await open();
+    const confirm = page.getByRole("dialog").getByRole("button", { name: "刪除", exact: true });
+    await expect.element(confirm).toBeEnabled();
+    await userEvent.click(confirm);
+    await expect.element(page.getByText("已刪除「海邊.png」。")).toBeVisible();
+    expect(await textAt(device.folder, "散步.md")).toBe("一\n");
+    expect(await bytesAt(device.folder, ".trash/海邊.png")).toEqual(IMAGE);
+    await expect.poll(() => textOn(server, "散步.md"), SYNCED).toBe("一\n");
+    await expect.poll(() => pathsOn(server), SYNCED).not.toContain("海邊.png");
+
+    await userEvent.click(page.getByRole("button", { name: "復原", exact: true }));
+    await expect.element(page.getByText("已還原「海邊.png」。")).toBeVisible();
+    expect(await bytesAt(device.folder, "海邊.png")).toEqual(IMAGE);
+    await expect.poll(() => pathsOn(server), SYNCED).toContain("海邊.png");
+    await expect.poll(() => textOn(server, "散步.md"), SYNCED).toBe("一\n![[海邊.png]]\n");
+  });
+});
+
 describe("converting an image to WebP, with a folder on the computer", () => {
   const JPEG = photo(640, 480);
   const convertPhoto = async () => {

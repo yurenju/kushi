@@ -60,6 +60,7 @@ import { useSaving } from "./saving-context.ts";
 import { useCapabilities, useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
 import { deletingMessages } from "./deleting.messages.ts";
+import { removingImageMessages } from "./removing-image.messages.ts";
 import { t } from "../../lib/i18n/index.ts";
 
 /** A file put in the trash, which that very file can be put back from. */
@@ -83,6 +84,8 @@ export type Trash = {
   ) => AsyncResult<InTrash, TrashFileError>;
   /** What the dialog says will happen. */
   readonly explanation: string;
+  /** What the dialog says of an image taken out of a note (刪除圖片). */
+  readonly explanationOfImage: string;
   /** What the notice says once it is done. */
   readonly done: (name: string) => string;
 };
@@ -101,6 +104,7 @@ const folderTrash = (vault: Vault): Trash => ({
       return { restore: () => restoreFromTrash(vault, inTrash, path) };
     }),
   explanation: t(deletingMessages.toVaultTrash),
+  explanationOfImage: t(removingImageMessages.toVaultTrash),
   done: (name) => t(deletingMessages.inVaultTrash, { name }),
 });
 
@@ -141,6 +145,7 @@ const serverTrash = (
       };
     }),
   explanation: t(deletingMessages.toTrash),
+  explanationOfImage: t(removingImageMessages.toTrash),
   done: (name) => t(deletingMessages.inTrash, { name }),
 });
 

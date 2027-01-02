@@ -579,6 +579,7 @@ export const mouse = {
   /** Presses and releases the left button at the point, holding `modifiers`. */
   click: (x: number, y: number, modifiers: readonly MouseModifier[] = []) =>
     commands.mouse({ type: "click", x, y, modifiers }),
+  rightClick: (x: number, y: number) => commands.mouse({ type: "click", x, y, button: "right" }),
   /**
    * Double-clicks the left button at the point. Never two `click`s: on a busy
    * machine they come too far apart to be a double click.

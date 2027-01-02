@@ -291,6 +291,7 @@ const NewFolderDialog = (props: {
             value={name}
             spellCheck={false}
             autoComplete="off"
+            data-1p-ignore
             aria-invalid={problem !== undefined}
             aria-describedby={problem === undefined ? undefined : `${ids}-problem`}
             onChange={(event) => props.onType(event.currentTarget.value)}

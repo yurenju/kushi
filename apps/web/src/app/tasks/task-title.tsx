@@ -228,6 +228,7 @@ export const TitleBox = (props: {
         rows={1}
         defaultValue={begun.text}
         autoComplete="off"
+        data-1p-ignore
         enterKeyHint="done"
         readOnly={props.readOnly}
         {...tags.boxProps}

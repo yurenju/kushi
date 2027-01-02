@@ -123,6 +123,7 @@ const TagSearch = (props: {
         aria-activedescendant={count > 0 ? tagOptionId(id, chosen) : undefined}
         placeholder={t(tagsMessages.search)}
         autoComplete="off"
+        data-1p-ignore
         enterKeyHint="done"
         value={typed}
         onChange={(event) => {

@@ -214,6 +214,22 @@ describe("the commands it finds", () => {
     expect(heading()).toBeNull();
   });
 
+  test("those run often are first of them, and after a > too, with no gap under them", async () => {
+    await openSearch(["想法.md"]);
+    await type("一");
+    await expect.poll(names).toEqual(["一週", "一個月", "建立〈一〉"]);
+    await userEvent.click(search().getByRole("option", { name: "一個月" }));
+    expect(searchIsOpen()).toBe(false);
+    await userEvent.keyboard("{ControlOrMeta>}o{/ControlOrMeta}");
+    await type("一");
+    await expect.poll(names).toEqual(["一個月", "一週", "建立〈一〉"]);
+    await userEvent.clear(searchBox());
+    await type(">");
+    await expect.poll(() => names()[0]).toBe("一個月");
+    const [often, next] = options().map(boxOf);
+    expect(next?.top).toBe(often?.bottom);
+  });
+
   test("are not in a computer's quick switcher", async () => {
     await showOnComputer();
     await openSearch();

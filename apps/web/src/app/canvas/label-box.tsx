@@ -32,6 +32,7 @@ const Box = (props: {
     // What is typed goes to the state machine, not through here.
     defaultValue: text,
     autoComplete: "off",
+    "data-1p-ignore": true,
   };
   return (
     <div ref={around} className="canvas-label-size">

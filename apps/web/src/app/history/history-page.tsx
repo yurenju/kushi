@@ -1,5 +1,5 @@
 import { Navigate, useRouteContext } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import { localDay } from "@kushi/core/core/tasks/index.ts";
 import {
@@ -39,10 +39,12 @@ import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { DifferenceView } from "./difference-view.tsx";
-import { authorOf, changeText, momentOf } from "./history-text.ts";
+import { authorOf, changeText, momentOf, momentOfVersion } from "./history-text.ts";
 import { historyMessages } from "./history.messages.ts";
+import { RestoreDialog } from "./restore-dialog.tsx";
 import { SessionList } from "./session-list.tsx";
 import { useComparison } from "./use-comparison.ts";
+import { useRestoreVersion } from "./use-restore-version.ts";
 import "../styles/history.css";
 
 /**
@@ -112,8 +114,47 @@ const ListHeading = (props: { readonly path: NotePath }) => {
   );
 };
 
+/** 還原成這一版, which asks first: the whole note as `version` was. Once done the note is open in its place. */
+const useRestoring = (
+  server: ServerHistory,
+  history: ChangeHistory,
+  path: NotePath,
+  version: HistoryVersion,
+  newest: HistoryVersion | undefined,
+) => {
+  const opening = useOpening();
+  const restore = useRestoreVersion(server, history, path);
+  /** What is asked about, and the newest as it was asked: what comes while it asks is not replaced. */
+  const [asks, setAsks] = useState<
+    { readonly version: HistoryVersion; readonly newest: HistoryVersion } | undefined
+  >(undefined);
+  const [isBusy, setIsBusy] = useState(false);
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+  const run = async () => {
+    if (asks === undefined) return;
+    setIsBusy(true);
+    const isRestored = await restore(asks.version, asks.newest);
+    // Another page may be open here by now.
+    if (!isHere.current) return;
+    setIsBusy(false);
+    if (isRestored) opening.turnInto({ kind: "file", path });
+  };
+  const ask = () => {
+    if (newest !== undefined) setAsks({ version, newest });
+  };
+  return { isBusy, asked: asks?.version, ask, closed: () => setAsks(undefined), run };
+};
+
 /** What one writing session, or one version, changed. */
 const Change = (props: {
+  readonly path: NotePath;
+  readonly server: ServerHistory;
   readonly history: ChangeHistory;
   readonly versions: readonly HistoryVersion[];
   readonly chosen: WritingSession;
@@ -121,10 +162,13 @@ const Change = (props: {
   readonly onCompare: (against: "before" | "now") => void;
   readonly online: boolean;
 }) => {
-  const { history, versions, chosen, online } = props;
+  const { path, server, history, versions, chosen, online } = props;
+  const why = useId();
+  const restoring = useRestoring(server, history, path, chosen.newest, versions[0]);
   const { clock } = useRouteContext({ from: "__root__" });
   const heading = useHeadingFocus<HTMLHeadingElement>();
   const [attempt, setAttempt] = useState(0);
+  const { asked } = restoring;
   const isNewest = chosen.newest.id === versions[0]?.id;
   // The newest is how the note is now.
   const against = isNewest ? "before" : props.against;
@@ -139,7 +183,22 @@ const Change = (props: {
   return (
     <article className="history-change">
       <header className="history-header">
-        <h1 ref={heading}>{momentOf(chosen, localDay(clock.now()))}</h1>
+        <div className="history-moment">
+          <h1 ref={heading}>{momentOf(chosen, localDay(clock.now()))}</h1>
+          {!isNewest && (
+            <button
+              type="button"
+              className="button"
+              aria-describedby={online ? undefined : why}
+              aria-disabled={!online || restoring.isBusy}
+              onClick={() => {
+                if (online && !restoring.isBusy) restoring.ask();
+              }}
+            >
+              {t(restoring.isBusy ? historyMessages.restoring : historyMessages.restore)}
+            </button>
+          )}
+        </div>
         <p role="status">
           {change === undefined
             ? authorOf(chosen)
@@ -148,7 +207,15 @@ const Change = (props: {
                 change,
               })}
         </p>
+        {!isNewest && !online && <p id={why}>{t(historyMessages.cannotRestoreOffline)}</p>}
       </header>
+      {asked !== undefined && (
+        <RestoreDialog
+          moment={momentOfVersion(asked, localDay(clock.now()))}
+          onRestore={() => void restoring.run()}
+          onClose={restoring.closed}
+        />
+      )}
       {!isNewest && (
         <div className="joined-buttons" role="group" aria-label={t(historyMessages.compare)}>
           {choice("before", t(historyMessages.withBefore))}
@@ -263,6 +330,8 @@ const NoteHistory = (props: {
             </div>
           ) : (
             <Change
+              path={path}
+              server={props.server}
               history={history}
               versions={versions}
               chosen={chosen}

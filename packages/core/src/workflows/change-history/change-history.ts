@@ -37,7 +37,9 @@ export type ChangeHistory = {
 /** How many versions are read at a time: a list full of them is soon done, the server not flooded. */
 const AT_A_TIME = 6;
 
-const troubleOf = (error: RequestError | { readonly _tag: "FileNotFound" }): HistoryTrouble =>
+export const troubleOf = (
+  error: RequestError | { readonly _tag: "FileNotFound" },
+): HistoryTrouble =>
   error._tag === "FileNotFound"
     ? "gone"
     : error._tag === "ServerUnreachable"

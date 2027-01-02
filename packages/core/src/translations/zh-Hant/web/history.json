@@ -156,5 +156,81 @@
   "sayEnd": {
     "from": "”",
     "text": "」"
+  },
+  "restore": {
+    "from": "Restore this version",
+    "text": "還原成這一版"
+  },
+  "restoring": {
+    "from": "Restoring…",
+    "text": "還原中…"
+  },
+  "cannotRestoreOffline": {
+    "from": "A version cannot be restored offline.",
+    "text": "離線時不能還原。"
+  },
+  "restoreTitle": {
+    "from": "Restore the note to how it was on {moment}?",
+    "text": "還原成 {moment} 的內容？"
+  },
+  "restoreText": {
+    "from": "The whole note will be as it was then, without anything written since. What it says now stays in the change history, so you can go back to it later.",
+    "text": "整篇筆記會換成那時的樣子，後來寫的都不在裡面。現在的內容會留在修改紀錄，之後可以再換回來。"
+  },
+  "restoreNow": {
+    "from": "Restore",
+    "text": "還原"
+  },
+  "restored": {
+    "from": "Restored “{name}” to how it was on {moment}.",
+    "text": "「{name}」已還原成 {moment} 的內容。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "notRestoredChanged": {
+    "from": "“{name}” was not restored, because it was changed just now. See what changed, then restore it if you still want to.",
+    "text": "「{name}」沒有還原，因為剛剛又有人改過。先看看改了什麼，還是要的話再還原一次。"
+  },
+  "notRestoredOffline": {
+    "from": "“{name}” was not restored, because Kushi is offline.",
+    "text": "「{name}」沒有還原，因為離線中。"
+  },
+  "notRestoredFailed": {
+    "from": "“{name}” could not be restored. Try again.",
+    "text": "「{name}」沒辦法還原，請再試一次。"
+  },
+  "notRestoredGone": {
+    "from": "“{name}” was not restored, because the note or that version is no longer there.",
+    "text": "「{name}」沒有還原，因為筆記或那一版已經不在了。"
+  },
+  "undoing": {
+    "from": "Undoing the restore of “{name}”…",
+    "text": "正在復原「{name}」…"
+  },
+  "undone": {
+    "from": "“{name}” is back to what it was before.",
+    "text": "「{name}」已回到還原之前的內容。"
+  },
+  "notUndoneChanged": {
+    "from": "“{name}” was left as it is, because it was changed after it was restored. What it said before is in its change history.",
+    "text": "「{name}」沒有復原，因為還原之後又改過了。還原之前的內容在修改紀錄裡。"
+  },
+  "openHistory": {
+    "from": "Change history",
+    "text": "修改紀錄"
+  },
+  "notUndoneOffline": {
+    "from": "“{name}” was not changed back, because Kushi is offline.",
+    "text": "「{name}」沒有復原，因為離線中。"
+  },
+  "notUndoneFailed": {
+    "from": "“{name}” could not be changed back.",
+    "text": "「{name}」沒辦法復原。"
+  },
+  "notUndoneGone": {
+    "from": "“{name}” was not changed back, because the note is no longer where it was.",
+    "text": "「{name}」沒有復原，因為筆記已經不在原來的位置。"
   }
 }

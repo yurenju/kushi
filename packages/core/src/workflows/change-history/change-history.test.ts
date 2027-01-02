@@ -5,6 +5,7 @@ import { decodeUtf8, encodeUtf8 } from "../../lib/utf8/index.ts";
 import { createMemoryServerVault, ServerUnreachable } from "../../sync/index.ts";
 import { restoreOver, type ServerHistory } from "../../sync/server-history.ts";
 import { createChangeHistory } from "./change-history.ts";
+import { restoreVersion } from "./restore-version.ts";
 
 const NOTE = notePath("檸檬樹.md");
 const MINUTE = 60 * 1000;
@@ -59,6 +60,7 @@ const historyOf = async (...texts: readonly string[]) => {
   return {
     server,
     save,
+    asked: history,
     history: createChangeHistory(history, NOTE),
     setReached: (is: boolean) => {
       reached = is;
@@ -169,5 +171,55 @@ describe("the change history of a note (修改紀錄)", () => {
     await history.refresh();
 
     expect(history.state()).toMatchObject({ versions: undefined, trouble: "gone" });
+  });
+});
+
+describe("restoring a version (還原)", () => {
+  /** Restores the version at `index` of the list read. */
+  const restoring = (opened: Awaited<ReturnType<typeof historyOf>>, index: number) =>
+    restoreVersion(opened.asked, NOTE, versionAt(opened, index).id, versionAt(opened, 0).hash);
+
+  test("makes it the content, and can be undone with the version before it", async () => {
+    const opened = await historyOf("一", "二", "三");
+    await opened.history.refresh();
+    const before = versionAt(opened, 0);
+
+    const restored = await restoring(opened, 2);
+    if (restored._tag !== "Restored") return panic("expected Restored", restored);
+    expect(await opened.text()).toBe("一");
+
+    expect(await restoreVersion(opened.asked, NOTE, before.id, restored.hash)).toMatchObject({
+      _tag: "Restored",
+    });
+    expect(await opened.text()).toBe("三");
+    await opened.history.refresh();
+    expect(opened.history.state().versions).toHaveLength(5);
+    return undefined;
+  });
+
+  test("leaves what was written since the list was read", async () => {
+    const opened = await historyOf("一", "二");
+    await opened.history.refresh();
+    await opened.save("別台寫的", opened.server.asDevice("other"));
+    expect(await restoring(opened, 1)).toEqual({ _tag: "Changed" });
+    expect(await opened.text()).toBe("別台寫的");
+  });
+
+  test("keeps what was typed here and not sent yet: that is there, and a version", async () => {
+    const opened = await historyOf("一", "二");
+    await opened.history.refresh();
+    opened.setUnsent("剛打的");
+    expect(await restoring(opened, 1)).toEqual({ _tag: "Changed" });
+    expect(await opened.text()).toBe("剛打的");
+  });
+
+  test("says why it could not", async () => {
+    const opened = await historyOf("一", "二");
+    await opened.history.refresh();
+    opened.setReached(false);
+    expect(await restoring(opened, 1)).toEqual({ _tag: "NotRestored", trouble: "offline" });
+    opened.setReached(true);
+    must(await opened.server.deleteFile(NOTE, must(await opened.server.read(NOTE)).version));
+    expect(await restoring(opened, 1)).toEqual({ _tag: "NotRestored", trouble: "gone" });
   });
 });

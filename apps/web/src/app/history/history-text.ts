@@ -1,6 +1,7 @@
 /** How the change history (修改紀錄) writes a writing session: when, by whom, and how much changed. */
 import { type Difference, differs } from "@kushi/core/core/differences/index.ts";
 import { type Day, localDay } from "@kushi/core/core/tasks/index.ts";
+import type { HistoryVersion } from "@kushi/core/sync/protocol.ts";
 import type { WritingSession } from "@kushi/core/workflows/change-history/writing-sessions.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { actorLabel } from "../activity/activity-view.ts";
@@ -19,6 +20,13 @@ export const momentOf = (session: WritingSession, today: Day): string =>
   t(historyMessages.moment, {
     date: longDate(localDay(new Date(session.newest.savedAt)), today),
     time: timesOf(session),
+  });
+
+/** When `version` was saved: 「1 月 1 日 15:13」. */
+export const momentOfVersion = ({ savedAt }: HistoryVersion, today: Day): string =>
+  t(historyMessages.moment, {
+    date: longDate(localDay(new Date(savedAt)), today),
+    time: timeOfDay(new Date(savedAt)),
   });
 
 /** Who wrote `session`, named as the activity log (活動紀錄) names them. */

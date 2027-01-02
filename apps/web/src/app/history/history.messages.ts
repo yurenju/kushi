@@ -120,4 +120,72 @@ export const historyMessages = defineMessages("history", {
     en: "deleted “",
   },
   sayEnd: { about: "Said by a screen reader only, after those words", en: "”" },
+  restore: {
+    about:
+      "Button over a change: makes the whole note as it was at the end of that time of writing",
+    en: "Restore this version",
+  },
+  restoring: { about: "On that button, while it goes on", en: "Restoring…" },
+  cannotRestoreOffline: {
+    about: "Why that button is off",
+    en: "A version cannot be restored offline.",
+  },
+  restoreTitle: {
+    about: "Title of the dialog that button opens. {moment}: as “January 1, 15:13”",
+    en: "Restore the note to how it was on {moment}?",
+  },
+  restoreText: {
+    about: "Text of that dialog",
+    en: "The whole note will be as it was then, without anything written since. What it says now stays in the change history, so you can go back to it later.",
+  },
+  restoreNow: { about: "Button of that dialog", en: "Restore" },
+  restored: {
+    about: "Notice once it was restored. {name}: the note; {moment}: as “January 1, 15:13”",
+    en: "Restored “{name}” to how it was on {moment}.",
+  },
+  undo: { about: "Button of that notice: brings back what the note said before", en: "Undo" },
+  notRestoredChanged: {
+    about: "Notice. {name}: the note. The list and the change on the page are read again",
+    en: "“{name}” was not restored, because it was changed just now. See what changed, then restore it if you still want to.",
+  },
+  notRestoredOffline: {
+    about: "Notice. {name}: the note",
+    en: "“{name}” was not restored, because Kushi is offline.",
+  },
+  notRestoredFailed: {
+    about: "Notice when the server failed. {name}: the note",
+    en: "“{name}” could not be restored. Try again.",
+  },
+  notRestoredGone: {
+    about: "Notice. {name}: the note",
+    en: "“{name}” was not restored, because the note or that version is no longer there.",
+  },
+  undoing: {
+    about: "Notice while that is undone. {name}: the note",
+    en: "Undoing the restore of “{name}”…",
+  },
+  undone: {
+    about: "Notice once it is. {name}: the note",
+    en: "“{name}” is back to what it was before.",
+  },
+  notUndoneChanged: {
+    about: "Notice. {name}: the note. The button openHistory is under it",
+    en: "“{name}” was left as it is, because it was changed after it was restored. What it said before is in its change history.",
+  },
+  openHistory: {
+    about: "Button of that notice: opens the page with the change history",
+    en: "Change history",
+  },
+  notUndoneOffline: {
+    about: "Notice, with a button to try again. {name}: the note",
+    en: "“{name}” was not changed back, because Kushi is offline.",
+  },
+  notUndoneFailed: {
+    about: "Notice when the server failed, with a button to try again. {name}: the note",
+    en: "“{name}” could not be changed back.",
+  },
+  notUndoneGone: {
+    about: "Notice. {name}: the note",
+    en: "“{name}” was not changed back, because the note is no longer where it was.",
+  },
 });

@@ -38,6 +38,15 @@
   }
 }
 
+/* When it was, and 還原成這一版 at its end; under it where both do not fit. */
+.history-moment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
 .history-header {
   display: flex;
   flex-direction: column;

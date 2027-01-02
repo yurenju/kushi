@@ -22,9 +22,21 @@ import {
   recordEdit,
   recordOutside,
   redo,
+  type RemovalStep,
   undo,
 } from "./history.ts";
 import { type ImageLinkFates, imageLinkRewriter } from "./image-links.ts";
+import {
+  type EmbedPlace,
+  exactChange,
+  imageNowAt,
+  imagePutBack,
+  passRemoval,
+  recordRemoval,
+  type RemovedImage,
+  removedImage,
+  removeImage,
+} from "./image-removal.ts";
 import type { Replacement } from "./link-rewrite.ts";
 import { type NoteText, serializeNoteText } from "./note-text.ts";
 import { noteTitleIn, titleReplacement } from "./note-title.ts";
@@ -138,6 +150,24 @@ export type NoteContent = {
   readonly replace: (replacementsFor: ReplacementsFor) => void;
   /** `step` was done outside the note just now: undoing in it takes that back in its turn. */
   readonly addOutsideStep: (step: OutsideStep) => void;
+  /**
+   * Takes the image that was at `place` of `asked`, the note as it was some
+   * time ago, out of it: an undo step of its own, which `step` goes with.
+   * Returns what was taken out; undefined when the image is not there any
+   * more. Not for during a composition: wait for `composed` first.
+   */
+  readonly removeImage: (
+    asked: NoteText,
+    place: EmbedPlace,
+    step: RemovalStep,
+  ) => RemovedImage | undefined;
+  /**
+   * Puts the image `removed`, which `step` went with, back: in its turn
+   * among the undo steps when it is next, else as if it had never been taken
+   * out, what was typed since staying. Nothing when it is back already. Not
+   * for during a composition either.
+   */
+  readonly putImageBack: (step: RemovalStep, removed: RemovedImage) => void;
   /**
    * Links the checkbox on `line` to the task `id` in the task store, or to
    * none: an undo step of its own (see `NoteTasks.linkMoved`).
@@ -310,6 +340,35 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
       const selection = leading()?.selection() ?? caret(0, 0);
       history = recordOutside(history, { note, selection }, step);
     },
+    removeImage: (asked, place, step) => {
+      const now = imageNowAt(asked, place, note);
+      const removed = now && removedImage(note, now);
+      if (now === undefined || removed === undefined) return undefined;
+      makeOutside(
+        (before) => removeImage(before, now),
+        (before, edit) => {
+          history = recordRemoval(history, before, edit, now, step);
+        },
+      );
+      return removed;
+    },
+    putImageBack: (step, removed) => {
+      const back = imagePutBack(history, note, step, removed);
+      if (back === undefined) return;
+      const change = exactChange(note, back.note);
+      makeOutside(
+        (before) => ({
+          state: {
+            note: back.note,
+            selection: followSelection(before.note, back.note, change, before.selection),
+          },
+          change,
+        }),
+        () => {
+          ({ history } = back);
+        },
+      );
+    },
     linkTask: (line, id) => {
       const asked = note;
       whenComposed(() => {
@@ -376,9 +435,12 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
       views.add(view);
       const moveInHistory = (move: typeof undo): Edit | undefined => {
         const way = move === undo ? "undo" : "redo";
-        for (let passed = passOutside(history, way); passed; passed = passOutside(history, way)) {
+        for (;;) {
+          const outside = passOutside(history, way);
+          const passed = outside ?? (move === undo ? passRemoval(history) : undefined);
+          if (passed === undefined) break;
           ({ history } = passed);
-          if (passed.begun) return undefined;
+          if ("begun" in passed ? passed.begun : passed.waits) return undefined;
         }
         const step = history[way].at(-1);
         const moved = move(history);
@@ -394,6 +456,7 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
           changed: true,
           began: beginningOf(step.before.selection, step.after.selection),
         };
+        if (move === redo) step.removal?.step.redone();
         return moved.edit;
       };
       return {

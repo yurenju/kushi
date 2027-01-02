@@ -145,28 +145,35 @@ test.each([
     "en",
     "Menu for this task",
     "Link a folder…",
-    "Create a folder for “Trip”",
-    "Choose an existing folder…",
     "Link “Trip” to which folder?",
+    "Create a new folder…",
+    "Create a new folder for “Trip”",
+    /^Create it in/,
+    "Create “Trip” in which folder?",
   ],
   [
     "ja",
     "このタスクのメニュー",
     "フォルダをリンク…",
-    "「Trip」のフォルダを作成",
-    "既存のフォルダを選択…",
     "「Trip」をどのフォルダにリンクしますか？",
+    "新しいフォルダを作成…",
+    "「Trip」の新しいフォルダを作成",
+    /^作成先のフォルダ/,
+    "「Trip」をどのフォルダに作成しますか？",
   ],
 ] as const)(
   "linking a task to a folder in %s",
-  async (language, menu, item, title, existing, which) => {
+  async (language, menu, item, which, newOne, title, where, whereTitle) => {
     await openIn(language);
     await menuOf("Trip", menu);
     await userEvent.click(page.getByRole("menuitem", { name: item }));
+    await expect.element(page.getByRole("dialog", { name: which })).toBeVisible();
+    expect(await otherLanguageIn("dialog[open]")).toEqual([]);
+    await userEvent.click(page.getByRole("option", { name: newOne }));
     await expect.element(page.getByRole("dialog", { name: title })).toBeVisible();
     expect(await otherLanguageIn("dialog[open]")).toEqual([]);
-    await userEvent.click(button(existing));
-    await expect.element(page.getByRole("dialog", { name: which })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: where }));
+    await expect.element(page.getByRole("dialog", { name: whereTitle })).toBeVisible();
     expect(await otherLanguageIn("dialog[open]")).toEqual([]);
   },
 );

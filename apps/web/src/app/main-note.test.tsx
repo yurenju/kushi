@@ -375,6 +375,6 @@ describe("in the phone layout", () => {
     await userEvent.click(page.getByRole("button", { name: /^陽台種菜/ }));
     await expect.element(main().getByText("找不到「不見了」")).toBeVisible();
     await userEvent.click(main().getByRole("button", { name: "重新選擇…" }));
-    await expect.element(page.getByText("為「陽台種菜」建立目錄")).toBeVisible();
+    await expect.element(page.getByText("「陽台種菜」要連結哪個目錄？")).toBeVisible();
   });
 });

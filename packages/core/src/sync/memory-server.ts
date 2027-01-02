@@ -10,6 +10,7 @@ import {
   isNote,
   isWithin,
   movedAlong,
+  nextFreePath,
   type NotePath,
   parseNotePath,
 } from "../core/vault/index.ts";
@@ -68,6 +69,7 @@ import {
 } from "./server-move.ts";
 import { canHaveThumbnail, THUMBNAIL_SIZE } from "./thumbnails.ts";
 import { searchNotes } from "./search.ts";
+import { openingOf } from "./trash-opening.ts";
 import {
   activityEventOf,
   activityId,
@@ -713,18 +715,35 @@ export const createMemoryServerVault = (
         purge();
         return ok(
           trash
-            .map(({ id, path, deletedAt, hash }) => ({ id, path, deletedAt, hash }))
+            .map(({ id, path, deletedAt, hash, content }) => {
+              const text = decodeUtf8(content);
+              const opening =
+                actor.kind === "integrationKey" || text._tag === "Err"
+                  ? undefined
+                  : openingOf(path, text.value);
+              const told = { id, path, deletedAt, hash };
+              return opening === undefined ? told : { ...told, opening };
+            })
             .toReversed(),
         );
       },
-      restoreTrashed: async (id) => {
+      readTrashed: async (id) => {
+        if (actor.kind === "integrationKey") return err(new Forbidden());
+        purge();
+        const entry = trash.find((each) => each.id === id);
+        return entry === undefined
+          ? err(new NotInTrash(id))
+          : ok({ content: entry.content.slice(), hash: entry.hash });
+      },
+      restoreTrashed: async (id, { rename = false } = {}) => {
         purge();
         const entry = trash.find((each) => each.id === id);
         if (entry === undefined) return err(new NotInTrash(id));
-        const place = placeFor(entry.path);
+        const isTaken = (each: NotePath) => files.has(each) || folders.has(each);
+        const path = rename ? nextFreePath(entry.path, isTaken) : entry.path;
+        const place = placeFor(path);
         if (place._tag === "Err") return place;
         addFolders(place.value, actor);
-        const { path } = entry;
         const written = writtenOf(
           path,
           store(path, entry.content, device, true, clock(), entry.text),

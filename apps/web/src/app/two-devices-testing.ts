@@ -67,6 +67,7 @@ export const openWithPhone = async (
       return moved;
     }),
     trash: guarded(memory.trash),
+    readTrashed: guarded(memory.readTrashed),
     restoreTrashed: guarded(memory.restoreTrashed),
     report: guarded(memory.report),
   };

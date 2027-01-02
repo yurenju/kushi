@@ -23,6 +23,8 @@ export const API_ROUTES = [
   "history",
   "version",
   "trash",
+  /** Reading a file in the trash. */
+  "trashed",
   "append",
   "activity",
   "reports",

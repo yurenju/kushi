@@ -53,6 +53,7 @@ import {
   NoThumbnail,
   NotInTrash,
   type RequestError,
+  type RestoreTrashedOptions,
   ServerFailed,
   ServerUnreachable,
   type ServerVault,
@@ -61,6 +62,7 @@ import {
   type UnsyncedReason,
   type Untrashed,
   VersionConflict,
+  type VersionContent,
   type Written,
 } from "./protocol.ts";
 import type { SearchHit, SearchMatch } from "./search.ts";
@@ -198,8 +200,15 @@ export const apiPaths = {
     `${vaultPath(vault)}/version?path=${encodeURIComponent(path)}&id=${encodeURIComponent(id)}`,
   /** GET: the files in the trash, as `{ files }`. */
   trash: (vault: string) => `${vaultPath(vault)}/trash`,
-  /** POST: puts a file back from the trash, answering an `Untrashed`. */
-  untrash: (vault: string, id: string) => `${vaultPath(vault)}/trash?id=${encodeURIComponent(id)}`,
+  /**
+   * POST: puts a file back from the trash, answering an `Untrashed`; with
+   * `rename=1`, under another name where its own is taken.
+   */
+  untrash: (vault: string, id: string, { rename = false }: RestoreTrashedOptions = {}) =>
+    `${vaultPath(vault)}/trash?id=${encodeURIComponent(id)}${rename ? "&rename=1" : ""}`,
+  /** GET: the bytes of a file in the trash, with their hash in `HASH_HEADER`. */
+  trashed: (vault: string, id: string) =>
+    `${vaultPath(vault)}/trashed?id=${encodeURIComponent(id)}`,
   /** POST: logs reports (回報), the body `{ "reports": [...] }`, answering 204. */
   reports: (vault: string) => `${vaultPath(vault)}/reports`,
   /** GET: a page of the activity log (活動紀錄), as an `ActivityPage`. */
@@ -405,7 +414,9 @@ const parseTrash = (value: unknown): TrashedFile[] | undefined => {
     const hash = stringAt(each, "hash");
     const deletedAt = each["deletedAt"];
     if (id === undefined || path === undefined || hash === undefined) return undefined;
-    return typeof deletedAt === "number" ? { id, path, deletedAt, hash } : undefined;
+    if (typeof deletedAt !== "number") return undefined;
+    const opening = stringAt(each, "opening");
+    return { id, path, deletedAt, hash, ...(opening === undefined ? {} : { opening }) };
   });
   return files.every((file) => file !== undefined) ? files : undefined;
 };
@@ -876,6 +887,19 @@ const moveError = (from: NotePath, body: ErrorBody) => {
       return unreachable(body.error);
   }
 };
+/** The bytes `response` carries with their hash (`HASH_HEADER`): a past version's, or a deleted file's. */
+const contentOf = async (
+  response: HttpResponse,
+): Promise<Result<VersionContent, ServerUnreachable>> => {
+  const hash = response.headers.get(HASH_HEADER);
+  if (hash === null) return err(new ServerUnreachable("A file's content came without its hash."));
+  const bytes = await fromPromise(
+    () => response.arrayBuffer(),
+    (cause) => new ServerUnreachable(cause),
+  );
+  return bytes._tag === "Err" ? bytes : ok({ content: new Uint8Array(bytes.value), hash });
+};
+
 /** Putting back from the trash: not in it, or about the path it goes back to, which the body names. */
 const untrashError = (id: string, body: ErrorBody) => {
   if (body.error === "not_in_trash") return new NotInTrash(id);
@@ -1153,13 +1177,7 @@ export const createHttpServerVault = (options: HttpServerVaultOptions): ServerVa
     readVersion: async (path, id) => {
       const response = await send("GET", apiPaths.version(vault, path, id), path, readError);
       if (response._tag === "Err") return response;
-      const hash = response.value.headers.get(HASH_HEADER);
-      if (hash === null) return err(new ServerUnreachable("A version came without its hash."));
-      const bytes = await fromPromise(
-        () => response.value.arrayBuffer(),
-        (cause) => new ServerUnreachable(cause),
-      );
-      return bytes._tag === "Err" ? bytes : ok({ content: new Uint8Array(bytes.value), hash });
+      return contentOf(response.value);
     },
     restoreVersion: async (path, id, expected) =>
       parsed(
@@ -1169,8 +1187,15 @@ export const createHttpServerVault = (options: HttpServerVaultOptions): ServerVa
         parseWritten,
       ),
     trash: async () => parsed(plain(await request("GET", apiPaths.trash(vault))), parseTrash),
-    restoreTrashed: async (id) => {
-      const response = await request("POST", apiPaths.untrash(vault, id));
+    readTrashed: async (id) => {
+      const response = await request("GET", apiPaths.trashed(vault, id));
+      if (response._tag === "Ok") return contentOf(response.value);
+      const error = response.error;
+      if (error._tag !== "Refusal") return err(error);
+      return err(error.body.error === "not_in_trash" ? new NotInTrash(id) : unexpected(error.body));
+    },
+    restoreTrashed: async (id, how) => {
+      const response = await request("POST", apiPaths.untrash(vault, id, how));
       if (response._tag === "Err") {
         const error = response.error;
         return err(error._tag === "Refusal" ? untrashError(id, error.body) : error);

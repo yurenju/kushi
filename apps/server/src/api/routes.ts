@@ -65,7 +65,7 @@ const speaksOurVersion = (request: Request): boolean => {
 };
 
 const VAULT_ROUTE =
-  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|append|activity|reports|path-key|diagnostics|publishing|github-token|publish|unpublish|contents)$/;
+  /^\/api\/vaults\/([^/]+)\/(list|changes|search|files|thumbnail|folders|live|move|notes|links|history|version|trash|trashed|append|activity|reports|path-key|diagnostics|publishing|github-token|publish|unpublish|contents)$/;
 
 /**
  * What a request needs: reading, appending, or changing something. A ticket
@@ -428,7 +428,20 @@ class Api {
     }
     if (route === "POST move") return this.move(request, vault);
     if (route === "POST reports") return this.report(request, vaultId, vault);
-    if (route === "GET trash") return reply(200, { files: await vault.trash() });
+    if (route === "GET trash") {
+      return reply(200, { files: await vault.trash({ openings: isKushiApp(this.credential) }) });
+    }
+    if (route === "GET trashed") {
+      // What is in a deleted file is for its owner to look at, not for an agent: no other client reads it.
+      if (!isKushiApp(this.credential)) return refuse(403, { error: "forbidden" });
+      const trashed = await vault.readTrashed(url.searchParams.get("id") ?? "");
+      if (trashed._tag === "Err") return refusal(trashed.error);
+      return contentResponse(this.env, trashed.value, {
+        ...NO_STORE,
+        "Content-Type": "application/octet-stream",
+        [HASH_HEADER]: trashed.value.hash,
+      });
+    }
     if (route === "GET activity") {
       const limit = Number(url.searchParams.get("limit") ?? undefined);
       const logged = await vault.activity(
@@ -443,7 +456,8 @@ class Api {
     }
     if (route === "POST trash") {
       const id = url.searchParams.get("id") ?? "";
-      return answer(await vault.restoreTrashed(id, this.actor()), (restored) =>
+      const rename = url.searchParams.get("rename") === "1";
+      return answer(await vault.restoreTrashed(id, this.actor(), { rename }), (restored) =>
         reply(201, restored),
       );
     }

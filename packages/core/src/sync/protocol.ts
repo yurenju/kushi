@@ -357,7 +357,16 @@ export type TrashedFile = {
   /** When it was deleted, in milliseconds since the epoch. */
   readonly deletedAt: number;
   readonly hash: ContentHash;
+  /**
+   * The first words of a note, without their Markdown marks; "" when it is
+   * blank. For a Kushi app only, and absent for any other file, a note with
+   * no words to show, and from a server that does not tell it.
+   */
+  readonly opening?: string;
 };
+
+/** How a file is put back from the trash. */
+export type RestoreTrashedOptions = { readonly rename?: boolean };
 
 /** What putting a file back from the trash gives: where it is, its new version, hash and modification time. */
 export type Untrashed = Written & { readonly path: NotePath };
@@ -709,13 +718,23 @@ export interface ServerVault {
   /** The deleted files still in the trash, the most recently deleted first. */
   readonly trash: () => AsyncResult<readonly TrashedFile[], RequestError>;
   /**
+   * The content of the file `id` in the trash, which stays there. Only a
+   * Kushi app reads it: Forbidden for an integration key or an MCP client.
+   */
+  readonly readTrashed: (id: string) => AsyncResult<VersionContent, NotInTrash | RequestError>;
+  /**
    * Puts the file `id` back from the trash where it was, with the folders
    * above it that are missing, logged as created. NotInTrash: no such file
    * in the trash; AlreadyExists: something is at its path now; FileNotFound:
    * a file stands where a folder above it should be.
+   *
+   * With `rename`, what is at its path now stays, and the file comes back
+   * beside it under the first name with a number that is free: the path in
+   * the answer is another then.
    */
   readonly restoreTrashed: (
     id: string,
+    options?: RestoreTrashedOptions,
   ) => AsyncResult<Untrashed, NotInTrash | AlreadyExists | FileNotFound | RequestError>;
   /**
    * The activity log (活動紀錄), newest first, a page at a time: each change

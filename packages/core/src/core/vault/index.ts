@@ -24,6 +24,7 @@ export {
   fitting,
   MAX_STEM_BYTES,
   nextFreeName,
+  nextFreePath,
   numberedName,
   pastedImageName,
   portableName,

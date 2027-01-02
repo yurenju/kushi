@@ -1234,6 +1234,120 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       expect(await textAt(server, "a.md")).toBe("新的");
     });
 
+    test("the trash tells each note's opening words, but nothing of other files", async () => {
+      const server = await open({
+        files: {
+          "未命名.md": "---\ntags: [a]\n---\n\n# 未命名\n\n**買** [[牛奶]]和蛋\n第二行",
+          "工作/未命名.md": "\n\n",
+          "圖.md": "![](https://example.com/a.png)",
+          "白板.canvas": "{}",
+          "a.png": new Uint8Array([0x89, 0x50]),
+        },
+      });
+      for (const raw of ["未命名.md", "工作/未命名.md", "圖.md", "白板.canvas", "a.png"]) {
+        unwrap(await server.deleteFile(notePath(raw), await versionAt(server, raw)));
+      }
+
+      const trashed = unwrap(await server.trash());
+
+      expect(Object.fromEntries(trashed.map(({ path, opening }) => [path, opening]))).toEqual({
+        "未命名.md": "買 牛奶和蛋",
+        "工作/未命名.md": "",
+        // Not blank, though there is no word in it to show.
+        "圖.md": undefined,
+        "白板.canvas": undefined,
+        "a.png": undefined,
+      });
+    });
+
+    test("a deleted file is read by its ID, and stays in the trash", async () => {
+      const image = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff]);
+      const server = await open({ files: { "a.md": "abc", "a.png": image } });
+      for (const raw of ["a.md", "a.png"]) {
+        unwrap(await server.deleteFile(notePath(raw), await versionAt(server, raw)));
+      }
+      // Another stands where it was: the one read is the one deleted.
+      unwrap(await server.create(notePath("a.md"), bytes("新的")));
+      const [png, note] = unwrap(await server.trash());
+
+      expect(unwrap(await server.readTrashed(note?.id ?? panic("none")))).toEqual({
+        content: bytes("abc"),
+        hash: HASH_OF_ABC,
+      });
+      expect(unwrap(await server.readTrashed(png?.id ?? panic("none"))).content).toEqual(image);
+      expect(unwrap(await server.trash())).toHaveLength(2);
+    });
+
+    test("reading what is not in the trash fails with NotInTrash", async () => {
+      const server = await open({ files: { "a.md": "" } });
+      unwrap(await server.deleteFile(notePath("a.md"), await versionAt(server, "a.md")));
+      const [trashed] = unwrap(await server.trash());
+      const id = trashed?.id ?? panic("none");
+      unwrap(await server.restoreTrashed(id));
+      for (const gone of ["no-such-file", id]) {
+        expect(failure(await server.readTrashed(gone))).toEqual(
+          expect.objectContaining({ _tag: "NotInTrash", id: gone }),
+        );
+      }
+    });
+
+    test("a deleted file is not read through an integration key: it is Forbidden", async () => {
+      const server = await open({ files: { "a.md": "abc" } });
+      unwrap(await server.deleteFile(notePath("a.md"), await versionAt(server, "a.md")));
+      const [trashed] = unwrap(await server.trash());
+      const key = await hooks.integrationKey(server, "排程");
+      expect(failure(await key.readTrashed(trashed?.id ?? panic("none")))).toEqual(new Forbidden());
+    });
+
+    test("asked to rename, a file comes back under the first free number, and both are kept", async () => {
+      const server = await open({
+        files: { "生活/清單.md": "舊的", "生活/清單 2.md": "" },
+        folders: ["生活/清單 3.md"],
+      });
+      const raw = "生活/清單.md";
+      unwrap(await server.deleteFile(notePath(raw), await versionAt(server, raw)));
+      unwrap(await server.create(notePath(raw), bytes("新的")));
+      const [trashed] = unwrap(await server.trash());
+      const { cursor } = unwrap(await server.list());
+
+      const restored = unwrap(
+        await server.restoreTrashed(trashed?.id ?? panic("none"), { rename: true }),
+      );
+
+      expect(restored.path).toBe("生活/清單 4.md");
+      expect(await textAt(server, "生活/清單 4.md")).toBe("舊的");
+      expect(await textAt(server, raw)).toBe("新的");
+      expect(unwrap(await server.changesSince(cursor)).changes).toEqual([
+        { type: "create", entry: { kind: "file", ...restored } },
+      ]);
+      expect(unwrap(await server.trash())).toEqual([]);
+    });
+
+    test("asked to rename, a file whose name is free keeps it", async () => {
+      const server = await open({ files: { "日記/a.md": "abc" } });
+      unwrap(await server.deleteFile(notePath("日記/a.md"), await versionAt(server, "日記/a.md")));
+      unwrap(await server.deleteFolder(notePath("日記")));
+      const [trashed] = unwrap(await server.trash());
+      const id = trashed?.id ?? panic("none");
+      expect(unwrap(await server.restoreTrashed(id, { rename: true })).path).toBe("日記/a.md");
+    });
+
+    test.each([{}, { rename: true }] as const)(
+      "a file whose folder's place a file took stays in the trash (%o)",
+      async (how) => {
+        const server = await open({ files: { "日記/a.md": "abc" } });
+        const raw = "日記/a.md";
+        unwrap(await server.deleteFile(notePath(raw), await versionAt(server, raw)));
+        unwrap(await server.deleteFolder(notePath("日記")));
+        unwrap(await server.create(notePath("日記"), bytes("不是目錄")));
+        const [trashed] = unwrap(await server.trash());
+        expect(failure(await server.restoreTrashed(trashed?.id ?? panic("none"), how))).toEqual(
+          expect.objectContaining({ _tag: "FileNotFound", path: raw }),
+        );
+        expect(unwrap(await server.trash())).toHaveLength(1);
+      },
+    );
+
     test("putting back what is not in the trash fails with NotInTrash", async () => {
       const server = await open({ files: {} });
       expect(failure(await server.restoreTrashed("no-such-file"))).toEqual(

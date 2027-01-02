@@ -992,6 +992,45 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
       expect(await versionTexts(server, "a.md")).toEqual(["四", "三", "一"]);
     });
 
+    test("each version says who made it, as the activity log does: two devices and a key told apart", async () => {
+      const server = await open({ files: { "a.md": "零" } });
+      const other = await hooks.anotherDevice(server);
+      const key = await hooks.integrationKey(server, "排程");
+      await writeText(server, "a.md", "一");
+      await later(1 * MINUTE);
+      await writeText(other, "a.md", "二");
+      await later(1 * MINUTE);
+      await writeText(key, "a.md", "三");
+      await later(1 * MINUTE);
+      await writeText(server, "a.md", "四");
+
+      const actors = unwrap(await server.history(notePath("a.md"))).map(({ actor }) => actor);
+
+      const { opened, another } = hooks.deviceNames;
+      expect(actors.map((actor) => actor && `${actor.kind} ${actor.name ?? "?"}`)).toEqual([
+        `device ${opened}`,
+        "integrationKey 排程",
+        `device ${another}`,
+        `device ${opened}`,
+        // Nobody is known to have made what the vault held before.
+        undefined,
+      ]);
+      const ids = actors.map((actor) => actor?.id);
+      expect(ids[0]).toBe(ids[3]);
+      expect(new Set(ids).size).toBe(4);
+      const logged = unwrap(await server.activity()).entries.map(({ actor }) => actor);
+      // The two saves of one device are one entry there.
+      expect(logged).toEqual(actors.slice(0, 3));
+    });
+
+    test("an integration key cannot read a history", async () => {
+      const server = await open({ files: {} });
+      unwrap(await server.create(notePath("a.md"), bytes("一")));
+      const key = await hooks.integrationKey(server, "排程");
+
+      expect(failure(await key.history(notePath("a.md")))).toEqual(new Forbidden());
+    });
+
     test("a file keeps its history when it moves, and a note whose links a move rewrote has the rewrite in its history", async () => {
       const server = await open({ files: {} });
       const other = await hooks.anotherDevice(server);

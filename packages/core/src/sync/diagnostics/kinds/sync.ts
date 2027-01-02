@@ -30,6 +30,8 @@ export const SYNC_TRIGGERS = [
   "move",
   /** The trash page is shown, or put files back. */
   "trash",
+  /** The change history of a note is shown, or restored a version. */
+  "history",
   /** The server no longer knew where this device was in its changes. */
   "cursorExpired",
   /** Syncing could not be stopped (停止同步), and goes on. */

@@ -340,6 +340,11 @@ export type HistoryVersion = {
   /** When the version was last saved, in milliseconds since the epoch. */
   readonly savedAt: number;
   readonly hash: ContentHash;
+  /**
+   * Who made it, told to Kushi's app only. Absent when that is not known, or
+   * the server is from before versions said it.
+   */
+  readonly actor?: ActivityActor;
 };
 
 /** A past version's bytes. */
@@ -384,12 +389,17 @@ export type RestoreTrashedOptions = { readonly rename?: boolean };
 export type Untrashed = Written & { readonly path: NotePath };
 
 /**
- * Who made a change in the activity log (活動紀錄): a device (裝置, one
+ * Who made a change in the activity log (活動紀錄) or a version of a file (歷史版本): a device (裝置, one
  * sign-in) or an integration key (整合金鑰), by the name the server shows
  * for it now. `name` is absent when the grant or key is gone.
  */
 export type ActivityActor = {
   readonly kind: "device" | "integrationKey";
+  /**
+   * Opaque: tells whether two are the same one, whatever their names. Told to
+   * Kushi's app only; absent from a server from before it was told.
+   */
+  readonly id?: string;
   readonly name?: string;
 };
 

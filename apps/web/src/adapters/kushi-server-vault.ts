@@ -115,6 +115,7 @@ import {
   withModifiedAt,
   withTitle,
 } from "@kushi/core/sync/index.ts";
+import { restoreOver } from "@kushi/core/sync/server-history.ts";
 import type { AttachmentCache } from "./attachment-cache.ts";
 import {
   type CachedListing,
@@ -2356,6 +2357,23 @@ export const kushiServerAdapter = (
       },
       settle: async () => {
         // Its folders are in the list too, once it is read again.
+        await refresh();
+      },
+    },
+    history: {
+      list: async (path) => {
+        await upToDate();
+        await sendPending();
+        return reached(await server.history(path), "file");
+      },
+      read: async (path, id) => reached(await server.readVersion(path, id), "file"),
+      restore: async (path, id, hash) => {
+        await upToDate();
+        await sendPending();
+        // Not as this device's own write: what is open here takes it as it does a change made elsewhere.
+        return reached(await restoreOver(server, path, id, hash), "file");
+      },
+      settle: async () => {
         await refresh();
       },
     },

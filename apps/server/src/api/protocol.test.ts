@@ -229,6 +229,23 @@ describe("over HTTP", () => {
     expect(read._tag === "Err" ? read.error : undefined).toEqual(new Forbidden());
   });
 
+  test("another client than Kushi's app is told no IDs, in the history or the activity log", async () => {
+    const vault = await createVault(token, crypto.randomUUID());
+    must(await client(vault).create(notePath("a.md"), encodeUtf8("一")));
+    const { access_token: mcp } = await authorize(
+      owner,
+      { access: "read", vaults: [vault] },
+      await registerMcpClient(),
+    );
+    const asMcp = client(vault, undefined, async () => mcp);
+
+    const [version] = must(await asMcp.history(notePath("a.md")));
+    const [entry] = must(await asMcp.activity()).entries;
+
+    expect(version).not.toHaveProperty("actor");
+    expect(entry?.actor).toEqual({ kind: "device", name: "Kushi · macOS 上的 Chrome" });
+  });
+
   test("an integration key cannot read the activity log (403)", async () => {
     const vault = await createVault(token, crypto.randomUUID());
     const { key } = await createIntegrationKey(owner, {

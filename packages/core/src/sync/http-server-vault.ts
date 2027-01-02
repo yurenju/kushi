@@ -402,7 +402,8 @@ const parseVersions = (value: unknown): HistoryVersion[] | undefined => {
     const hash = stringAt(each, "hash");
     const savedAt = each["savedAt"];
     if (id === undefined || hash === undefined || typeof savedAt !== "number") return undefined;
-    return { id, savedAt, hash };
+    const actor = parseActivityActor(each["actor"]);
+    return { id, savedAt, hash, ...(actor === undefined ? {} : { actor }) };
   });
   return versions.every((version) => version !== undefined) ? versions : undefined;
 };
@@ -441,8 +442,13 @@ const parseActivityActor = (value: unknown): ActivityActor | undefined => {
   if (!isRecord(value)) return undefined;
   const kind = value["kind"];
   if (kind !== "device" && kind !== "integrationKey") return undefined;
+  const id = stringAt(value, "id");
   const name = stringAt(value, "name");
-  return name === undefined ? { kind } : { kind, name };
+  return {
+    kind,
+    ...(id === undefined ? {} : { id }),
+    ...(name === undefined ? {} : { name }),
+  };
 };
 
 const parseFileOrFolder = (value: unknown): "file" | "folder" | undefined =>

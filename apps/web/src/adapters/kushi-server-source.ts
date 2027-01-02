@@ -154,6 +154,8 @@ const SIGN_IN_KEY = "kushi-server-sign-in";
 const PUBLISHING_KEY = "kushi-publishing-server";
 /** The server whose trash has a page (垃圾桶), as it said when last asked. */
 const TRASH_KEY = "kushi-trash-server";
+/** The server that says who made each version (修改紀錄), as it said when last asked. */
+const CHANGE_HISTORY_KEY = "kushi-change-history-server";
 const CACHE_DATABASE = "kushi-cache";
 /** A token this close to expiring is refreshed before it is used. */
 const EXPIRY_MARGIN_MS = 60_000;
@@ -539,22 +541,29 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
   const isNotDeleted = (vault: string) => {
     if (deletions.delete(vault)) standingChanged();
   };
-  /** What the server answered since the app opened: whether its trash has a page. */
-  let trashPage: { readonly server: string; readonly has: boolean } | undefined;
-  const hasTrashPage = (server: string): boolean | undefined =>
-    trashPage?.server === server
-      ? trashPage.has
-      : options.settings.read(TRASH_KEY) === server || undefined;
-  const tellsTrashPage = (server: string, has: boolean) => {
-    const before = hasTrashPage(server);
-    trashPage = { server, has };
-    options.settings.write(TRASH_KEY, has ? server : undefined);
-    if (has !== before) standingChanged();
+  /** Whether a server has something newer servers do, as it answers; `key` keeps the one that last did. */
+  const serverHaving = (key: string) => {
+    /** What the server answered since the app opened. */
+    let answered: { readonly server: string; readonly has: boolean } | undefined;
+    const has = (server: string): boolean | undefined =>
+      answered?.server === server
+        ? answered.has
+        : options.settings.read(key) === server || undefined;
+    const tells = (server: string, said: boolean) => {
+      const before = has(server);
+      answered = { server, has: said };
+      options.settings.write(key, said ? server : undefined);
+      if (said !== before) standingChanged();
+    };
+    return { has, tells };
   };
+  const trashPage = serverHaving(TRASH_KEY);
+  const changeHistory = serverHaving(CHANGE_HISTORY_KEY);
   const standingOfVault = (server: string, vault: VaultSummary): ServerStanding => ({
     ...standing,
     deleted: () => deletions.get(vault.id),
-    hasTrashPage: () => hasTrashPage(server),
+    hasTrashPage: () => trashPage.has(server),
+    hasChangeHistory: () => changeHistory.has(server),
   });
 
   const isOutdated = (trouble: typeof outdated) => {
@@ -863,7 +872,8 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
       return { _tag: "Trouble", server, trouble: signedOut ? "signedOut" : "unreachable" };
     }
     const { vaults: there, deleted, purged = [] } = vaults.value;
-    tellsTrashPage(server, vaults.value.trashPage === true);
+    trashPage.tells(server, vaults.value.trashPage === true);
+    changeHistory.tells(server, vaults.value.changeHistory === true);
     for (const vault of deleted ?? []) isDeleted(server, vault.id, vault);
     for (const { id } of there) {
       isNotDeleted(id);
@@ -1088,6 +1098,7 @@ export const withKushiServer = (local: VaultSource, options: KushiServerOptions)
     options.settings.write(SIGN_IN_KEY, undefined);
     options.settings.write(PUBLISHING_KEY, undefined);
     options.settings.write(TRASH_KEY, undefined);
+    options.settings.write(CHANGE_HISTORY_KEY, undefined);
     const lastVault = last?.kind === "server" ? [last.vault.id] : [];
     for (const vault of new Set([...cleared.vaults, ...lastVault])) {
       // The folder keeps its `.kushi/local/`: picked again after signing in, it syncs on from there.

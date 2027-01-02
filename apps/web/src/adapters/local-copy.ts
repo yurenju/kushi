@@ -106,6 +106,7 @@ import {
 } from "@kushi/core/sync/index.ts";
 import { EMPTY_LOCAL_SYNC_STATE, type LocalSyncState } from "@kushi/core/sync/local-state.ts";
 import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
+import { restoreOver } from "@kushi/core/sync/server-history.ts";
 import type { HashCache } from "@kushi/core/sync/hash-cache.ts";
 import {
   type FileSystemLocalFolder,
@@ -1010,10 +1011,8 @@ export const localCopyAdapter = (
     schedule(retryEvery, "retry");
   };
 
-  /** `result` of the server, asked for the trash page (垃圾桶), which goes by whether it can be reached. */
-  const trashAnswered = <T, E extends { readonly _tag: string }>(
-    result: Result<T, E>,
-  ): Result<T, E> => {
+  /** `result` of the server, asked for the trash page (垃圾桶) or the change history (修改紀錄), which go by whether it can be reached. */
+  const answered = <T, E extends { readonly _tag: string }>(result: Result<T, E>): Result<T, E> => {
     if (result._tag === "Err" && result.error._tag === "ServerUnreachable") {
       lostServer();
       notify();
@@ -1889,12 +1888,28 @@ export const localCopyAdapter = (
           await Promise.allSettled(writing);
           // Until everything is down for the first time, which can take long, what is deleted is not waited for.
           if (!downloading) await syncChanged("trash");
-          return trashAnswered(await server.trash({ openings: true }));
+          return answered(await server.trash({ openings: true }));
         },
-        read: async (id) => trashAnswered(await server.readTrashed(id)),
-        restore: async (id) => trashAnswered(await server.restoreTrashed(id, { rename: true })),
+        read: async (id) => answered(await server.readTrashed(id)),
+        restore: async (id) => answered(await server.restoreTrashed(id, { rename: true })),
         settle: async () => {
           if (!downloading) await sync("trash");
+        },
+      },
+      history: {
+        list: async (path) => {
+          await Promise.allSettled(writing);
+          if (!downloading) await syncChanged("history");
+          return answered(await server.history(path));
+        },
+        read: async (path, id) => answered(await server.readVersion(path, id)),
+        restore: async (path, id, hash) => {
+          await Promise.allSettled(writing);
+          if (!downloading) await syncChanged("history");
+          return answered(await restoreOver(server, path, id, hash));
+        },
+        settle: async () => {
+          if (!downloading) await sync("history");
         },
       },
       report: (event) => void reportsKept.report(event),

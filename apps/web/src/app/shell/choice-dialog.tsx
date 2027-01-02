@@ -126,12 +126,13 @@ const Choices = <Value,>(
   const { query, always, about, onEnd } = props;
   const kind = KINDS[props.kind];
   const ids = useId();
-  /** The one gone to; undefined since something was typed. */
-  const [active, setActive] = useState<number>();
+  /** The `id` of the one gone to: it stays the chosen one as others are listed before it. */
+  const [active, setActive] = useState<string>();
   const { found, total } = props.find(query);
   const listed = always === undefined ? found : [always, ...found];
   const best = always !== undefined && query.trim() !== "" ? 1 : 0;
-  const activeIndex = Math.min(active ?? best, listed.length - 1);
+  const wentTo = listed.findIndex(({ id }) => id === active);
+  const activeIndex = wentTo === -1 ? Math.min(best, listed.length - 1) : wentTo;
   const chosen = listed[activeIndex];
   const optionId = (index: number) => `${ids}-option-${index}`;
   const problemId = `${ids}-problem`;
@@ -143,21 +144,23 @@ const Choices = <Value,>(
     onEnd(choice);
   };
 
-  const showActive = () =>
+  const show = (option: string) =>
     document
-      .querySelector(`#${CSS.escape(`${ids}-list`)} [aria-selected="true"]`)
+      .querySelector(`#${CSS.escape(`${ids}-list`)} ${option}`)
       ?.scrollIntoView({ block: "nearest" });
   /** Has the one at `index` be the chosen one, in sight in a long list. */
   const goTo = (index: number) => {
-    flushSync(() => setActive(index));
-    showActive();
+    flushSync(() => setActive(listed[index]?.id));
+    show('[aria-selected="true"]');
   };
   const type = (typed: string) => {
     flushSync(() => {
       props.onQuery(typed);
-      setActive(undefined);
+      setActive(typed.trim() === "" ? undefined : props.find(typed).found[0]?.id);
     });
-    showActive();
+    // `always` too, when there is room for both.
+    show('[role="option"]');
+    show('[aria-selected="true"]');
   };
   const step = (by: number) => goTo(Math.max(0, Math.min(listed.length - 1, activeIndex + by)));
   const describedBy = [about && aboutId, problem && problemId].filter(Boolean).join(" ");
@@ -174,7 +177,7 @@ const Choices = <Value,>(
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
         // Not chosen, it is said why.
-        if (choice.problem !== undefined) setActive(index);
+        if (choice.problem !== undefined) setActive(choice.id);
         else choose(choice);
       }}
     >

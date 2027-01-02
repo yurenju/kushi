@@ -307,10 +307,9 @@ const placeOf = async (
   { mainNote, make }: LinkChoice,
   description: string,
 ): Promise<NotePath> => {
-  if (make === undefined || make.wasTried === true) return mainNote;
-  return make.isNewFolder
-    ? placeOfNew(services, mainNote, description)
-    : placeInFolder(services, mainNote);
+  if (make === undefined) return mainNote;
+  if (!make.isNewFolder) return placeInFolder(services, mainNote);
+  return make.wasTried === true ? mainNote : placeOfNew(services, mainNote, description);
 };
 
 /** The task `id` as it is now, when it can be linked to `folder`. */

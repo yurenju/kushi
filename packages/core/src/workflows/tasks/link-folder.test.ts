@@ -252,6 +252,18 @@ describe("a folder already there", () => {
     expect(vault.textOf(there)).toBe(`別人的\n\n${MOVED}`);
     expect(vault.textOf(README)).toBeUndefined();
   });
+
+  test("with one in another case that appears before it is tried again, that is it", async () => {
+    const { vault, failing, link } = await opened({ [PLAN]: "" });
+    const works = failing("createNote", README);
+    const { again } = await link("陽台種菜", NEW_NOTE);
+    works();
+    const there = notePath(`${FOLDER}/Readme.md`);
+    vault.writeOutside(there, "別人的\n");
+    const second = await link("陽台種菜", again ?? panic("nothing to try again"));
+    expect(second.mainNote).toBe(there);
+    expect(vault.textOf(README)).toBeUndefined();
+  });
 });
 
 describe("while a task is being linked", () => {

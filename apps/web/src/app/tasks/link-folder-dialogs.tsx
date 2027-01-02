@@ -149,7 +149,8 @@ const FolderDialog = (props: {
       title={t(taskFoldersMessages.whichFolder, { title: taskName(task) })}
       placeholder={t(choiceDialogMessages.typeFolder)}
       always={{
-        id: "new",
+        // No path starts so.
+        id: "/new",
         value: "new",
         shows: (
           <>

@@ -17,7 +17,7 @@ import {
   vaultOf,
 } from "./tasks/testing.ts";
 import { inChromium } from "../editor/view/testing.ts";
-import { addressOf, textsOf, unmountApps, untilShown } from "./testing.tsx";
+import { addressOf, comeBack, textsOf, unmountApps, untilShown } from "./testing.tsx";
 import { editorText, notices, SETTINGS } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 
@@ -297,6 +297,29 @@ describe("a folder already there", () => {
     await expect.element(action("下一步")).toBeVisible();
     await expect.element(dialog().getByText("沒有相符的目錄")).toBeVisible();
     await expect.element(about).toBeVisible();
+    await userEvent.clear(dialog().getByRole("combobox"));
+    await expect.element(chosen()).toHaveAccessibleName("建立新的目錄…");
+    expect(foldersListed()).toHaveLength(4);
+  });
+
+  test("is still the one chosen when others are listed before it meanwhile", async () => {
+    const vault = vaultWith({ "專案/菜園/計畫.md": "" });
+    await openAppOn(vault);
+    await chooseLink();
+    const chosen = () => dialog().getByRole("option", { selected: true });
+    const appears = async (folder: string) => {
+      vault.writeOutside(`${folder}/a.md`, "");
+      comeBack();
+      await expect.poll(foldersListed).toContain(folder);
+    };
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect.element(chosen()).toHaveAccessibleName("專案/修理書桌");
+    await appears("專案/2026");
+    await expect.element(chosen()).toHaveAccessibleName("專案/修理書桌");
+    await userEvent.keyboard("菜");
+    await expect.element(chosen()).toHaveAccessibleName("專案/菜園");
+    await appears("專案/2026/菜");
+    await expect.element(chosen()).toHaveAccessibleName("專案/菜園");
   });
 
   test("and a new one can each be linked with the keyboard alone", async () => {

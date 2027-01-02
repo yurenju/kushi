@@ -36,6 +36,7 @@ import { type NewNote, openForPanes, type ShownNote } from "./note-editing.ts";
 import { useEmbeddedNotes } from "./embedded-notes.tsx";
 import { useImageStore } from "./image-store.ts";
 import { useToWebp } from "./to-webp.ts";
+import { useEnlargedImage } from "./enlarged-image.tsx";
 import { useNoteImageMenu } from "./note-image-menu.tsx";
 import type { NoteNameHandle } from "./note-name.tsx";
 import { useRecorder } from "./recording.ts";
@@ -237,6 +238,7 @@ export const NoteEditor = (
     host.current = element;
     setHostElement(element);
   }, []);
+  const enlargedImage = useEnlargedImage(path, hostElement, reading);
   /** Whether 重複的字詞 are marked in it: not kept, so a note opens without. */
   const [marksWords, setMarksWords] = useState(false);
   const viewHere = useCallback(() => here.current?.view, []);
@@ -283,6 +285,7 @@ export const NoteEditor = (
         />
       )}
       {imageMenu.overlays}
+      {enlargedImage}
       {question}
       {choice}
     </>

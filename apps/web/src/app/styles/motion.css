@@ -33,6 +33,10 @@
     animation: float-in var(--duration-open) var(--ease-move);
   }
 
+  .enlarged-image {
+    animation: fade-in var(--duration-open) var(--ease-move);
+  }
+
   :is(.bottom-sheet, .dialog, .task-dialog):not(.quick-switcher, [popover])::backdrop {
     animation: fade-in var(--duration-open) var(--ease-move);
   }

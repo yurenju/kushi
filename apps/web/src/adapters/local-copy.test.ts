@@ -450,6 +450,8 @@ describe("the titles of notes (筆記標題) a Local Copy lists", () => {
     await until(vault, () => vault.remote.download?.()?.done === 1);
     expect(await titleOf(vault, "a.md")).toBe("甲");
     expect(await titleOf(vault, "b.md")).toBe("乙");
+    const names = await vault.namesIn?.(undefined);
+    expect(names?._tag === "Ok" && names.value.toSorted()).toEqual(["a.md", "b.md"]);
     release();
     await synced(vault);
   });
@@ -2117,6 +2119,39 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
 
       expect(await textOn(memory, "b.md")).toBe("乙改");
       expect(fullSyncs() - before).toBe(0);
+    });
+
+    test("the server's trash lists a note just deleted here, and puts it back into the folder", async () => {
+      const { server } = pushingServer({ "日記/a.md": "甲", "b.md": "乙" });
+      const folder = await newFolder();
+      const tab = await openTab(folder, server);
+      const inTrash = tab.vault.remote.trash ?? panic("no trash");
+      await moveToTrash(tab.vault, notePath("日記/a.md"));
+
+      const listed = await inTrash.list();
+
+      expect(listed).toMatchObject({ value: [{ path: "日記/a.md", opening: "甲" }] });
+      const id = listed._tag === "Ok" ? (listed.value[0]?.id ?? "") : "";
+      expect(await inTrash.restore(id)).toMatchObject({ value: { path: "日記/a.md" } });
+      await inTrash.settle();
+      expect(await inFolder(folder, "日記/a.md")).toBe("甲");
+    });
+
+    test("the server's trash not reached, the vault is known to be offline", async () => {
+      const { server } = pushingServer({ "a.md": "甲" });
+      let isReachable = true;
+      const tab = await openTab(await newFolder(), {
+        ...server,
+        trash: async (options) =>
+          isReachable ? server.trash(options) : err(new ServerUnreachable("offline")),
+      });
+      const { remote } = tab.vault;
+      await remote.trash?.list();
+      expect(remote.online()).toBe(true);
+
+      isReachable = false;
+      expect(await remote.trash?.list()).toMatchObject({ error: { _tag: "ServerUnreachable" } });
+      expect(remote.online()).toBe(false);
     });
 
     test("a note deleted here and changed on another device meanwhile comes back as it is there", async () => {

@@ -9,6 +9,7 @@ import type { RemoteFiles } from "@kushi/core/sync/remote-sync.ts";
 import type { NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
+import type { ServerTrash } from "@kushi/core/sync/server-trash.ts";
 import type { Deletion } from "@kushi/core/sync/server-vaults.ts";
 import type { EventsSource } from "./events-source.ts";
 import type { PublishingSource } from "./publishing-source.ts";
@@ -62,6 +63,8 @@ export type ServerStanding = {
   readonly trouble: () => LastingTrouble | undefined;
   /** When this vault was deleted there, and can be restored (最近刪除的筆記庫); undefined as far as is known. */
   readonly deleted?: () => Deletion | undefined;
+  /** Whether the server is new enough for the trash page (垃圾桶); undefined while that is not known. */
+  readonly hasTrashPage?: () => boolean | undefined;
   /** Calls `listener` whenever that may have changed. Returns a function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
 };
@@ -140,6 +143,13 @@ export interface RemoteStatus extends RemoteFiles {
    * folder on this computer no longer syncs. Absent where that is not known.
    */
   readonly deleted?: ServerStanding["deleted"];
+  /**
+   * Whether the server can do what the trash page (垃圾桶) needs; undefined
+   * while that is not known, and absent where nothing tells.
+   */
+  readonly hasTrashPage?: ServerStanding["hasTrashPage"];
+  /** The files deleted from the vault, kept on the server for 30 days. Absent where there are none. */
+  readonly trash?: ServerTrash;
   /** When the vault last matched the server with nothing waiting; undefined before that. */
   readonly lastSynced: () => Date | undefined;
   /** The server's origin, where it is known. */
@@ -260,7 +270,9 @@ export const placeOf = (vault: Vault): VaultPlace => {
 export const standingOf = ({
   trouble,
   deleted,
-}: ServerStanding): Pick<RemoteStatus, "trouble" | "deleted"> => ({
+  hasTrashPage,
+}: ServerStanding): Pick<RemoteStatus, "trouble" | "deleted" | "hasTrashPage"> => ({
   trouble,
+  ...(hasTrashPage === undefined ? {} : { hasTrashPage }),
   ...(deleted === undefined ? {} : { deleted }),
 });

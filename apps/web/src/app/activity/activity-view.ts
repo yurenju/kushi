@@ -7,6 +7,7 @@ import { folderOf, isNote, type NotePath } from "@kushi/core/core/vault/index.ts
 import type { Message } from "@kushi/core/lib/i18n/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import { isProblem } from "@kushi/core/sync/activity.ts";
+import { KEPT_MS } from "@kushi/core/sync/history.ts";
 import { browserIn } from "@kushi/core/sync/device-name.ts";
 import type {
   ActivityActor,
@@ -21,11 +22,13 @@ import { t } from "../../lib/i18n/index.ts";
 import { longDate, timeOfDay } from "../days/day-text.ts";
 import { activityMessages as messages } from "./activity.messages.ts";
 
-/** A piece of an entry's sentence: text, a path that opens its file, or 任務, which opens the task page. */
+/** A piece of an entry's sentence: text, a path that opens its file, 任務, which opens the task page, or 垃圾桶. */
 export type SentencePart =
   | { readonly _tag: "Text"; readonly text: string }
   | { readonly _tag: "File"; readonly path: NotePath }
-  | { readonly _tag: "Tasks" };
+  | { readonly _tag: "Tasks" }
+  /** 垃圾桶, which opens the trash page. */
+  | { readonly _tag: "Trash"; readonly text: string };
 
 /** An entry as the screen shows it. */
 export type EntryView = {
@@ -34,7 +37,7 @@ export type EntryView = {
   readonly time: string;
   readonly sentence: readonly SentencePart[];
   /** A line under the sentence, absent when there is nothing more to say. */
-  readonly detail?: string;
+  readonly detail?: string | readonly SentencePart[];
   /**
    * What is listed under it, each item a sentence of its own: the notes a
    * rename rewrote the links of (each opening its note), or the files an
@@ -56,10 +59,8 @@ export type DayView = {
   readonly entries: readonly EntryView[];
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /** How long a deleted file stays in the trash: the entry says so while it can be restored. */
-const TRASH_KEPT_MS = 30 * DAY_MS;
+const TRASH_KEPT_MS = KEPT_MS;
 
 type Sentence = readonly SentencePart[];
 
@@ -101,7 +102,7 @@ const nearDay = (day: Day, today: Day): "today" | "yesterday" | undefined =>
   day === today ? "today" : day === dayAway(today, -1) ? "yesterday" : undefined;
 
 /** The heading of a day: 今天, 昨天, or the date alone. */
-const dayHeading = (day: Day, today: Day): string => {
+export const dayHeading = (day: Day, today: Day): string => {
   const near = nearDay(day, today);
   const date = longDate(day, today);
   return near === undefined ? date : t(messages[near], { date });
@@ -126,6 +127,10 @@ type MoveEvent = {
   readonly to: NotePath;
   readonly rewritten?: readonly NotePath[];
 };
+
+/** That a deleted file is in the trash, which 垃圾桶 in it opens. */
+const inTrash = (): Sentence =>
+  sentenceOf(messages.inTrash, { trash: [{ _tag: "Trash", text: t(messages.trash) }] });
 
 /** What an entry says: its sentence, and what more there is to say. */
 type Told = Pick<EntryView, "sentence" | "detail" | "list">;
@@ -277,7 +282,7 @@ const told = (entry: ActivityEntry, now: Date, vaultName: string): Told => {
       }
       const sentence = sentenceOf(messages.deleted, { path: event.path });
       return now.getTime() - entry.at < TRASH_KEPT_MS
-        ? { sentence, detail: t(messages.inTrash) }
+        ? { sentence, detail: inTrash() }
         : { sentence };
     }
     case "moveFile":

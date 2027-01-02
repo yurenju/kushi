@@ -29,6 +29,7 @@ import {
 import { sha256Hex as sha256HexNow } from "@kushi/core/lib/sha256/index.ts";
 import {
   foldersAbove,
+  nextFreePath,
   isInDotEntry,
   isNote,
   type NotePath,
@@ -102,6 +103,7 @@ import type {
   Moved,
   MoveOptions,
   RewrittenNote,
+  RestoreTrashedOptions,
   ServerVersion,
   TrashedFile,
   Untrashed,
@@ -115,6 +117,7 @@ import {
   TRIGRAM_LENGTH,
 } from "@kushi/core/sync/search.ts";
 import type { VaultContents } from "@kushi/core/sync/server-vaults.ts";
+import { OPENING_SCAN, openingOf } from "@kushi/core/sync/trash-opening.ts";
 import { parsePathKey, type PathKey } from "@kushi/core/sync/diagnostics/index.ts";
 import { isKeptAsText } from "@kushi/core/sync/kept-text.ts";
 import { indexLinks, migrate, VAULT_MIGRATIONS } from "./migrations.ts";
@@ -673,11 +676,26 @@ export class VaultObject extends DurableObject {
    */
   private since(deletedAt?: number): number {
     const at = deletedAt ?? Date.now();
-    const restored = this.sql
-      .exec<{ since: number; until: number }>("SELECT since, until FROM restored")
-      .toArray()[0];
+    const restored = this.restoredAt();
     const since = keptSince(at);
     return restored !== undefined && at < restored.until ? Math.min(restored.since, since) : since;
+  }
+
+  /** Until when what was deleted at `deletedAt` is kept, where that is past its 30 days (`since`). */
+  private keptUntil(deletedAt: number): number | undefined {
+    const restored = this.restoredAt();
+    return restored !== undefined &&
+      deletedAt >= restored.since &&
+      deletedAt + KEPT_MS < restored.until
+      ? restored.until
+      : undefined;
+  }
+
+  /** What was kept as the vault was last restored: from `since` on, until `until`. */
+  private restoredAt() {
+    return this.sql
+      .exec<{ since: number; until: number }>("SELECT since, until FROM restored")
+      .toArray()[0];
   }
 
   /** The vault, deleted at `deletedAt`, is about to be restored. */
@@ -1124,29 +1142,67 @@ export class VaultObject extends DurableObject {
     });
   }
 
-  /** The files in the trash, the most recently deleted first. */
-  trash(): TrashedFile[] {
+  /**
+   * The files in the trash, the most recently deleted first; `openings` with
+   * the first words of each note, which only a Kushi app is told.
+   */
+  trash({ openings = false }: { readonly openings?: boolean } = {}): TrashedFile[] {
     this.purge();
+    const text = openings
+      ? `CASE WHEN ${A_NOTE} THEN substr(text, 1, ${OPENING_SCAN}) END`
+      : "NULL";
     return this.sql
-      .exec<TrashRow>("SELECT seq, path, deleted_at, hash FROM trash ORDER BY seq DESC")
+      .exec<TrashRow>(
+        `SELECT seq, path, deleted_at, hash, ${text} AS text FROM trash ORDER BY seq DESC`,
+      )
       .toArray()
-      .map((row) => ({
-        id: String(row.seq),
-        path: storedPath(row.path),
-        deletedAt: row.deleted_at,
-        hash: row.hash,
-      }));
+      .map((row) => {
+        const path = storedPath(row.path);
+        const opening = openingOf(path, row.text ?? undefined);
+        const keptUntil = this.keptUntil(row.deleted_at);
+        const told = {
+          id: String(row.seq),
+          path,
+          deletedAt: row.deleted_at,
+          hash: row.hash,
+          ...(keptUntil === undefined ? {} : { keptUntil }),
+        };
+        return opening === undefined ? told : { ...told, opening };
+      });
   }
 
-  /** Puts the file `id` back from the trash where it was. */
-  restoreTrashed(id: string, device = ""): Outcome<Untrashed> {
+  /** The row of the file `id` in the trash, while it is there. */
+  private trashRow(id: string): TrashRow | undefined {
+    this.purge();
+    return /^\d+$/.test(id)
+      ? this.sql.exec<TrashRow>("SELECT * FROM trash WHERE seq = ?", Number(id)).toArray()[0]
+      : undefined;
+  }
+
+  /** Where the content of the file `id` in the trash is. */
+  readTrashed(id: string): Outcome<StoredContent> {
+    const trashed = this.trashRow(id);
+    return trashed === undefined
+      ? refused("not_in_trash")
+      : done({ hash: trashed.hash, text: trashed.text });
+  }
+
+  /**
+   * Puts the file `id` back from the trash where it was; with `rename`, under
+   * the first name that is free beside what stands there now.
+   */
+  restoreTrashed(
+    id: string,
+    device = "",
+    { rename = false }: RestoreTrashedOptions = {},
+  ): Outcome<Untrashed> {
     return this.ctx.storage.transactionSync(() => {
-      this.purge();
-      const trashed = /^\d+$/.test(id)
-        ? this.sql.exec<TrashRow>("SELECT * FROM trash WHERE seq = ?", Number(id)).toArray()[0]
-        : undefined;
+      const trashed = this.trashRow(id);
       if (trashed === undefined) return refused("not_in_trash");
-      const path = storedPath(trashed.path);
+      const original = storedPath(trashed.path);
+      const path = rename
+        ? nextFreePath(original, (each) => this.row(each) !== undefined)
+        : original;
       const place = this.placeFor(path);
       if (place._tag === "Err") return refused(place.error.error, { path });
       this.addFolders(place.value, device);

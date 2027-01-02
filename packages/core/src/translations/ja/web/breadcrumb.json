@@ -26,5 +26,9 @@
   "tasks": {
     "from": "Tasks",
     "text": "タスク"
+  },
+  "trash": {
+    "from": "Trash",
+    "text": "ゴミ箱"
   }
 }

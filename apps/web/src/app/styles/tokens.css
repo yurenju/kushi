@@ -6,6 +6,7 @@
   --paper: #edebe7;
   --paper-sunk: #e5e3de;
   --paper-raised: #f4f3f1;
+  --paper-floating: #fbfaf9;
   --label: #dbd9d5;
   --label-raised: #dbd9d5;
   --segment-raised: var(--paper-raised);
@@ -19,6 +20,7 @@
   --ink-dim: #bab8b5;
   --line: #d7d5d1;
   --line-strong: #c5c3bf;
+  --line-floating: #c5c3bf;
   --line-control: var(--ink-muted);
   --scrollbar: #ceccc8;
   --accent: #44638a;
@@ -56,6 +58,7 @@
   --scrim: rgba(43, 42, 39, 0.18);
   --shadow-segment: 0 1px 2px rgba(43, 42, 39, 0.14);
   --shadow-popover: 0 6px 18px rgba(43, 42, 39, 0.14);
+  --shadow-floating: 0 2px 4px rgba(43, 42, 39, 0.1), 0 8px 24px rgba(43, 42, 39, 0.24);
   --shadow-dialog: 0 16px 40px rgba(43, 42, 39, 0.18);
 }
 
@@ -64,6 +67,7 @@
   --paper: #262626;
   --paper-sunk: #202020;
   --paper-raised: #2c2c2c;
+  --paper-floating: #3d3d3d;
   --label: #303030;
   --label-raised: #3d3d3d;
   --segment-raised: #454545;
@@ -77,6 +81,7 @@
   --ink-dim: #5e5e5e;
   --line: #363636;
   --line-strong: #4a4a4a;
+  --line-floating: #565656;
   --line-control: var(--ink-muted);
   --scrollbar: #3f3f3f;
   --accent: #87a6cc;
@@ -114,6 +119,7 @@
   --scrim: rgba(0, 0, 0, 0.4);
   --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.25);
+  --shadow-floating: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
 }
 
@@ -123,6 +129,7 @@
     --paper: #262626;
     --paper-sunk: #202020;
     --paper-raised: #2c2c2c;
+    --paper-floating: #3d3d3d;
     --label: #303030;
     --label-raised: #3d3d3d;
     --segment-raised: #454545;
@@ -136,6 +143,7 @@
     --ink-dim: #5e5e5e;
     --line: #363636;
     --line-strong: #4a4a4a;
+    --line-floating: #565656;
     --line-control: var(--ink-muted);
     --scrollbar: #3f3f3f;
     --accent: #87a6cc;
@@ -173,6 +181,7 @@
     --scrim: rgba(0, 0, 0, 0.4);
     --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.25);
     --shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.25);
+    --shadow-floating: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.5);
     --shadow-dialog: 0 16px 48px rgba(0, 0, 0, 0.5);
   }
 }

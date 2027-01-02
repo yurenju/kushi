@@ -4,7 +4,7 @@
  * notes among those link to the others by the names they have.
  */
 import { encodeUtf8 } from "../../lib/utf8/index.ts";
-import { nfc, splitExtension } from "./note-path.ts";
+import { childPath, folderOf, nameOf, nfc, type NotePath, splitExtension } from "./note-path.ts";
 
 /**
  * What a file's name cannot have on some computer, or an address not without
@@ -70,6 +70,15 @@ export const nextFreeName = (name: string, isTaken: (name: string) => boolean): 
     const given = numberedName(name, count);
     if (!isTaken(given)) return given;
   }
+};
+
+/** `path`, or in the same folder the first of its `nextFreeName`s whose path is not taken. */
+export const nextFreePath = (path: NotePath, isTaken: (path: NotePath) => boolean): NotePath => {
+  const folder = folderOf(path);
+  return childPath(
+    folder,
+    nextFreeName(nameOf(path), (name) => isTaken(childPath(folder, name))),
+  );
 };
 
 /** The `count`th name of those a file to be called `name` can have: `name` itself first. */

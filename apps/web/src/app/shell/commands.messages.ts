@@ -30,6 +30,10 @@ export const commandMessages = defineMessages("commands", {
     about: "Command: opens the page that lists what was changed in the vault, and by whom",
     en: "Activity log",
   },
+  trash: {
+    about: "Command: opens the page with the files deleted from the vault, which can be restored",
+    en: "Trash",
+  },
   switchVault: { about: "Command: shows the list of vaults", en: "Switch vault…" },
   markProblem: {
     about:

@@ -91,6 +91,8 @@ export const commands = {
   // in this order; the rest are on the settings page too.
   offlineAccess: {},
   activityLog: {},
+  // Where the vault's server has a trash (垃圾桶) the app can show.
+  trash: {},
   switchVault: {},
   markProblem: {},
   settings: {},

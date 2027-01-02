@@ -551,6 +551,7 @@ describe("using a key on the API", () => {
       await call(key, "GET", `/api/vaults/${vault}/history?path=a.md`),
       await call(key, "GET", `/api/vaults/${vault}/version?path=a.md&id=1`),
       await call(key, "GET", `/api/vaults/${vault}/trash`),
+      await call(key, "GET", `/api/vaults/${vault}/trashed?id=1`),
       await call(key, "PUT", `/api/vaults/${vault}/folders?path=f`, undefined, {
         "If-None-Match": "*",
       }),

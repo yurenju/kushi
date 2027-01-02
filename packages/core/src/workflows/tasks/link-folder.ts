@@ -22,6 +22,7 @@ import {
   retryingChangedOutside,
   type Vault,
   type WriteNoteError,
+  type WrittenVersion,
 } from "../../core/vault/index.ts";
 import { descriptionAt } from "../../editor/core/index.ts";
 import {
@@ -33,6 +34,8 @@ import {
   type Result,
   unreachable,
 } from "../../lib/result/index.ts";
+import { errorTagOf, fileAt, type Operation, type Recorder } from "../../sync/diagnostics/index.ts";
+import { vaultIn } from "../../sync/remote-sync.ts";
 import type { ListedVault } from "../listed-files.ts";
 import type { OpenFile, UnwrittenNotes } from "../open-files.ts";
 import type { ReadsAfresh } from "../read-again.ts";
@@ -49,6 +52,7 @@ export type LinkServices = {
   };
   readonly comingBack: ReadsAfresh;
   readonly clock: Clock;
+  readonly recorder: Recorder;
   /** What a folder is called whose name has nothing else left, in the interface's language. */
   readonly untitled: () => string;
 };
@@ -173,7 +177,9 @@ const addToNote = async (
     }),
   );
   if (added._tag === "Err") return err(whyNotWritten(path, added.error));
-  await services.comingBack.runAfresh();
+  // That lists the whole vault first. With no editor on the note nothing waits for it: it is for one about to be.
+  const readAfresh = services.comingBack.runAfresh();
+  if (openNotes.get(path) !== undefined) await readAfresh;
   return ok(undefined);
 };
 
@@ -205,17 +211,27 @@ const makeMainNote = async (
   description: string,
   tried: Tried,
 ): AsyncResult<void, NotLinked> => {
+  const { vault, listing, clock } = services;
+  /** Lists the main note at once: linked before it is, the task would for a moment be one whose folder is missing. */
+  const listMade = ({ token, modifiedAt = clock.now().getTime() }: WrittenVersion) =>
+    listing.added({ kind: "file", name: nameOf(path), path, modifiedAt, version: { token } });
   const start = await startOf(services, template);
   if (start._tag === "Err") return start;
-  return match(await services.vault.createNote(path, withDescription(start.value, description)), {
-    Ok: async () => {
+  return match(await vault.createNote(path, withDescription(start.value, description)), {
+    Ok: async ({ value }) => {
       tried.add(description);
+      listMade(value);
       return ok(undefined);
     },
     Err: async ({ error }) => {
       switch (error._tag) {
-        case "AlreadyExists":
-          return addToNote(services, path, description, tried);
+        case "AlreadyExists": {
+          const added = await addToNote(services, path, description, tried);
+          // It may have appeared since the vault was listed.
+          const version = await vault.readVersion(path);
+          if (version._tag === "Ok") listMade(version.value);
+          return added;
+        }
         case "FileNotFound":
           return err(new NotLinked({ _tag: "NameInTheWay", path }));
         case "NoteTooLarge":
@@ -232,21 +248,36 @@ const makeMainNote = async (
 };
 
 /**
+ * The names of what is directly in `folder` now. The whole vault is listed
+ * only when it can tell no other way: with thousands of files that takes a
+ * second or more (#828).
+ */
+const namesNow = async (
+  { vault, listing }: LinkServices,
+  folder: NotePath | undefined,
+): Promise<readonly string[]> => {
+  const names = await vault.namesIn?.(folder);
+  if (names?._tag === "Ok") return names.value;
+  await listing.list();
+  return entriesIn(listing.tree() ?? [], folder).map(({ name }) => name);
+};
+
+/**
  * Where the main note of the new folder that `path` is in goes: there, or
  * with a number after the folder's name when one of that name has appeared
  * since the vault was listed, unless its main note ends with `description`:
  * then it is the one this link made on a try before, or on another device.
  */
 const placeOfNew = async (
-  { vault, listing, untitled }: LinkServices,
+  services: LinkServices,
   path: NotePath,
   description: string,
 ): Promise<NotePath> => {
-  await listing.list();
+  const { vault, untitled } = services;
   const folder = folderOf(path);
   if (folder === undefined) return path;
   const above = folderOf(folder);
-  const taken = entriesIn(listing.tree() ?? [], above).map(({ name }) => name);
+  const taken = await namesNow(services, above);
   if (!taken.some((name) => matchKey(name) === matchKey(nameOf(folder)))) return path;
   const there = await vault.readNote(path);
   const isIt =
@@ -302,9 +333,11 @@ const linkFolder = async (
   services: LinkServices,
   id: string,
   target: LinkTarget,
+  operation: Operation<"FolderLinked">,
 ): AsyncResult<NotePath, NotLinked> => {
   const { store, listing } = services;
   const { make } = target;
+  operation.step("tasks");
   if (listing.provisional()) await listing.firstEnded;
   const wanted = folderOf(target.mainNote);
   if (wanted === undefined) return err(new NotLinked({ _tag: "NeedsFolder" }));
@@ -314,12 +347,14 @@ const linkFolder = async (
   const { description } = before.task;
   await services.autosaves.flush();
   const moved = (to: NotePath) => describedAt(listing, to, description);
+  operation.step("place");
   const mainNote =
     make?.isNewFolder === true && make.wasTried !== true
       ? await placeOfNew(services, target.mainNote, moved(target.mainNote))
       : target.mainNote;
   const folder = folderOf(mainNote) ?? wanted;
   const tried: Tried = new Set(target.tried);
+  operation.step("write");
   const written =
     make === undefined
       ? await addToNote(services, mainNote, moved(mainNote), tried)
@@ -329,9 +364,11 @@ const linkFolder = async (
     ...(make === undefined ? {} : { make: { ...make, wasTried: true } }),
     tried: [...tried],
   };
-  // Listed first: linked, the task would for a moment be one whose folder is missing.
-  await listing.list();
+  // Nothing waits for it: what was made is listed already (`added`). After a failure, what is there may be another than listed.
+  if (written._tag === "Err") void listing.list();
+  else if (make !== undefined) void listing.list("own");
   if (written._tag === "Err") return err(new NotLinked(written.error.why, again));
+  operation.step("link");
   // Another device may have changed the task meanwhile, or linked the folder.
   await store.read();
   const now = linkable(services, id, folder);
@@ -340,6 +377,12 @@ const linkFolder = async (
   store.change(id, { folder }, descriptionChangeOf(before.task)?.id);
   void store.flush();
   return ok(mainNote);
+};
+
+const howOf = ({ make, rename }: LinkChoice) => {
+  if (rename !== undefined) return "rename";
+  if (make === undefined) return "mainNote";
+  return make.isNewFolder ? "newFolder" : "newNote";
 };
 
 /** What becomes of a link that is made as it was chosen, for who chose it. */
@@ -367,20 +410,35 @@ export const linkAsChosen = async (
   const { store } = services;
   if (store.getSnapshot().beingLinked.has(id)) return undefined;
   store.setBeingLinked(id, true);
+  const operation = services.recorder.start("FolderLinked");
+  const within = { ...services, vault: vaultIn(services.vault, operation.id) };
+  const end = (path: NotePath, outcome: "linked" | "failed", why?: WhyNotLinked) =>
+    operation.end({
+      outcome,
+      how: howOf({ ...target, ...(renamed === undefined ? {} : { rename: renamed }) }),
+      path: fileAt(path),
+      error: why === undefined ? undefined : errorTagOf(why),
+    });
   const link = async () => {
     if (renamed !== undefined) {
-      const error = await whyNotLinkable(services, id, target.mainNote);
+      operation.step("rename");
+      const error = await whyNotLinkable(within, id, target.mainNote);
+      if (error !== undefined) end(target.mainNote, "failed", error.why);
       if (error !== undefined) return { why: error.why, again: { ...target, rename: renamed } };
       if (!(await rename(renamed, target.mainNote))) return undefined;
     }
-    const done = await linkFolder(services, id, target);
+    const done = await linkFolder(within, id, target, operation);
     if (done._tag === "Ok") {
+      end(done.value, "linked");
       linked(done.value);
       return undefined;
     }
+    end(target.mainNote, "failed", done.error.why);
     return { why: done.error.why, again: done.error.again ?? target };
   };
   return link().finally(() => {
+    // Not ended yet: the note could not be renamed, or a defect stopped it.
+    end(target.mainNote, "failed");
     store.setBeingLinked(id, false);
     over();
   });
@@ -455,6 +513,8 @@ export const moveDescription = async (
   await services.autosaves.flush();
   const added = await addToNote(services, mainNote, moved);
   if (added._tag === "Err") return added;
+  // Something else may have changed the tasks meanwhile.
+  await store.read();
   if (!store.change(id, {}, descriptionChangeOf(task)?.id)) {
     return err(new NotLinked({ _tag: "TasksReadOnly" }));
   }

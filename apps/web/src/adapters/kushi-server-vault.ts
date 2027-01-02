@@ -530,9 +530,9 @@ export const kushiServerAdapter = (
   };
   /** A write or create, on its way while it is sent, its version taken as this device's own. */
   const own =
-    <A extends unknown[], E>(
-      call: (...args: A) => AsyncResult<Written, E>,
-    ): ((...args: A) => AsyncResult<Written, E>) =>
+    <A extends unknown[], W extends Written, E>(
+      call: (...args: A) => AsyncResult<W, E>,
+    ): ((...args: A) => AsyncResult<W, E>) =>
     (...args) =>
       track(
         call(...args).then((result) => {
@@ -2284,7 +2284,7 @@ export const kushiServerAdapter = (
     }
     const restored = reached(await own(asked.restoreTrashed)(file.id));
     if (restored._tag === "Err") return err(restoreError(restored.error, path));
-    listedNow({ kind: "file", path, ...restored.value });
+    listedNow({ kind: "file", ...restored.value });
     return ok(versionOf(restored.value.version));
   };
 
@@ -2342,6 +2342,23 @@ export const kushiServerAdapter = (
     },
     ...(options.syncToFolder === undefined ? {} : { syncToFolder: options.syncToFolder }),
     activity: (query) => server.activity(query),
+    trash: {
+      list: async () => {
+        await upToDate();
+        await sendPending();
+        return reached(await server.trash({ openings: true }), "file");
+      },
+      read: async (id) => reached(await server.readTrashed(id), "file"),
+      restore: async (id) => {
+        const restored = reached(await own(server.restoreTrashed)(id, { rename: true }), "file");
+        if (restored._tag === "Ok") listedNow({ kind: "file", ...restored.value });
+        return restored;
+      },
+      settle: async () => {
+        // Its folders are in the list too, once it is read again.
+        await refresh();
+      },
+    },
     report: (event) => void reportsKept.report(event),
     noteFrom: (file) => noteFrom.get(file),
     rewroteLinks: (path, { token }) => relinks.carried(serverVersion(path, token)).length > 0,

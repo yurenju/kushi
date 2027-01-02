@@ -486,6 +486,8 @@ describe("privacy", () => {
       "If-Match": read.headers.get("Kushi-Version") ?? "",
     });
     await send("GET", apiPaths.trash(id));
+    await send("GET", apiPaths.trashed(id, "1"));
+    await send("GET", apiPaths.trashed(id, QUERY));
     await send("GET", `/api/vaults/${id}/${encodeURIComponent(NAME)}?path=${QUERY}`);
     await send("GET", diagnosticsPaths.pathKey(id));
     await owner.get(`/account?name=${NAME}&path=${encodeURIComponent(path)}`);

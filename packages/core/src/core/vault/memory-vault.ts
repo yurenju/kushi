@@ -149,6 +149,7 @@ export const createMemoryVault = (
   return {
     name: seed.name,
     listTree: async () => ok(entriesIn(undefined, folders())),
+    namesIn: async (folder) => ok(entriesIn(folder, folders()).map(({ name }) => name)),
     readNote: async (path) => {
       const file = files.get(path);
       if (file === undefined) return err(new FileNotFound(path));

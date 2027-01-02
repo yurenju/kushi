@@ -8,6 +8,7 @@ test.each<PaneItem>([
   { kind: "tasks" },
   { kind: "settings" },
   { kind: "activity" },
+  { kind: "trash" },
 ])("%o may be in a second pane", (item) => {
   expect(canSplitRight(item)).toBe(true);
 });

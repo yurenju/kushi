@@ -104,6 +104,8 @@ export const fakeKushiServer = (options: {
   let offline = false;
   /** Whether it is from before vaults could be deleted. */
   let withoutDeleting = false;
+  /** Whether it is from before the trash had a page. */
+  let withoutTrashPage = false;
   let apiVersion = options.apiVersion ?? API_VERSION;
   /** What waits for the server to answer again, while it holds every answer; undefined: it answers. */
   let unanswered: ((lost: boolean) => void)[] | undefined;
@@ -273,6 +275,7 @@ export const fakeKushiServer = (options: {
                   by,
                 })),
                 purged: [...purged],
+                ...(withoutTrashPage ? {} : { trashPage: true }),
               }),
         });
       }
@@ -408,6 +411,7 @@ export const fakeKushiServer = (options: {
       readVersion: guarded(inner.readVersion),
       restoreVersion: guarded(inner.restoreVersion),
       trash: guarded(inner.trash),
+      readTrashed: guarded(inner.readTrashed),
       restoreTrashed: guarded(inner.restoreTrashed),
       activity: guarded(inner.activity),
       report: guarded(inner.report),
@@ -494,6 +498,10 @@ export const fakeKushiServer = (options: {
     /** It is from before vaults could be deleted. */
     setWithoutDeleting: () => {
       withoutDeleting = true;
+    },
+    /** It is from before the trash had a page. */
+    setWithoutTrashPage: () => {
+      withoutTrashPage = true;
     },
     /** The server errs (5xx) whenever it is asked to refresh a token (true), or no more (false). */
     failTokens: (on: boolean) => {

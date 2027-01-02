@@ -17,6 +17,8 @@ import type {
   ReadActivity,
   RequestError,
 } from "@kushi/core/sync/protocol.ts";
+import { useRemoteStatus } from "../vault/remote-status.ts";
+import { useVault } from "../vault/vault-context.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { agoLabel } from "../shell/sync-state.ts";
 import { useNow } from "../shell/use-now.ts";
@@ -281,7 +283,13 @@ const Entries = (props: {
                       ))}
                     </p>
                     {entry.detail !== undefined && (
-                      <p className="activity-detail">{entry.detail}</p>
+                      <p className="activity-detail">
+                        {typeof entry.detail === "string"
+                          ? entry.detail
+                          : entry.detail.map((part, index) => (
+                              <SentencePiece key={index} part={part} />
+                            ))}
+                      </p>
                     )}
                     {entry.list !== undefined && (
                       <ul className="activity-list" aria-label={entry.list.label}>
@@ -387,7 +395,17 @@ const ProblemMark = () => (
   </span>
 );
 
-/** A piece of a sentence: its text, or a link: a path to its file, 任務 to the task page. */
+/** 垃圾桶, a link to its page where the server has what that needs. */
+const TrashPart = (props: { readonly text: string }) =>
+  useRemoteStatus(useVault())?.hasTrashPage === true ? (
+    <PaneLink item={{ kind: "trash" }} className="activity-path">
+      {props.text}
+    </PaneLink>
+  ) : (
+    props.text
+  );
+
+/** A piece of a sentence: its text, or a link: a path to its file, 任務 to the task page, 垃圾桶 to its own. */
 const SentencePiece = (props: { readonly part: SentencePart }) =>
   match(props.part, {
     Text: ({ text }): ReactNode => text,
@@ -401,4 +419,5 @@ const SentencePiece = (props: { readonly part: SentencePart }) =>
         {t(activityMessages.tasks)}
       </PaneLink>
     ),
+    Trash: ({ text }): ReactNode => <TrashPart text={text} />,
   });

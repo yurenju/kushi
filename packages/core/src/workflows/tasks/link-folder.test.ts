@@ -104,6 +104,79 @@ describe("a new folder", () => {
   });
 });
 
+describe("with the vault never done listing", () => {
+  /** A vault whose listings are asked for and not done. */
+  const unlisted = async (files: Readonly<Record<string, string>> = {}) => {
+    const all = await opened(files);
+    Object.assign(all.listing, { list: () => new Promise(() => undefined) });
+    return all;
+  };
+
+  test("a task is linked to a new folder, which is listed with its main note by then", async () => {
+    const { vault, listing, link, stands } = await unlisted();
+    const { mainNote } = await link("陽台種菜", NEW);
+    expect(mainNote).toBe(README);
+    expect(vault.textOf(README)).toBe(MOVED);
+    expect(stands("陽台種菜")).toMatchObject(LINKED);
+    expect(listing.folders()).toContain(FOLDER);
+    const file = listing.noteListFiles()?.find(({ path }) => path === README);
+    expect([file?.version, file?.modifiedAt]).not.toContain(undefined);
+  });
+
+  test("a folder that has appeared since is still left alone", async () => {
+    const { vault, link } = await unlisted();
+    vault.writeOutside(`${FOLDER}/別的.md`, "別人的\n");
+    const { mainNote } = await link("陽台種菜", NEW);
+    expect(mainNote).toBe(`${FOLDER} 2/README.md`);
+  });
+
+  test("a main note that has appeared since in the folder chosen is listed by then, too", async () => {
+    const { vault, listing, link } = await unlisted({ [PLAN]: "" });
+    vault.writeOutside(README, "別人的\n");
+    await link("陽台種菜", NEW_NOTE);
+    expect(vault.textOf(README)).toBe(`別人的\n\n${MOVED}`);
+    expect(listing.noteListFiles()?.map(({ path }) => path)).toContain(README);
+  });
+
+  test("a task is linked to a folder there, its main note not open", async () => {
+    const { vault, services, link, stands } = await unlisted({ [README]: "原本的內容\n" });
+    Object.assign(services.comingBack, { runAfresh: () => new Promise(() => undefined) });
+    await link("陽台種菜", THERE);
+    expect(vault.textOf(README)).toBe(`原本的內容\n\n${MOVED}`);
+    expect(stands("陽台種菜")).toMatchObject(LINKED);
+  });
+});
+
+test("a vault that cannot tell what one folder holds is listed for it", async () => {
+  const { vault, services, link } = await opened();
+  Object.assign(services.vault, { namesIn: undefined });
+  vault.writeOutside(`${FOLDER}/別的.md`, "別人的\n");
+  expect((await link("陽台種菜", NEW)).mainNote).toBe(`${FOLDER} 2/README.md`);
+});
+
+describe("told to the Diagnostic Log (診斷紀錄)", () => {
+  const linkedEvents = ({ recorder }: Awaited<ReturnType<typeof opened>>) =>
+    recorder.events.filter(({ _tag }) => _tag === "FolderLinked");
+
+  test("a link to a new folder, with what it took", async () => {
+    const all = await opened();
+    await all.link("陽台種菜", NEW);
+    expect(linkedEvents(all)).toMatchObject([
+      {
+        ...{ outcome: "linked", how: "newFolder", path: { path: README } },
+        steps: { tasks: 0, place: 0, write: 0, link: 0 },
+      },
+    ]);
+  });
+
+  test("one that failed, with why", async () => {
+    const all = await opened();
+    all.failing("createNote", README);
+    await all.link("陽台種菜", NEW);
+    expect(linkedEvents(all)).toMatchObject([{ outcome: "failed", error: "NoteNotWritten" }]);
+  });
+});
+
 describe("a folder already there", () => {
   test("its main note gets the description at its end", async () => {
     const { vault, link, stands } = await opened({ [README]: "原本的內容\n" });

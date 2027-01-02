@@ -150,6 +150,7 @@ export {
   type ReadFile,
   type ReadNote,
   type RequestError,
+  type RestoreTrashedOptions,
   type RewrittenNote,
   ServerFailed,
   ServerUnreachable,

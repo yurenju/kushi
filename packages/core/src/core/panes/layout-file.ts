@@ -71,6 +71,7 @@ const parseItem = (value: unknown, today: Day): Result<PaneItem, UnreadableLayou
         return taskPageOf(more.params ?? {}, today);
       case "settings":
       case "activity":
+      case "trash":
       case "start":
       case "notFound":
         return { kind, ...more };

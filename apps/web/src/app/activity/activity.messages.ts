@@ -100,8 +100,13 @@ export const activityMessages = defineMessages("activity", {
   deleted: { about: "Entry of the log. {path}: the file", en: "Deleted {path}" },
   deletedFolder: { about: "Entry of the log. {path}: the folder", en: "Deleted folder {path}" },
   inTrash: {
-    about: "Under the entry of a deleted file",
-    en: "In the trash. It can be restored within 30 days.",
+    about:
+      "Under the entry of a deleted file. {trash}: “the trash”, which opens the page with the deleted files",
+    en: "In {trash}. It can be restored within 30 days.",
+  },
+  trash: {
+    about: "The link in “In {trash}. It can be restored within 30 days.”",
+    en: "the trash",
   },
   renamedFile: {
     about:

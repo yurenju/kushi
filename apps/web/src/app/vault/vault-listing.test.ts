@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { childPath, type Vault, VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
+import {
+  childPath,
+  type Vault,
+  VaultAccessFailed,
+  type VaultFile,
+} from "@kushi/core/core/vault/index.ts";
 import { err } from "@kushi/core/lib/result/index.ts";
 import { notePath } from "@kushi/core/core/vault/vault-contract.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
@@ -66,6 +71,52 @@ test("a listing started after a note is written gives the vault's own time", asy
   listing.written(PATH, 5, WRITTEN);
   await listing.list();
   expect(modifiedAt()).toEqual([1]);
+});
+
+/** What `listing` lists, folders and files, by path. */
+const listedIn = (listing: ReturnType<typeof createVaultListing>) =>
+  [...(listing.folders() ?? []), ...(listing.noteListFiles() ?? [])].map((one) =>
+    typeof one === "string" ? one : one.path,
+  );
+const NEW_NOTE: VaultFile = {
+  kind: "file",
+  name: "README.md",
+  path: notePath("專案/新/README.md"),
+  modifiedAt: 5,
+  version: WRITTEN,
+};
+
+test("a file added is listed at once with the folders it is in, and a listing under way does not take it off", async () => {
+  const { listing, hold } = listingOfOne();
+  await listing.list();
+  const release = hold();
+  const under = listing.list();
+  listing.added(NEW_NOTE);
+  const all = ["專案", "專案/新", "專案/新/README.md", "a.md"];
+  expect(listedIn(listing)).toEqual(all);
+  expect(listing.noteListFiles()).toContainEqual(NEW_NOTE);
+  expect(listing.files()?.targets.map(({ path }) => path)).toContain(NEW_NOTE.path);
+  release();
+  await under;
+  expect(listedIn(listing)).toEqual(all);
+  // One started since tells: it is not there.
+  await listing.list();
+  expect(listedIn(listing)).toEqual(["a.md"]);
+});
+
+test("a file added and then moved or deleted is not put back by a listing under way", async () => {
+  const { listing, hold } = listingOfOne();
+  await listing.list();
+  const release = hold();
+  const under = listing.list();
+  listing.added(NEW_NOTE);
+  const other = { ...NEW_NOTE, name: "b.md", path: notePath("b.md") };
+  listing.added(other);
+  listing.removed(other.path);
+  listing.moved(notePath("專案/新"), notePath("專案/舊"));
+  release();
+  await under;
+  expect(listedIn(listing)).toEqual(["專案", "專案/舊", "專案/舊/README.md", "a.md"]);
 });
 
 test("the folders are every one of the vault, those with no notes included", async () => {

@@ -197,6 +197,7 @@ p.breadcrumb,
   background: none;
   font: inherit;
   color: var(--ink-meta);
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;

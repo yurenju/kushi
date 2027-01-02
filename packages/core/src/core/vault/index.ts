@@ -14,6 +14,7 @@ export {
   folderAt,
   foldersIn,
   visibleTree,
+  withAdded,
   withMoved,
   withoutEntry,
 } from "./file-tree.ts";
@@ -24,6 +25,7 @@ export {
   fitting,
   MAX_STEM_BYTES,
   nextFreeName,
+  nextFreePath,
   numberedName,
   pastedImageName,
   portableName,

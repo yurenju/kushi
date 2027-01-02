@@ -111,6 +111,7 @@ describe("a vault deleted", () => {
       vaults: [],
       deleted: [{ id, name: "測試", ...deletion }],
       purged: [],
+      trashPage: true,
     });
     expect(await (await api(token, "GET", `/api/vaults/${id}/list`)).json()).toEqual({
       error: "forbidden",
@@ -268,7 +269,10 @@ describe("a vault restored", () => {
     expect(await vaultOf(id).history(notePath("note.md"))).toMatchObject({ value: [{}] });
     expect(await vaultOf(id).trash()).toMatchObject([{ path: "old.png" }]);
     expect(await clean()).toMatchObject({ unused: 0, versions: 0 });
-    expect(await vaultOf(id).trash()).toMatchObject([{ path: "old.png" }]);
+    // And it says so, its own 30 days being over.
+    expect(await vaultOf(id).trash()).toMatchObject([
+      { path: "old.png", keptUntil: Date.now() + 30 * DAY },
+    ]);
 
     // 30 days on, what was in the trash before is forgotten as ever.
     token = await later(30 * DAY + 1);
@@ -339,6 +343,7 @@ describe("30 days after it was deleted", () => {
       vaults: [{ id: kept, name: "kept" }],
       deleted: [],
       purged: [id],
+      trashPage: true,
     });
     expect(await clean()).toMatchObject({ purged: 0, unused: 1 });
 

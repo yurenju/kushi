@@ -126,6 +126,21 @@ describe("the buttons at the bottom of a phone", () => {
     }
   });
 
+  test("have notices over what fades around them", async () => {
+    const files = { "白板.canvas": '{"nodes":[],"edges":[]}' };
+    const vault = createMemoryVault({ name: "筆記庫", files });
+    await renderApp("/n/白板.canvas", fakeVaultSource({ start: { _tag: "Ready", vault } }));
+    // An empty canvas has no cards to find, which a notice says.
+    await expect.poll(() => document.querySelector(".canvas-pane")).not.toBeNull();
+    // Playwright does not click what is aria-disabled.
+    await userEvent.click(bar().getByRole("button", { name: "找卡片" }), { force: true });
+    await expect.poll(() => document.querySelector(".notice-area .notice")).not.toBeNull();
+    const notices = document.querySelector(".notice-area") ?? panic("there are no notices");
+    expect(Number(getComputedStyle(notices).zIndex)).toBeGreaterThan(
+      Number(getComputedStyle(bar().element()).zIndex),
+    );
+  });
+
   test("have nothing fade on a canvas, which goes on under them", async () => {
     const files = { "白板.canvas": '{"nodes":[],"edges":[]}' };
     const vault = createMemoryVault({ name: "筆記庫", files });

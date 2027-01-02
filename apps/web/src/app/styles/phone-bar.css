@@ -168,6 +168,11 @@
   }
 }
 
+/* Just above the buttons, and so over what fades around them. */
+:root:has(.phone-bar) :is(.notice-area, .update-bar) {
+  z-index: 2;
+}
+
 /* Read on, they go off the edges they are at (沉浸, docs/design-system.md). */
 :root:has(.phone-bar) .pane > .top-bar,
 .phone-bar {

@@ -84,6 +84,12 @@ describe("opening the command palette", () => {
     expect(print).not.toHaveBeenCalled();
   });
 
+  test("the box asks 1Password not to show its button in it", async () => {
+    await renderApp("/", ready());
+    await openCommandPalette();
+    await expect.element(box()).toHaveAttribute("data-1p-ignore");
+  });
+
   test.each([
     ["⌘P or Ctrl+P", "p", "命令面板", ">切"],
     ["⌘O or Ctrl+O", "o", "快速切換", "切"],

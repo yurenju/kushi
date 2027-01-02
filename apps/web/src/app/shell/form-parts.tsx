@@ -26,6 +26,8 @@ export const LabelledField = (props: {
     value: props.value,
     spellCheck: false,
     autoComplete: "off",
+    // A secret can come from a password manager.
+    "data-1p-ignore": props.secret === true ? undefined : true,
     placeholder: props.placeholder,
     "aria-invalid": props.problem !== undefined,
     "aria-describedby": under === undefined ? undefined : `${ids}-under`,

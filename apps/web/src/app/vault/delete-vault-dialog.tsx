@@ -127,6 +127,7 @@ export const DeleteVaultDialog = (props: {
             value={typed}
             onChange={({ currentTarget }) => setTyped(currentTarget.value)}
             autoComplete="off"
+            data-1p-ignore
             autoCapitalize="none"
             spellCheck={false}
           />

@@ -202,6 +202,7 @@ const Choices = <Value,>(
         value={query}
         spellCheck={false}
         autoComplete="off"
+        data-1p-ignore
         onChange={(event) => type(event.currentTarget.value)}
         onKeyDown={(event) => {
           // An input method's keys pick its candidates; they choose nothing here.

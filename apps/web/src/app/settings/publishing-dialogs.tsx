@@ -361,6 +361,7 @@ const Options = (props: {
           aria-label={t(messages.newOption)}
           placeholder={t(messages.newOption)}
           autoComplete="off"
+          data-1p-ignore
           value={more}
           onChange={(event) => setMore(event.currentTarget.value)}
           onKeyDown={(event) => {

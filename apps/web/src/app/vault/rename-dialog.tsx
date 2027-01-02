@@ -77,6 +77,7 @@ export const RenameDialog = (props: { readonly path: NotePath; readonly onEnd: (
             value={value}
             spellCheck={false}
             autoComplete="off"
+            data-1p-ignore
             onChange={(event) => setValue(event.currentTarget.value)}
           />
           {problem !== undefined && (

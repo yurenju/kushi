@@ -128,6 +128,7 @@ export const SearchPanel = (props: {
           value={typed}
           spellCheck={false}
           autoComplete="off"
+          data-1p-ignore
           enterKeyHint="go"
           onChange={(event) => {
             setTyped(event.currentTarget.value);

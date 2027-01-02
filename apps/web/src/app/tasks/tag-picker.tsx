@@ -133,6 +133,7 @@ export const TagPicker = (props: {
         aria-activedescendant={chosenId}
         placeholder={t(tagsMessages.findOrAdd)}
         autoComplete="off"
+        data-1p-ignore
         enterKeyHint="done"
         value={typed}
         onChange={(event) => {

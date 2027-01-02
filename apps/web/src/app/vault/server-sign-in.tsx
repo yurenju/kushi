@@ -115,6 +115,7 @@ export const CreateServerVault = (props: {
         className="text-field"
         required
         maxLength={64}
+        data-1p-ignore
         value={name}
         onChange={(event) => setName(event.currentTarget.value)}
       />

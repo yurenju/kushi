@@ -147,6 +147,7 @@ const WhatHappened = (props: {
           type="text"
           className="text-field"
           autoComplete="off"
+          data-1p-ignore
           enterKeyHint="done"
           maxLength={MARKER_WORDS_MOST}
           aria-describedby={`${ids}-explanation`}

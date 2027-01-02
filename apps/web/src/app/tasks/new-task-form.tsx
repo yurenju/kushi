@@ -75,6 +75,7 @@ export const NewTaskForm = (props: {
           aria-describedby={cannot === undefined ? undefined : reasonId}
           placeholder={props.hint ?? t(tasksMessages.addTask)}
           autoComplete="off"
+          data-1p-ignore
           enterKeyHint="done"
           readOnly={cannot !== undefined}
           value={draft.title}

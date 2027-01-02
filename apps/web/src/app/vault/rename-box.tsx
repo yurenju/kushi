@@ -90,6 +90,7 @@ export const RenameBox = (props: RenameBoxProps) => {
         value={value}
         spellCheck={false}
         autoComplete="off"
+        data-1p-ignore
         onChange={(event) => setValue(event.currentTarget.value)}
         {...boxProps}
       />

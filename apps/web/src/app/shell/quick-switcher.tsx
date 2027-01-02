@@ -305,6 +305,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
           value={typed}
           spellCheck={false}
           autoComplete="off"
+          data-1p-ignore
           onChange={(event) => {
             setTyped(event.currentTarget.value);
             if (isComposing()) return;

@@ -77,6 +77,7 @@ export const AddRow = (props: {
           aria-label={label}
           placeholder={label}
           autoComplete="off"
+          data-1p-ignore
           enterKeyHint="done"
           value={title}
           onChange={(event) => type(event.target.value)}

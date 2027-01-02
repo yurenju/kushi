@@ -133,6 +133,7 @@ export const ImagesSection = () => {
                   className="text-field"
                   inputMode="numeric"
                   autoComplete="off"
+                  data-1p-ignore
                   value={text}
                   disabled={disabled}
                   aria-label={t(settingsMessages.edgeOwnBox)}

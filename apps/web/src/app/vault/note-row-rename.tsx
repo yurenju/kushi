@@ -43,6 +43,7 @@ const NoteTitleBox = (props: { readonly title: string; readonly onEnd: OnEnd }) 
         defaultValue={props.title}
         spellCheck={false}
         autoComplete="off"
+        data-1p-ignore
         {...boxProps}
       />
     </div>
@@ -62,6 +63,7 @@ const TaskTitleBox = (props: { readonly title: string; readonly onEnd: OnEnd }) 
         aria-label={t(tasksMessages.titleBox)}
         defaultValue={title}
         autoComplete="off"
+        data-1p-ignore
         {...tags.boxProps}
         {...boxProps}
         onKeyDown={(event) => {

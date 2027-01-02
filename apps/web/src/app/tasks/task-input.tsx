@@ -49,6 +49,7 @@ export const TaskInput = (props: {
         aria-label={t(tasksMessages.addTask)}
         placeholder={props.hint}
         autoComplete="off"
+        data-1p-ignore
         enterKeyHint="done"
         value={title}
         onChange={(event) => onDraft({ ...draft, title: event.target.value })}

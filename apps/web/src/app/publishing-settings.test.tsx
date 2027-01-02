@@ -181,6 +181,16 @@ test("a token that could not be deleted is still there, and it says why", async 
     .toBeVisible();
 });
 
+test("1Password is kept out of the repo's box, not out of the token's", async () => {
+  const { server } = publishingServer({}, { token: null });
+  await visit(server, "/settings");
+  await open(/^GitHub 金鑰/);
+  await expect.element(field("金鑰")).not.toHaveAttribute("data-1p-ignore");
+  await button("取消").click();
+  await open(/^發布到哪裡/);
+  await expect.element(dialog().getByRole("textbox").first()).toHaveAttribute("data-1p-ignore");
+});
+
 test("a token given up while it is checked is not stored", async () => {
   const { server, publishing } = publishingServer({}, { token: null });
   await visit(server, "/settings");

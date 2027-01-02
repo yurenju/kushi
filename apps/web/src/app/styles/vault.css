@@ -1580,6 +1580,13 @@
   flex: 1;
   /* The box, and the space around it. */
   scroll-padding-block-start: calc(var(--touch-target) + 2 * var(--space-2));
+
+  /* And two lines of what is said over the list, and the space around those. */
+  &:has(.choice-dialog-about) {
+    scroll-padding-block-start: calc(
+      var(--touch-target) + 2 * var(--space-2) + 2 * 1lh + var(--space-3)
+    );
+  }
 }
 
 .choice-sheet {
@@ -1611,6 +1618,13 @@
   & .choice-dialog-option {
     padding: var(--space-3) var(--page-margin);
     border-radius: 0;
+  }
+
+  & .choice-dialog-about {
+    /* Under the box, and what is around that. */
+    inset-block-start: calc(var(--touch-target) + 2 * var(--space-2));
+    padding-inline: var(--page-margin);
+    font: var(--ui-touch-small);
   }
 
   & > .choice-dialog-status {
@@ -1651,6 +1665,36 @@
   &[aria-disabled="true"] {
     color: var(--ink-faint);
   }
+}
+
+.choice-dialog-option > svg {
+  flex: none;
+  align-self: center;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* What choosing one of those under it does: it stays in sight as they go by. */
+.choice-dialog-about {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-3);
+  background: var(--paper-raised);
+  font: var(--ui-section);
+  color: var(--ink-muted);
+
+  /* A line between it and the one over it. */
+  &[data-apart] {
+    margin-block-start: var(--space-2);
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--line);
+  }
+}
+
+/* One gone to with the keys is not under it. Two lines of it, and the space around them. */
+.choice-dialog-list:has(> .choice-dialog-about) {
+  scroll-padding-block-start: calc(2 * 1lh + var(--space-3));
 }
 
 .choice-dialog-path {

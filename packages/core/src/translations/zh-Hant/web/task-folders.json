@@ -39,25 +39,25 @@
     "from": "Can’t find {file} in “{folder}”",
     "text": "「{folder}」裡找不到 {file}"
   },
-  "makeOrChoose": {
-    "from": "Create or choose one…",
-    "text": "建立或挑一篇…"
+  "makeMainNote": {
+    "from": "Create {file}",
+    "text": "建立 {file}"
   },
   "chooseAgain": {
     "from": "Choose another folder…",
     "text": "重新選擇…"
   },
   "newTitle": {
-    "from": "Create a folder for “{title}”",
-    "text": "為「{title}」建立目錄"
+    "from": "Create a new folder for “{title}”",
+    "text": "為「{title}」建立新的目錄"
   },
   "name": {
-    "from": "Folder name",
-    "text": "目錄的名稱"
+    "from": "New folder name",
+    "text": "新目錄的名稱"
   },
   "where": {
-    "from": "Where to put it",
-    "text": "放在哪裡"
+    "from": "Create it in",
+    "text": "建立在哪個目錄裡"
   },
   "notChosen": {
     "from": "Not chosen yet",
@@ -79,21 +79,69 @@
     "from": "Can’t find “{folder}”. It may have been moved or deleted. Choose another one, or put it back.",
     "text": "找不到「{folder}」，可能被搬走或刪掉了。重新選一個，或把它放回來。"
   },
-  "whatHappens": {
-    "from": "Creates the main note {file} in the folder, moves the task’s description into it, and opens it.",
-    "text": "會在裡面建立主筆記 {file}，任務的說明搬進去，接著就打開它。"
+  "onlyThisTime": {
+    "from": "Only this folder goes here. The default is still “{folder}”.",
+    "text": "只有這次放在這裡，預設的「{folder}」不變。"
+  },
+  "willCreate": {
+    "from": "This creates",
+    "text": "會建立"
+  },
+  "isNew": {
+    "from": "New",
+    "text": "新的"
   },
   "make": {
     "from": "Create and link",
     "text": "建立並連結"
   },
-  "existing": {
-    "from": "Choose an existing folder…",
-    "text": "選已有的目錄…"
+  "back": {
+    "from": "Back",
+    "text": "上一步"
+  },
+  "whereQuestion": {
+    "from": "Create “{name}” in which folder?",
+    "text": "「{name}」要建立在哪個目錄裡？"
+  },
+  "whereAbout": {
+    "from": "The new folder is created in the one you choose, just this once",
+    "text": "會在選的目錄裡建立新的目錄，只影響這一次"
+  },
+  "whereAboutFirst": {
+    "from": "The new folder is created in the one you choose, and Kushi remembers it",
+    "text": "會在選的目錄裡建立新的目錄，選好之後會記住"
+  },
+  "isDefault": {
+    "from": "Default",
+    "text": "預設"
+  },
+  "topIsDefault": {
+    "from": "Top of the vault, default",
+    "text": "筆記庫最上層，預設"
+  },
+  "createHere": {
+    "from": "Create here",
+    "text": "建立在這裡"
   },
   "whichFolder": {
     "from": "Link “{title}” to which folder?",
     "text": "「{title}」要連結哪個目錄？"
+  },
+  "newFolder": {
+    "from": "Create a new folder…",
+    "text": "建立新的目錄…"
+  },
+  "existingAbout": {
+    "from": "Existing folders: choosing one links it right away, adding a {file} if it has none",
+    "text": "已有的目錄：選了就直接連結，沒有 {file} 會加一篇"
+  },
+  "next": {
+    "from": "Next",
+    "text": "下一步"
+  },
+  "linkIt": {
+    "from": "Link",
+    "text": "連結"
   },
   "current": {
     "from": "Current",
@@ -107,33 +155,9 @@
     "from": "“{title}” is already linked to this folder.",
     "text": "「{title}」已經連結這個目錄。"
   },
-  "choose": {
-    "from": "Choose",
-    "text": "選擇"
-  },
-  "noMainNoteYet": {
-    "from": "“{folder}” has no {file} yet",
-    "text": "「{folder}」裡還沒有 {file}"
-  },
-  "noteFilter": {
-    "from": "Filter by note name",
-    "text": "輸入筆記名稱篩選"
-  },
-  "newMainNote": {
-    "from": "Create a new {file}",
-    "text": "建立新的 {file}"
-  },
-  "renamedTo": {
-    "from": "Rename to {file}",
-    "text": "改名成 {file}"
-  },
   "readingSettings": {
     "from": "Loading settings…",
     "text": "正在讀取設定…"
-  },
-  "chooseNote": {
-    "from": "Use",
-    "text": "使用"
   },
   "linking": {
     "from": "Linking “{title}” to its folder. You can edit it once that’s done.",

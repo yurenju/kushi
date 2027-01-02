@@ -361,8 +361,6 @@ export type MoveOptions = {
   readonly onMoved?: () => void;
   /** Told why the move failed first, and may say it itself in place of the notice. */
   readonly onNotMoved?: (error: CreateFolderError | MoveError) => NotMovedSaid;
-  /** Whether its notice offers 復原; true when not given. */
-  readonly canBeUndone?: boolean;
 };
 
 /** A move that was made: what was at `from` is at `to`. */
@@ -433,7 +431,7 @@ const useMover = () => {
     from: NotePath,
     to: NotePath,
     over: () => void,
-    { onMoved, onNotMoved, canBeUndone = true, isUndo = false }: MoveOptions & { isUndo?: boolean },
+    { onMoved, onNotMoved, isUndo = false }: MoveOptions & { isUndo?: boolean },
   ): Promise<boolean> => {
     const operation = recorder.start("EntryMoved");
     const adapter = adapterIn({ vault, capabilities }, operation.id);
@@ -503,7 +501,7 @@ const useMover = () => {
         const places = stopped === undefined ? new Map([[from, to]]) : movedWhole(paths, moved);
         const folders = new Map([...places].filter(([place]) => !paths.has(place)));
         const isByServer = renameWithLinks !== undefined;
-        const offersUndo = canBeUndone && !isUndo && !isFirstName && stopped === undefined;
+        const offersUndo = !isUndo && !isFirstName && stopped === undefined;
         const undo = offersUndo ? [undoOf({ from, to })] : [];
         // Under way before the page of a main note is at its new address.
         const sayRewritten = (descriptions: DescriptionsMoved | undefined) => {

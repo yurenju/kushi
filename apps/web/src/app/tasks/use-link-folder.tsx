@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 import { inUse, type Pane, sameItem, shownIn } from "@kushi/core/core/panes/index.ts";
-import { type Task, taskName } from "@kushi/core/core/tasks/index.ts";
-import { folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
+import { mainNoteName, type Task, taskName } from "@kushi/core/core/tasks/index.ts";
+import { childPath, folderOf, type NotePath } from "@kushi/core/core/vault/index.ts";
 import {
   linkAsChosen,
   type LinkChoice,
@@ -12,11 +12,11 @@ import {
 } from "@kushi/core/workflows/tasks/link-folder.ts";
 import { useNotices } from "../notice/notices.ts";
 import { taskShownIn, useOpening, usePanes } from "../panes/panes.tsx";
+import { useVaultSettings } from "../settings/vault-settings.ts";
 import { inPhoneLayout } from "../shell/phone-layout.ts";
 import { isTyping } from "../shell/visible-area.ts";
 import { useComingBack } from "../vault/coming-back.ts";
 import { useRecorder } from "../vault/recording.ts";
-import { useMoveEntry } from "../vault/moving.ts";
 import { useSaving } from "../vault/saving-context.ts";
 import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
@@ -43,13 +43,17 @@ type ToLink = {
   readonly task: Task;
   /** The row it is linked from (`rowIdOf`), for the focus to go back to. */
   readonly rowId: string;
-  /** A folder chosen already, which has no main note. */
-  readonly folder: NotePath | undefined;
+};
+
+/** Gives the focus back to the title of the row. */
+const focusOnRow = (rowId: string) => {
+  const title = document.getElementById(taskTitleId(rowId));
+  focusOnTasks(title === null ? [] : [title]);
 };
 
 /**
- * Linking tasks to folders (連結目錄): `link` asks for the folder and links
- * it, then opens its main note; `unlink` unlinks it; `moveIn` moves what a
+ * Linking tasks to folders (連結目錄): `link` asks for the folder, or makes
+ * a main note in the one given, and links it, then opens its main note; `unlink` unlinks it; `moveIn` moves what a
  * linked task still has as its description to its main note. Who went
  * elsewhere meanwhile, or is typing something, is only told that it is
  * linked. `dialogs` are to be put on the page.
@@ -73,7 +77,7 @@ export const useLinkFolder = (
   const notices = useNotices();
   const opening = useOpening();
   const panes = usePanes();
-  const moveEntry = useMoveEntry();
+  const settings = useVaultSettings();
   const store = useTaskStore();
   const { autosaves, clock, openNotes } = useSaving();
   const services: LinkServices = {
@@ -140,8 +144,6 @@ export const useLinkFolder = (
     dismissNotLinked(notices);
     const startedAt = inUse(panes.now());
     const failed = await linkAsChosen(services, task.id, choice, {
-      // Undone, the task would lose its main note.
-      rename: (from, to) => moveEntry(from, to, { canBeUndone: false }),
       linked: (mainNote) => {
         if (options.stays !== true) goOn(task, mainNote, startedAt);
       },
@@ -168,7 +170,15 @@ export const useLinkFolder = (
   };
 
   return {
-    link: (task, rowId, folder) => setLinking({ task, rowId, folder }),
+    link: (task, rowId, folder) => {
+      if (folder === undefined) return setLinking({ task, rowId });
+      focusOnRow(rowId);
+      const { taskTemplate: template } = settings.getSnapshot();
+      void onChosen(task, {
+        mainNote: childPath(folder, mainNoteName),
+        make: { template, isNewFolder: false },
+      });
+    },
     unlink: (task) => {
       const unlinked = unlinkFolder(store, services.listing, task);
       if (unlinked !== undefined) sayUnlinked(notices, unlinked);
@@ -179,11 +189,9 @@ export const useLinkFolder = (
     dialogs: linking !== undefined && (
       <LinkFolderDialogs
         task={linking.task}
-        folder={linking.folder}
         onEnd={(chosen) => {
           flushSync(() => setLinking(undefined));
-          const title = document.getElementById(taskTitleId(linking.rowId));
-          focusOnTasks(title === null ? [] : [title]);
+          focusOnRow(linking.rowId);
           if (chosen !== undefined) void onChosen(linking.task, chosen);
         }}
       />

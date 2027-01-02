@@ -6,35 +6,27 @@ import {
   type Task,
   taskName,
 } from "@kushi/core/core/tasks/index.ts";
-import { folderAtPlace } from "@kushi/core/core/settings/index.ts";
+import { folderAtPlace, type FolderPlace, VAULT_TOP } from "@kushi/core/core/settings/index.ts";
 import {
   checkEntryName,
   childPath,
   entriesIn,
-  folderOf,
-  isNote,
-  nameOf,
   nfc,
   type NotePath,
-  withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 import type { LinkChoice } from "@kushi/core/workflows/tasks/link-folder.ts";
 import { FolderIcon } from "../icons.tsx";
+import { NewFolderIcon } from "../menu-icons.tsx";
 import { offReason } from "../settings/off-reason.ts";
-import {
-  TaskFolderDialog,
-  useTaskFolderGone,
-  useTaskFolderName,
-} from "../settings/task-folders-section.tsx";
+import { placeName, usePlaceGone } from "../settings/task-folders-section.tsx";
 import { useReadSettings, useSettingsShown, useVaultSettings } from "../settings/vault-settings.ts";
-import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
+import { choiceDialogMessages } from "../shell/choice-dialog.messages.ts";
+import { ChoiceDialog } from "../shell/choice-dialog.tsx";
 import { DialogOrSheet } from "../shell/dialog-or-sheet.tsx";
 import { usePhoneLayout } from "../shell/phone-layout.ts";
-import { PathDialog } from "../vault/path-dialog.tsx";
-import { renamingOff, useRemoteStatus } from "../vault/remote-status.ts";
+import { findPaths, type PathChoice, PathDialog } from "../vault/path-dialog.tsx";
 import { problemText } from "../vault/rename-box.tsx";
-import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useTasks } from "./task-store.ts";
 import "../styles/tasks.css";
@@ -43,77 +35,71 @@ import { commonMessages } from "../common.messages.ts";
 import { taskFoldersMessages } from "./task-folders.messages.ts";
 import { fileNameMessages } from "../vault/file-names.messages.ts";
 
-type Step =
-  | { readonly _tag: "NewFolder" }
-  | { readonly _tag: "Where" }
-  | { readonly _tag: "Folder" }
-  | { readonly _tag: "MainNote"; readonly folder: NotePath };
+type Step = "folder" | "newFolder" | "where";
 
 /**
- * 連結目錄… (Dialog in docs/design-system.md): a new folder with a main note
- * in it, or one there is already, one dialog after the other. Mounted while
- * it is open; closed with nothing chosen, it gives undefined.
+ * 連結目錄… (Dialog in docs/design-system.md), one dialog after the other:
+ * which folder, and for a new one what it is called, and where it goes.
+ * Mounted while it is open; closed with nothing chosen, it gives undefined.
  */
 export const LinkFolderDialogs = (props: {
   readonly task: Task;
-  /** A folder chosen already, which has no main note yet. */
-  readonly folder?: NotePath | undefined;
   readonly onEnd: (chosen: LinkChoice | undefined) => void;
 }) => {
   const { task, onEnd } = props;
-  const listing = useVaultListing();
-  const mainNotes = useSyncExternalStore(listing.subscribe, listing.mainNotes);
-  const { taskTemplate: template } = useSettingsShown();
+  const settings = useVaultSettings();
+  const { taskFolder, taskTemplate: template } = useSettingsShown();
   useReadSettings();
-  const [step, setStep] = useState<Step>(
-    props.folder === undefined ? { _tag: "NewFolder" } : { _tag: "MainNote", folder: props.folder },
-  );
+  const [step, setStep] = useState<Step>("folder");
   /** What is typed as the new folder's name; undefined until then. */
   const [typed, setTyped] = useState<string>();
-  const newFolder = () => setStep({ _tag: "NewFolder" });
-  const make = (folder: NotePath) =>
-    onEnd({
-      mainNote: childPath(folder, mainNoteName),
-      make: { template, isNewFolder: step._tag === "NewFolder" },
-    });
-  switch (step._tag) {
-    case "NewFolder":
-      return (
-        <NewFolderDialog
-          task={task}
-          typed={typed}
-          onType={setTyped}
-          onWhere={() => setStep({ _tag: "Where" })}
-          onExisting={() => setStep({ _tag: "Folder" })}
-          onMake={make}
-          onEnd={() => onEnd(undefined)}
-        />
-      );
-    case "Where":
-      return <TaskFolderDialog onEnd={newFolder} />;
-    case "Folder":
+  /** Where the new folder goes this time; undefined for where the settings say. */
+  const [chosenWhere, setChosenWhere] = useState<FolderPlace>();
+  const where = chosenWhere ?? taskFolder;
+  const listing = useVaultListing();
+  const tree = useSyncExternalStore(listing.subscribe, listing.tree);
+  const taken =
+    where === undefined ? [] : entriesIn(tree ?? [], folderAtPlace(where)).map(({ name }) => name);
+  const offered = folderNameFor(taskName(task), taken, t(fileNameMessages.untitled));
+  const name = typed ?? offered;
+  const make = (folder: NotePath, isNewFolder: boolean) =>
+    onEnd({ mainNote: childPath(folder, mainNoteName), make: { template, isNewFolder } });
+  switch (step) {
+    case "folder":
       return (
         <FolderDialog
           task={task}
-          onEnd={(folder) => {
-            if (folder === undefined) return newFolder();
-            const mainNote = mainNotes.of(folder);
-            if (mainNote === undefined) setStep({ _tag: "MainNote", folder });
+          onNew={() => setStep("newFolder")}
+          onFolder={(folder, mainNote) => {
+            if (mainNote === undefined) make(folder, false);
             else onEnd({ mainNote });
           }}
+          onEnd={() => onEnd(undefined)}
         />
       );
-    case "MainNote":
+    case "newFolder":
       return (
-        <MainNoteDialog
-          folder={step.folder}
-          onEnd={(chosen) => {
-            if (chosen === undefined) {
-              if (props.folder === undefined) newFolder();
-              else onEnd(undefined);
-            } else if (chosen._tag === "New") make(step.folder);
-            else onEnd({ mainNote: childPath(step.folder, mainNoteName), rename: chosen.path });
+        <NewFolderDialog
+          task={task}
+          name={name}
+          taken={taken}
+          where={where}
+          onType={setTyped}
+          onWhere={() => setStep("where")}
+          onMake={(folder) => make(folder, true)}
+          onBack={() => setStep("folder")}
+        />
+      );
+    case "where":
+      return (
+        <WhereDialog
+          name={name.trim() === "" ? offered : name}
+          onChoose={(place) => {
+            setChosenWhere(place);
+            // The first one is for the tasks after this one too.
+            if (taskFolder === undefined) void settings.setTaskFolder(place);
           }}
+          onEnd={() => setStep("newFolder")}
         />
       );
     default:
@@ -121,16 +107,129 @@ export const LinkFolderDialogs = (props: {
   }
 };
 
-/** The first of them: a new folder, called as the task until it is changed, where the settings say. */
-const NewFolderDialog = (props: {
+/** The first step: a new folder, or one there is, but those of other tasks, which say whose they are. */
+const FolderDialog = (props: {
   readonly task: Task;
-  readonly typed: string | undefined;
-  readonly onType: (name: string) => void;
-  readonly onWhere: () => void;
-  readonly onExisting: () => void;
-  readonly onMake: (folder: NotePath) => void;
+  readonly onNew: () => void;
+  /** With the main note the folder has, if it has one. */
+  readonly onFolder: (folder: NotePath, mainNote: NotePath | undefined) => void;
   readonly onEnd: () => void;
 }) => {
+  const { task } = props;
+  const { file } = useTasks();
+  const listing = useVaultListing();
+  const folders = useSyncExternalStore(listing.subscribe, listing.folders);
+  const mainNotes = useSyncExternalStore(listing.subscribe, listing.mainNotes);
+  const linked = useMemo(() => linkedTasksIn(file), [file]);
+  // They say what a new main note starts from.
+  const { off } = useSettingsShown();
+  const notMade =
+    off === undefined ? undefined : (offReason(off) ?? t(taskFoldersMessages.readingSettings));
+  const choices = (folders ?? []).map((path): PathChoice => {
+    // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
+    const [first] = linked.linkedTo(path);
+    if (first !== undefined && first.id !== task.id) {
+      return {
+        path,
+        note: t(taskFoldersMessages.alreadyLinked),
+        problem: t(taskFoldersMessages.linkedTo, { title: taskName(first) }),
+      };
+    }
+    const isCurrent = task.folder !== null && nfc(path) === nfc(task.folder);
+    return {
+      path,
+      ...(isCurrent ? { note: t(taskFoldersMessages.current) } : {}),
+      ...(notMade !== undefined && mainNotes.of(path) === undefined ? { problem: notMade } : {}),
+    };
+  });
+  return (
+    <ChoiceDialog<PathChoice | "new">
+      open
+      kind="folder"
+      title={t(taskFoldersMessages.whichFolder, { title: taskName(task) })}
+      placeholder={t(choiceDialogMessages.typeFolder)}
+      always={{
+        id: "new",
+        value: "new",
+        shows: (
+          <>
+            <NewFolderIcon />
+            <span>{t(taskFoldersMessages.newFolder)}</span>
+          </>
+        ),
+        action: t(taskFoldersMessages.next),
+      }}
+      about={t(taskFoldersMessages.existingAbout, { file: mainNoteName })}
+      find={findPaths(choices, "folder", <FolderIcon />)}
+      action={t(taskFoldersMessages.linkIt)}
+      onEnd={(chosen) => {
+        if (chosen?.value === "new") props.onNew();
+        else if (chosen?.value.path === undefined) props.onEnd();
+        else props.onFolder(chosen.value.path, mainNotes.of(chosen.value.path));
+      }}
+    />
+  );
+};
+
+/** The third step: where the new folder goes, this time, or from now on while the settings do not say. */
+const WhereDialog = (props: {
+  /** What the new folder is called. */
+  readonly name: string;
+  readonly onChoose: (place: FolderPlace) => void;
+  /** It closed, whether one was chosen or not. */
+  readonly onEnd: () => void;
+}) => {
+  const { taskFolder } = useSettingsShown();
+  const listing = useVaultListing();
+  const folders = useSyncExternalStore(listing.subscribe, listing.folders);
+  const top: PathChoice = {
+    path: undefined,
+    note: taskFolder === VAULT_TOP ? t(taskFoldersMessages.topIsDefault) : placeName(VAULT_TOP),
+  };
+  return (
+    <PathDialog
+      open
+      kind="folder"
+      title={t(taskFoldersMessages.whereQuestion, { name: props.name })}
+      about={t(
+        taskFolder === undefined
+          ? taskFoldersMessages.whereAboutFirst
+          : taskFoldersMessages.whereAbout,
+      )}
+      icon={<FolderIcon />}
+      choices={[
+        top,
+        ...(folders ?? []).map((path) => ({
+          path,
+          ...(taskFolder !== undefined && nfc(path) === nfc(taskFolder)
+            ? { note: t(taskFoldersMessages.isDefault) }
+            : {}),
+        })),
+      ]}
+      action={t(taskFoldersMessages.createHere)}
+      leave={t(taskFoldersMessages.back)}
+      onEnd={(chosen) => {
+        if (chosen !== undefined) props.onChoose(chosen.path ?? VAULT_TOP);
+        props.onEnd();
+      }}
+    />
+  );
+};
+
+/** The second step: a new folder, called as the task until it is changed. */
+const NewFolderDialog = (props: {
+  readonly task: Task;
+  readonly name: string;
+  /** What is called something already where it goes. */
+  readonly taken: readonly string[];
+  /** Undefined while that is to be chosen, or not known. */
+  readonly where: FolderPlace | undefined;
+  readonly onType: (name: string) => void;
+  readonly onWhere: () => void;
+  readonly onMake: (folder: NotePath) => void;
+  readonly onBack: () => void;
+}) => {
+  const { name, where } = props;
   const title = taskName(props.task);
   const phone = usePhoneLayout();
   const box = useRef<HTMLInputElement>(null);
@@ -139,15 +238,11 @@ const NewFolderDialog = (props: {
   const typing = useRef(false);
   const ids = useId();
   const settings = useVaultSettings();
-  const { taskFolder: where, off } = useSettingsShown();
-  const placeName = useTaskFolderName();
-  const isGone = useTaskFolderGone();
-  const listing = useVaultListing();
-  const tree = useSyncExternalStore(listing.subscribe, listing.tree);
-  const taken =
-    where === undefined ? [] : entriesIn(tree ?? [], folderAtPlace(where)).map(({ name }) => name);
-  const name = props.typed ?? folderNameFor(title, taken, t(fileNameMessages.untitled));
-  const checked = checkEntryName(name, taken);
+  const { taskFolder, off } = useSettingsShown();
+  const isGone = usePlaceGone(where);
+  const isElsewhere =
+    where !== undefined && taskFolder !== undefined && nfc(where) !== nfc(taskFolder);
+  const checked = checkEntryName(name, props.taken);
   const problem = checked._tag === "Err" ? problemText(checked.error) : undefined;
   const reason = off === undefined ? undefined : offReason(off);
   const canMake = where !== undefined && !isGone && off === undefined && problem === undefined;
@@ -156,9 +251,9 @@ const NewFolderDialog = (props: {
       {t(taskFoldersMessages.make)}
     </button>
   );
-  const existing = (end: (then: () => void) => void) => (
-    <button type="button" className="button" onClick={() => end(props.onExisting)}>
-      {t(taskFoldersMessages.existing)}
+  const back = (end: (then: () => void) => void) => (
+    <button type="button" className="button" onClick={() => end(props.onBack)}>
+      {t(taskFoldersMessages.back)}
     </button>
   );
   const focusName = () => {
@@ -172,7 +267,7 @@ const NewFolderDialog = (props: {
       className="link-folder-dialog"
       // A phone's keyboard comes with the box: only once it is typed in.
       focusOn={() => (phone && !typing.current ? content.current : { focus: focusName })}
-      onClose={props.onEnd}
+      onClose={props.onBack}
     >
       {(end) => (
         <form
@@ -223,7 +318,9 @@ const NewFolderDialog = (props: {
             onClick={() => end(props.onWhere)}
           >
             <FolderIcon />
-            <span id={`${ids}-folder`}>{placeName ?? t(taskFoldersMessages.notChosen)}</span>
+            <span id={`${ids}-folder`}>
+              {where === undefined ? t(taskFoldersMessages.notChosen) : placeName(where)}
+            </span>
             <span id={`${ids}-change`} className="link-folder-change">
               {t(
                 where === undefined
@@ -234,6 +331,11 @@ const NewFolderDialog = (props: {
           </button>
           {where === undefined && off === undefined && (
             <p className="link-folder-hint">{t(taskFoldersMessages.remembered)}</p>
+          )}
+          {isElsewhere && (
+            <p className="link-folder-hint">
+              {t(taskFoldersMessages.onlyThisTime, { folder: placeName(taskFolder) })}
+            </p>
           )}
           {isGone && (
             <p className="link-folder-problem">
@@ -250,20 +352,15 @@ const NewFolderDialog = (props: {
               )}
             </div>
           )}
-          <p className="dialog-text">
-            {t(taskFoldersMessages.whatHappens, { file: mainNoteName })}
-          </p>
+          {where !== undefined && <WillCreate where={where} name={name} />}
           {phone ? (
             <>
               {make}
-              {existing(end)}
+              {back(end)}
             </>
           ) : (
-            <div className="dialog-actions link-folder-actions">
-              {existing(end)}
-              <button type="button" className="button" onClick={() => end(props.onEnd)}>
-                {t(commonMessages.cancel)}
-              </button>
+            <div className="dialog-actions">
+              {back(end)}
               {make}
             </div>
           )}
@@ -273,103 +370,28 @@ const NewFolderDialog = (props: {
   );
 };
 
-/** 選已有的目錄: every folder, but those of other tasks, which say whose they are. */
-const FolderDialog = (props: {
-  readonly task: Task;
-  readonly onEnd: (folder: NotePath | undefined) => void;
-}) => {
-  const { task } = props;
-  const { file } = useTasks();
-  const listing = useVaultListing();
-  const folders = useSyncExternalStore(listing.subscribe, listing.folders);
-  const linked = useMemo(() => linkedTasksIn(file), [file]);
+/** What pressing 建立並連結 makes, in the folder it goes in, as a small tree. */
+const WillCreate = (props: { readonly where: FolderPlace; readonly name: string }) => {
+  const id = useId();
   return (
-    <PathDialog
-      open
-      kind="folder"
-      title={t(taskFoldersMessages.whichFolder, { title: taskName(task) })}
-      choices={(folders ?? []).map((path) => {
-        // Two devices may have linked it to two tasks: it is the first one's (ADR 0023).
-        const [first] = linked.linkedTo(path);
-        const other = first?.id === task.id ? undefined : first;
-        const isCurrent = task.folder !== null && nfc(path) === nfc(task.folder);
-        return {
-          path,
-          ...(isCurrent ? { note: t(taskFoldersMessages.current) } : {}),
-          ...(other === undefined
-            ? {}
-            : {
-                note: t(taskFoldersMessages.alreadyLinked),
-                problem: t(taskFoldersMessages.linkedTo, { title: taskName(other) }),
-              }),
-        };
-      })}
-      action={t(taskFoldersMessages.choose)}
-      onEnd={(chosen) => props.onEnd(chosen?.path)}
-    />
-  );
-};
-
-type MainNoteChoice =
-  | { readonly _tag: "New" }
-  | { readonly _tag: "Rename"; readonly path: NotePath };
-
-/** For a folder with no main note: a new one, or a note right in it to be renamed (改名) to be it. */
-const MainNoteDialog = (props: {
-  readonly folder: NotePath;
-  readonly onEnd: (chosen: MainNoteChoice | undefined) => void;
-}) => {
-  const { folder } = props;
-  const remote = useRemoteStatus(useVault());
-  const listing = useVaultListing();
-  const files = useSyncExternalStore(listing.subscribeNoteListFiles, listing.noteListFiles);
-  // They say what a new one starts from.
-  const { off } = useSettingsShown();
-  const notMade =
-    off === undefined ? undefined : (offReason(off) ?? t(taskFoldersMessages.readingSettings));
-  const notes = (files ?? []).flatMap(({ path }) =>
-    isNote(path) && nfc(folderOf(path) ?? "") === nfc(folder) ? [path] : [],
-  );
-  const newMainNote = t(taskFoldersMessages.newMainNote, { file: mainNoteName });
-  return (
-    <ChoiceDialog<MainNoteChoice>
-      open
-      kind="note"
-      title={t(taskFoldersMessages.noMainNoteYet, { folder: nameOf(folder), file: mainNoteName })}
-      placeholder={t(taskFoldersMessages.noteFilter)}
-      find={(query) => {
-        const lower = query.trim().toLowerCase();
-        const matching = notes.filter((path) =>
-          withoutNoteExtension(nameOf(path)).toLowerCase().includes(lower),
-        );
-        const makesNew = newMainNote.toLowerCase().includes(lower);
-        return {
-          found: [
-            ...(makesNew
-              ? [
-                  {
-                    id: "",
-                    value: { _tag: "New" as const },
-                    shows: newMainNote,
-                    problem: notMade,
-                  },
-                ]
-              : []),
-            ...matching.slice(0, MOST_LISTED).map((path) => ({
-              id: path,
-              value: { _tag: "Rename" as const, path },
-              shows: (
-                <span className="choice-dialog-path">{withoutNoteExtension(nameOf(path))}</span>
-              ),
-              note: t(taskFoldersMessages.renamedTo, { file: mainNoteName }),
-              problem: renamingOff(remote, path),
-            })),
-          ],
-          total: matching.length + (makesNew ? 1 : 0),
-        };
-      }}
-      action={t(taskFoldersMessages.chooseNote)}
-      onEnd={(chosen) => props.onEnd(chosen?.value)}
-    />
+    <>
+      <p id={id} className="link-folder-label">
+        {t(taskFoldersMessages.willCreate)}
+      </p>
+      <ul className="link-folder-preview" aria-labelledby={id}>
+        <li>
+          <FolderIcon />
+          <span>{placeName(props.where)}</span>
+        </li>
+        <li>
+          <NewFolderIcon />
+          <span>{props.name}</span>
+          <span className="link-folder-new">{t(taskFoldersMessages.isNew)}</span>
+        </li>
+        <li>
+          <span>{mainNoteName}</span>
+        </li>
+      </ul>
+    </>
   );
 };

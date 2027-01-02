@@ -6,6 +6,7 @@ import {
   folderNameFor,
   linkedTasksIn,
   localDay,
+  mainNotesIn,
   type Task,
   withDescription,
   withoutDescription,
@@ -57,8 +58,8 @@ export type LinkServices = {
   readonly untitled: () => string;
 };
 
-/** The main note a task is to have: `make` it, or take the one there. */
-type LinkTarget = {
+/** The main note (主筆記) a task is to have: `make` it, or take the one there. */
+export type LinkChoice = {
   readonly mainNote: NotePath;
   readonly make?: {
     /** The note it starts from; undefined for a blank one. */
@@ -71,9 +72,6 @@ type LinkTarget = {
   /** The descriptions tries before may have put at the end of the main note: one still there makes way for what it is by now. */
   readonly tried?: readonly string[];
 };
-
-/** What was chosen: the main note (主筆記), and the note to be renamed to be it first, if one was picked. */
-export type LinkChoice = LinkTarget & { readonly rename?: NotePath };
 
 /** Why a task's description is not in its main note, or the task not linked; `path` is the main note's. */
 export type WhyNotLinked =
@@ -107,7 +105,7 @@ class NotLinked {
   constructor(
     readonly why: WhyNotLinked,
     /** What to go on with when it is tried again, when that is another than before. */
-    readonly again?: LinkTarget,
+    readonly again?: LinkChoice,
   ) {}
 }
 
@@ -201,7 +199,7 @@ const startOf = async (
   });
 };
 
-type MainNoteMade = NonNullable<LinkTarget["make"]>;
+type MainNoteMade = NonNullable<LinkChoice["make"]>;
 
 /** Makes the main note with `description` in it, or adds that to the one found there. */
 const makeMainNote = async (
@@ -291,6 +289,30 @@ const placeOfNew = async (
   );
 };
 
+/**
+ * The main note to make in the folder there that `path` is in, or the one it
+ * has by now, in whatever case: one may not have been listed when the folder
+ * was chosen.
+ */
+const placeInFolder = async ({ vault }: LinkServices, path: NotePath): Promise<NotePath> => {
+  const folder = folderOf(path);
+  const names = folder === undefined ? undefined : await vault.namesIn?.(folder);
+  if (folder === undefined || names?._tag !== "Ok") return path;
+  return mainNotesIn(names.value.map((name) => childPath(folder, name))).of(folder) ?? path;
+};
+
+/** Where the main note of `target` is, or is to be made. */
+const placeOf = async (
+  services: LinkServices,
+  { mainNote, make }: LinkChoice,
+  description: string,
+): Promise<NotePath> => {
+  if (make === undefined || make.wasTried === true) return mainNote;
+  return make.isNewFolder
+    ? placeOfNew(services, mainNote, description)
+    : placeInFolder(services, mainNote);
+};
+
 /** The task `id` as it is now, when it can be linked to `folder`. */
 const linkable = (
   { store }: LinkServices,
@@ -308,19 +330,6 @@ const linkable = (
     : new NotLinked({ _tag: "LinkedTo", other: first });
 };
 
-/** Why the task `id` cannot be linked to the folder of the note at `mainNote`, as the tasks file is now; undefined when it can. */
-const whyNotLinkable = async (
-  services: LinkServices,
-  id: string,
-  mainNote: NotePath,
-): Promise<NotLinked | undefined> => {
-  const folder = folderOf(mainNote);
-  if (folder === undefined) return new NotLinked({ _tag: "NeedsFolder" });
-  await services.store.read();
-  const now = linkable(services, id, folder);
-  return "task" in now ? undefined : now;
-};
-
 /**
  * Links the task `id` to the folder of `target`'s main note, its description
  * (說明) moved there. The note is written first; only then, in one change,
@@ -332,7 +341,7 @@ const whyNotLinkable = async (
 const linkFolder = async (
   services: LinkServices,
   id: string,
-  target: LinkTarget,
+  target: LinkChoice,
   operation: Operation<"FolderLinked">,
 ): AsyncResult<NotePath, NotLinked> => {
   const { store, listing } = services;
@@ -348,10 +357,7 @@ const linkFolder = async (
   await services.autosaves.flush();
   const moved = (to: NotePath) => describedAt(listing, to, description);
   operation.step("place");
-  const mainNote =
-    make?.isNewFolder === true && make.wasTried !== true
-      ? await placeOfNew(services, target.mainNote, moved(target.mainNote))
-      : target.mainNote;
+  const mainNote = await placeOf(services, target, moved(target.mainNote));
   const folder = folderOf(mainNote) ?? wanted;
   const tried: Tried = new Set(target.tried);
   operation.step("write");
@@ -359,7 +365,7 @@ const linkFolder = async (
     make === undefined
       ? await addToNote(services, mainNote, moved(mainNote), tried)
       : await makeMainNote(services, mainNote, make, moved(mainNote), tried);
-  const again: LinkTarget = {
+  const again: LinkChoice = {
     mainNote,
     ...(make === undefined ? {} : { make: { ...make, wasTried: true } }),
     tried: [...tried],
@@ -379,16 +385,13 @@ const linkFolder = async (
   return ok(mainNote);
 };
 
-const howOf = ({ make, rename }: LinkChoice) => {
-  if (rename !== undefined) return "rename";
+const howOf = ({ make }: LinkChoice) => {
   if (make === undefined) return "mainNote";
   return make.isNewFolder ? "newFolder" : "newNote";
 };
 
 /** What becomes of a link that is made as it was chosen, for who chose it. */
 type Linking = {
-  /** Renames the note at `from` to `to`; false when it could not, which it says itself. */
-  readonly rename: (from: NotePath, to: NotePath) => Promise<boolean>;
   /** The task is linked, to the folder of `mainNote`; it is still not to be edited. */
   readonly linked: (mainNote: NotePath) => void;
   /** It is over, whatever came of it: the task can be edited again. */
@@ -399,13 +402,13 @@ type Linking = {
  * Links the task `id` as it was chosen, unless it is being linked already.
  * Until that is over the task is not to be edited (`TasksShown.beingLinked`).
  * Gives why it was not linked, and what is left to do when that is tried
- * again; undefined when it is linked, or was said why not.
+ * again; undefined when it is linked, or was being linked already.
  */
 export const linkAsChosen = async (
   services: LinkServices,
   id: string,
-  { rename: renamed, ...target }: LinkChoice,
-  { rename, linked, over }: Linking,
+  target: LinkChoice,
+  { linked, over }: Linking,
 ): Promise<{ readonly why: WhyNotLinked; readonly again: LinkChoice } | undefined> => {
   const { store } = services;
   if (store.getSnapshot().beingLinked.has(id)) return undefined;
@@ -415,18 +418,11 @@ export const linkAsChosen = async (
   const end = (path: NotePath, outcome: "linked" | "failed", why?: WhyNotLinked) =>
     operation.end({
       outcome,
-      how: howOf({ ...target, ...(renamed === undefined ? {} : { rename: renamed }) }),
+      how: howOf(target),
       path: fileAt(path),
       error: why === undefined ? undefined : errorTagOf(why),
     });
   const link = async () => {
-    if (renamed !== undefined) {
-      operation.step("rename");
-      const error = await whyNotLinkable(within, id, target.mainNote);
-      if (error !== undefined) end(target.mainNote, "failed", error.why);
-      if (error !== undefined) return { why: error.why, again: { ...target, rename: renamed } };
-      if (!(await rename(renamed, target.mainNote))) return undefined;
-    }
     const done = await linkFolder(within, id, target, operation);
     if (done._tag === "Ok") {
       end(done.value, "linked");
@@ -437,7 +433,7 @@ export const linkAsChosen = async (
     return { why: done.error.why, again: done.error.again ?? target };
   };
   return link().finally(() => {
-    // Not ended yet: the note could not be renamed, or a defect stopped it.
+    // Not ended yet: a defect stopped it.
     end(target.mainNote, "failed");
     store.setBeingLinked(id, false);
     over();

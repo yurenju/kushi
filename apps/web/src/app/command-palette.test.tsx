@@ -369,6 +369,15 @@ describe("the commands run often", () => {
     await expect.poll(listedNames).toEqual(["設定", "開合側欄", ...without("設定", "開合側欄")]);
   });
 
+  test("count those run in another window while the palette was open here", async () => {
+    await renderApp("/", ready());
+    await openCommandPalette();
+    localStorage.setItem("kushi-command-runs", JSON.stringify(["settings", "settings"]));
+    await userEvent.keyboard("側欄{Enter}");
+    await openCommandPalette();
+    await expect.poll(listedNames).toEqual(["設定", "開合側欄", ...without("設定", "開合側欄")]);
+  });
+
   test("are none when what was kept of them cannot be read", async () => {
     localStorage.setItem("kushi-command-runs", "[");
     await renderApp("/", ready());

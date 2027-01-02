@@ -17,15 +17,15 @@ export type NameSearch<Item> = {
 };
 
 /**
- * Finds things by their names alone, by the rules the quick switcher
- * matches notes' names by: each term typed is somewhere in the name,
- * whatever its width or case; names that start with a term first, then
- * what `tieOf` has lower, then shorter names, then the order of `items`.
- * With nothing typed, all of them in that last order. A term may be in what `placeOf` says of where the
- * thing is instead, as in a note's folders; those come last, and with
- * `inName` one term at least has to be in the name. What `rankOf` has lower
- * comes before all of that. At most `limit` are given. For a few thousand
- * names; a vault's files have `createLinkSearch`.
+ * Finds things by their names alone, by the rules the quick switcher matches
+ * notes' names by: each term typed is somewhere in the name, whatever its
+ * width or case; names that start with a term first, then what `tieOf` has
+ * lower, then shorter names, then the order of `items`. With nothing typed,
+ * all of them in that last order. A term may be in what `placeOf` says of
+ * where the thing is instead, as in a note's folders; those come last, and
+ * with `inName` one term at least has to be in the name. What `rankOf` has
+ * lower comes before all of that. At most `limit` are given. For a few
+ * thousand names; a vault's files have `createLinkSearch`.
  */
 export const createNameSearch = <Item>(
   items: readonly Item[],

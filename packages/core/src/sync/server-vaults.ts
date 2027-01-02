@@ -25,6 +25,11 @@ export type VaultsBody = {
    * name. Absent from one too old for it.
    */
   readonly trashPage?: boolean;
+  /**
+   * For a Kushi app only: that this server says who made each version of a
+   * file, which the change history (修改紀錄) needs. Absent from one too old for it.
+   */
+  readonly changeHistory?: boolean;
 };
 
 /** What a vault has in it, as is told before it is deleted. */
@@ -61,13 +66,14 @@ export const parseVaults = (value: unknown): VaultsBody | undefined => {
   // One from before vaults could be deleted tells of neither.
   if (!Array.isArray(value["deleted"]) || !Array.isArray(value["purged"])) return { vaults };
   const trashPage = value["trashPage"] === true ? { trashPage: true } : {};
+  const changeHistory = value["changeHistory"] === true ? { changeHistory: true } : {};
   const deleted = value["deleted"].flatMap((each: unknown) => {
     const vault = vaultIn(each);
     const deletion = parseDeletion(each);
     return vault === undefined || deletion === undefined ? [] : [{ ...vault, ...deletion }];
   });
   const purged = value["purged"].filter((id: unknown) => typeof id === "string");
-  return { vaults, deleted, purged, ...trashPage };
+  return { vaults, deleted, purged, ...trashPage, ...changeHistory };
 };
 
 /** What a vault has in it as JSON gives it back; undefined when it is not that. */

@@ -106,6 +106,7 @@ export const fakeKushiServer = (options: {
   let withoutDeleting = false;
   /** Whether it is from before the trash had a page. */
   let withoutTrashPage = false;
+  let withoutChangeHistory = false;
   let apiVersion = options.apiVersion ?? API_VERSION;
   /** What waits for the server to answer again, while it holds every answer; undefined: it answers. */
   let unanswered: ((lost: boolean) => void)[] | undefined;
@@ -276,6 +277,7 @@ export const fakeKushiServer = (options: {
                 })),
                 purged: [...purged],
                 ...(withoutTrashPage ? {} : { trashPage: true }),
+                ...(withoutChangeHistory ? {} : { changeHistory: true }),
               }),
         });
       }
@@ -498,6 +500,10 @@ export const fakeKushiServer = (options: {
     /** It is from before vaults could be deleted. */
     setWithoutDeleting: () => {
       withoutDeleting = true;
+    },
+    /** It is from before versions said who made them. */
+    setWithoutChangeHistory: () => {
+      withoutChangeHistory = true;
     },
     /** It is from before the trash had a page. */
     setWithoutTrashPage: () => {

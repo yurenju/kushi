@@ -20,6 +20,10 @@ export const SettingsPage = lazyRouteComponent(
   "SettingsPage",
 );
 export const TrashPage = lazyRouteComponent(() => import("../trash/trash-page.tsx"), "TrashPage");
+export const HistoryPage = lazyRouteComponent(
+  () => import("../history/history-page.tsx"),
+  "HistoryPage",
+);
 export const ActivityPage = lazyRouteComponent(
   () => import("../activity/activity-page.tsx"),
   "ActivityPage",

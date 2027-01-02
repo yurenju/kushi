@@ -16,6 +16,7 @@ import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TrashRouteImport } from './routes/trash'
 import { Route as DayDayRouteImport } from './routes/day.$day'
 import { Route as FSplatRouteImport } from './routes/f.$'
+import { Route as HistorySplatRouteImport } from './routes/history.$'
 import { Route as MonthMonthRouteImport } from './routes/month.$month'
 import { Route as NSplatRouteImport } from './routes/n.$'
 import { Route as TasksTaskRouteImport } from './routes/tasks_.$task'
@@ -57,6 +58,11 @@ const FSplatRoute = FSplatRouteImport.update({
   path: '/f/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HistorySplatRoute = HistorySplatRouteImport.update({
+  id: '/history/$',
+  path: '/history/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MonthMonthRoute = MonthMonthRouteImport.update({
   id: '/month/$month',
   path: '/month/$month',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/trash': typeof TrashRoute
   '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
+  '/history/$': typeof HistorySplatRoute
   '/month/$month': typeof MonthMonthRoute
   '/n/$': typeof NSplatRoute
   '/tasks/$task': typeof TasksTaskRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/trash': typeof TrashRoute
   '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
+  '/history/$': typeof HistorySplatRoute
   '/month/$month': typeof MonthMonthRoute
   '/n/$': typeof NSplatRoute
   '/tasks/$task': typeof TasksTaskRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/trash': typeof TrashRoute
   '/day/$day': typeof DayDayRoute
   '/f/$': typeof FSplatRoute
+  '/history/$': typeof HistorySplatRoute
   '/month/$month': typeof MonthMonthRoute
   '/n/$': typeof NSplatRoute
   '/tasks_/$task': typeof TasksTaskRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/trash'
     | '/day/$day'
     | '/f/$'
+    | '/history/$'
     | '/month/$month'
     | '/n/$'
     | '/tasks/$task'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/trash'
     | '/day/$day'
     | '/f/$'
+    | '/history/$'
     | '/month/$month'
     | '/n/$'
     | '/tasks/$task'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/trash'
     | '/day/$day'
     | '/f/$'
+    | '/history/$'
     | '/month/$month'
     | '/n/$'
     | '/tasks_/$task'
@@ -179,6 +191,7 @@ export interface RootRouteChildren {
   TrashRoute: typeof TrashRoute
   DayDayRoute: typeof DayDayRoute
   FSplatRoute: typeof FSplatRoute
+  HistorySplatRoute: typeof HistorySplatRoute
   MonthMonthRoute: typeof MonthMonthRoute
   NSplatRoute: typeof NSplatRoute
   TasksTaskRoute: typeof TasksTaskRoute
@@ -237,6 +250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/history/$': {
+      id: '/history/$'
+      path: '/history/$'
+      fullPath: '/history/$'
+      preLoaderRoute: typeof HistorySplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/month/$month': {
       id: '/month/$month'
       path: '/month/$month'
@@ -283,6 +303,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrashRoute: TrashRoute,
   DayDayRoute: DayDayRoute,
   FSplatRoute: FSplatRoute,
+  HistorySplatRoute: HistorySplatRoute,
   MonthMonthRoute: MonthMonthRoute,
   NSplatRoute: NSplatRoute,
   TasksTaskRoute: TasksTaskRoute,

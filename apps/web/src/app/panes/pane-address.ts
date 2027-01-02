@@ -5,6 +5,7 @@
 import { linkOptions, type RegisteredRouter } from "@tanstack/react-router";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
+import { historyAt, historySearchOf } from "./history-item.ts";
 import { monthSearchOf } from "./month-item.ts";
 import { trashedShownIn, trashPageAt } from "./trash-item.ts";
 import { taskPageWith, taskSearchOf } from "./task-page-item.ts";
@@ -30,6 +31,10 @@ export const itemAt = (
     case "/f/$": {
       const { _splat: path = "" } = match.params;
       return { kind: "folder", path };
+    }
+    case "/history/$": {
+      const { _splat: path = "" } = match.params;
+      return historyAt(path, match.search);
     }
     case "/day/$day":
       return { kind: "day", day: match.params.day };
@@ -79,6 +84,12 @@ export const addressOf = (item: PaneItem) => {
       return linkOptions({ to: "/n/$", params: { _splat: item.path } });
     case "folder":
       return linkOptions({ to: "/f/$", params: { _splat: item.path } });
+    case "history":
+      return linkOptions({
+        to: "/history/$",
+        params: { _splat: item.path },
+        search: historySearchOf(item.params ?? {}),
+      });
     case "day":
       return linkOptions({ to: "/day/$day", params: { day: item.day } });
     case "week":

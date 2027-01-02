@@ -9,6 +9,7 @@ import type { RemoteFiles } from "@kushi/core/sync/remote-sync.ts";
 import type { NOTE_SOURCES, VaultPlace } from "@kushi/core/sync/diagnostics/index.ts";
 import type { ReadActivity, ReportEvent } from "@kushi/core/sync/protocol.ts";
 import type { UnsyncedFile } from "@kushi/core/sync/mirror.ts";
+import type { ServerHistory } from "@kushi/core/sync/server-history.ts";
 import type { ServerTrash } from "@kushi/core/sync/server-trash.ts";
 import type { Deletion } from "@kushi/core/sync/server-vaults.ts";
 import type { EventsSource } from "./events-source.ts";
@@ -65,6 +66,8 @@ export type ServerStanding = {
   readonly deleted?: () => Deletion | undefined;
   /** Whether the server is new enough for the trash page (垃圾桶); undefined while that is not known. */
   readonly hasTrashPage?: () => boolean | undefined;
+  /** Whether the server is new enough for the change history (修改紀錄); undefined while that is not known. */
+  readonly hasChangeHistory?: () => boolean | undefined;
   /** Calls `listener` whenever that may have changed. Returns a function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
 };
@@ -148,6 +151,10 @@ export interface RemoteStatus extends RemoteFiles {
    * while that is not known, and absent where nothing tells.
    */
   readonly hasTrashPage?: ServerStanding["hasTrashPage"];
+  /** The same, of the change history (修改紀錄). */
+  readonly hasChangeHistory?: ServerStanding["hasChangeHistory"];
+  /** The versions of the vault's files the server keeps. Absent where there are none. */
+  readonly history?: ServerHistory;
   /** The files deleted from the vault, kept on the server for 30 days. Absent where there are none. */
   readonly trash?: ServerTrash;
   /** When the vault last matched the server with nothing waiting; undefined before that. */
@@ -271,8 +278,13 @@ export const standingOf = ({
   trouble,
   deleted,
   hasTrashPage,
-}: ServerStanding): Pick<RemoteStatus, "trouble" | "deleted" | "hasTrashPage"> => ({
+  hasChangeHistory,
+}: ServerStanding): Pick<
+  RemoteStatus,
+  "trouble" | "deleted" | "hasTrashPage" | "hasChangeHistory"
+> => ({
   trouble,
   ...(hasTrashPage === undefined ? {} : { hasTrashPage }),
+  ...(hasChangeHistory === undefined ? {} : { hasChangeHistory }),
   ...(deleted === undefined ? {} : { deleted }),
 });

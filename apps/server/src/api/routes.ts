@@ -52,7 +52,7 @@ import { READ_PAGE, type VaultObject } from "../vault/vault-object.ts";
 import { isRecord } from "@kushi/core/lib/record/index.ts";
 import { NO_STORE, reply } from "../reply.ts";
 import { answer, badRequest, refuse, refusal } from "./answers.ts";
-import { namedActivity } from "./activity.ts";
+import { attributedVersions, namedActivity } from "./activity.ts";
 import { appendToNote } from "./append.ts";
 import { deletedVault, deleteVault, restoreVault, vaultsBody } from "./vaults.ts";
 import { contentResponse, storeUpload } from "./files.ts";
@@ -452,7 +452,13 @@ class Api {
       );
       return reply(
         200,
-        await namedActivity(this.env, url.origin, this.credential.accountId, logged),
+        await namedActivity(
+          this.env,
+          url.origin,
+          this.credential.accountId,
+          logged,
+          isKushiApp(this.credential),
+        ),
       );
     }
     if (route === "POST trash") {
@@ -503,7 +509,10 @@ class Api {
       case "GET history": {
         const history = await vault.history(path);
         if (history._tag === "Err") return refusal(history.error);
-        const versions = await namedVersions(this.env, this.credential.accountId, history.value);
+        const { accountId } = this.credential;
+        const versions = isKushiApp(this.credential)
+          ? await attributedVersions(this.env, url.origin, accountId, history.value)
+          : await namedVersions(this.env, accountId, history.value);
         return reply(200, { versions });
       }
       case "GET version": {

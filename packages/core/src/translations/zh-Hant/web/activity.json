@@ -1,4 +1,12 @@
 {
+  "history": {
+    "from": "Change history",
+    "text": "修改紀錄"
+  },
+  "historyOf": {
+    "from": "Change history of “{name}”",
+    "text": "「{name}」的修改紀錄"
+  },
   "title": {
     "from": "Activity log",
     "text": "活動紀錄"

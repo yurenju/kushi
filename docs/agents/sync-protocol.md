@@ -24,6 +24,7 @@
 - **舊伺服器沒有新的操作時，它回 404 `no_such_route`。** client 要決定這代表什麼：縮圖（Thumbnail，`thumbnail`）當成 `NoThumbnail`，而且不帶 `hash`，client 才不會把「伺服器太舊」記成「這個內容沒有縮圖」。沒有特別處理的操作會得到 `ServerUnreachable`。
 - **刪除的筆記庫回 403 `forbidden`，多帶一個 `deleted`**（什麼時候、在哪個裝置刪除的），只給 Kushi app，整合金鑰和 MCP client 看到的和從來沒有這個筆記庫一樣。client 讀成 `Forbidden.deleted`，停止同步、留著沒送出的修改；舊 client 忽略它，照「目前的登入不能打開」處理。沒有 `deleted` 的 403 不能當成刪除。`GET /api/vaults` 也多了 `deleted`（還能還原的）和 `purged`（已經永久刪除的 ID，裝置才能清掉快取），都是選填：舊伺服器沒有 `deleted`，client 就不提供刪除。整個筆記庫的操作（刪除、還原、數量）不在 `ServerVault` 裡，在 `packages/core/src/sync/server-vaults.ts` 和 `apps/server/src/api/vaults.ts`，理由見 [ADR 0030](../adr/0030-a-deleted-vault-waits-30-days-on-the-server.md)。
 - **垃圾桶頁要的東西一起加，用一個旗標說伺服器有沒有**：`trash` 帶 `openings=1` 時每一筆的 `opening`（筆記開頭的文字；要讀每篇的內容，所以只有垃圾桶頁會要，空白是 `""`，不是筆記或沒有文字可寫時不帶）、`keptUntil`（筆記庫刪除過又還原，留得比 30 天久時才帶）、`readTrashed`（`GET /trashed?id=`，讀刪除的檔案）、`restoreTrashed` 的 `rename`（`&rename=1`，名稱被用掉時在同一個交易裡加數字）。`opening` 和 `readTrashed` 只給 Kushi app，整合金鑰拿不到。舊伺服器會忽略 `rename` 而回 `AlreadyExists`，所以 `GET /api/vaults` 多帶 `trashPage: true`，client 看到它才放入口。MCP 的 `restore_from_trash` 和刪除後的「復原」不帶 `rename`，名稱被用掉時照舊拒絕。
+- **修改紀錄要的東西也一樣一起加**：`history` 每一版的 `actor`（誰改的：種類、顯示的名稱，和活動紀錄同一套規則）和 `actor.id`，活動紀錄每一筆的 `actor.id` 也是同一個。`id` 只用來判斷「是不是同一個」，因為兩台裝置的名稱可能相同；內容沒有意義，不要拆開來讀。都只給 Kushi app：名稱和 ID 由路由補上（`apps/server/src/api/activity.ts`），MCP 的 `note_history` 不變，整合金鑰照舊不能讀歷史版本。不知道是誰改的版本不帶 `actor`。舊伺服器沒有這些，所以 `GET /api/vaults` 多帶 `changeHistory: true`，client 看到它才放入口。
 - **伺服器的規則寫進合約測試**（見第 8 步），不要只寫在其中一邊的測試。
 
 ## 要改的地方，依序

@@ -2,6 +2,15 @@ import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
 
 /** The texts of the activity log: its page, its entries, and the latest of them in the sync status. */
 export const activityMessages = defineMessages("activity", {
+  history: {
+    about:
+      "Button at the end of an entry that says a note was changed: opens the page that shows what was changed in it",
+    en: "Change history",
+  },
+  historyOf: {
+    about: "What a screen reader says for that button. {name}: the note",
+    en: "Change history of “{name}”",
+  },
   title: {
     about: "Heading of the page of the activity log, the record of what happened in the vault",
     en: "Activity log",

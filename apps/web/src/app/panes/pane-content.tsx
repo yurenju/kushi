@@ -10,6 +10,7 @@ import { FolderGone } from "../vault/folder-page.tsx";
 import { PickANote } from "../vault/pick-a-note.tsx";
 import {
   ActivityPage,
+  HistoryPage,
   MonthPage,
   NoteOrDay,
   SettingsPage,
@@ -81,6 +82,13 @@ export const PaneContent = (props: {
       return (
         <>
           <TrashPage />
+          <Shown />
+        </>
+      );
+    case "history":
+      return (
+        <>
+          <HistoryPage />
           <Shown />
         </>
       );

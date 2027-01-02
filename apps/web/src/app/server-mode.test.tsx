@@ -313,6 +313,25 @@ describe("a vault on a Kushi server", () => {
     );
   });
 
+  test("has the change history of a note where the server says who made its versions, and not where that is too old", async () => {
+    const server = fakeKushiServer({ vaults: diary });
+    const entry = () => page.getByRole("menuitem", { name: "修改紀錄" });
+    const openMenu = async () => {
+      await expectEditor("# 甲\n");
+      await userEvent.click(page.getByRole("button", { name: "這篇筆記的選單" }));
+      await expect.element(page.getByRole("menuitem", { name: "搬移到…" })).toBeVisible();
+    };
+    await signIn(server, memorySettings(), "/n/a.md");
+    await openMenu();
+    await expect.element(entry()).toBeVisible();
+    unmountApps();
+
+    server.setWithoutChangeHistory();
+    await signIn(server, memorySettings(), "/n/a.md");
+    await openMenu();
+    expect(entry().query()).toBeNull();
+  });
+
   test("writes an edit back to the server after typing stops", async () => {
     const server = fakeKushiServer({ vaults: diary });
     const { clock } = await signIn(server, memorySettings(), "/n/a.md");

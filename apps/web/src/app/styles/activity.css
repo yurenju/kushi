@@ -155,6 +155,15 @@
   color: var(--ink-muted);
 }
 
+/* 修改紀錄, where 復原 is. */
+.activity-history {
+  /* A link that looks as the button beside it does. */
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  margin-inline-start: auto;
+}
+
 /* A path in a sentence: a link, ink text over a faint underline. */
 .activity-path {
   color: var(--ink);

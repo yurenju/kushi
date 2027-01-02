@@ -520,9 +520,14 @@ export const createMemoryServerVault = (
     })),
   ];
 
-  /** The vault as `actor` uses it; its history tells actors apart by `device`. */
-  const vaultAs = (actor: ActivityActor): ServerVault => {
-    const device = `${actor.kind}:${actor.name ?? ""}`;
+  /** Who wrote as each `device` the history has; the seed is nobody's. */
+  const actors = new Map<string, ActivityActor>();
+
+  /** The vault as `named` uses it; its history tells actors apart by `device`. */
+  const vaultAs = (named: ActivityActor): ServerVault => {
+    const device = `${named.kind}:${named.name ?? ""}`;
+    const actor: ActivityActor = { ...named, id: device };
+    actors.set(device, actor);
     return {
       apiVersion: async () => ok(API_VERSION),
       list: async () => ok({ entries: entries(), cursor: cursorAt(log.length) }),
@@ -682,11 +687,15 @@ export const createMemoryServerVault = (
         return ok(searchNotes(notes, query));
       },
       history: async (path) => {
+        if (named.kind === "integrationKey") return err(new Forbidden());
         if (!files.has(path)) return err(new FileNotFound(path));
         purge();
         return ok(
           (history.get(path) ?? [])
-            .map(({ id, savedAt, hash }): HistoryVersion => ({ id, savedAt, hash }))
+            .map(({ id, savedAt, hash, device: by }): HistoryVersion => {
+              const madeBy = actors.get(by);
+              return { id, savedAt, hash, ...(madeBy === undefined ? {} : { actor: madeBy }) };
+            })
             .toReversed(),
         );
       },

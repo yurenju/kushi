@@ -52,7 +52,7 @@ import { useVaultSettings } from "../settings/vault-settings.ts";
 import { isBeingMoved, useMoves } from "./moves.ts";
 import { showRenamingOff } from "./remote-status.ts";
 import { type Notices, showClosableWarning, useNotices } from "../notice/notices.ts";
-import { fileOf, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
+import { fileAbout, filesIn as filesOpenIn, usePanes } from "../panes/panes.tsx";
 import { shownName } from "./moving.ts";
 import type { OpenFile } from "@kushi/core/workflows/open-files.ts";
 import { useRecorder } from "./recording.ts";
@@ -379,12 +379,12 @@ export const useDeleteEntry = (): ((
   const panes = usePanes();
   const recorder = useRecorder();
   const settings = useVaultSettings();
-  /** Has each pane that shows `file` by now show `item` in its place. */
+  /** Has each pane that shows `file` by now, or its change history, show `item` in its place. */
   const showInstead = (file: NotePath, item: PaneItem) =>
     panes.change(
       (layout) =>
         panesOf(layout).reduce(
-          (last, pane) => (fileOf(shownIn(pane)) === file ? show(last, pane.id, item) : last),
+          (last, pane) => (fileAbout(shownIn(pane)) === file ? show(last, pane.id, item) : last),
           layout,
         ),
       { focusStays: focusIsOnRow(), byApp: true },

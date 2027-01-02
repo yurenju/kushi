@@ -98,6 +98,11 @@ test("files moved are where they are now, and one deleted leaves nothing chosen"
   expect(gone.canvases).toEqual([]);
 });
 
+test("the change history of a note deleted leaves nothing chosen either", () => {
+  const it = kept(onePane({ kind: "history", path: "甲.md" }));
+  expect(shownIn(inUse(keptWithout(it, "甲.md").layout))).toEqual(START);
+});
+
 describe("the panes a page begins with", () => {
   const start = (more: Partial<Parameters<typeof panesToStart>[0]>) => {
     const { layout, from } = panesToStart({

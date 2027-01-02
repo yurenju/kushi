@@ -15,6 +15,10 @@
     "from": "Activity log",
     "text": "アクティビティログ"
   },
+  "history": {
+    "from": "Change history",
+    "text": "変更履歴"
+  },
   "week": {
     "from": "Week",
     "text": "週"

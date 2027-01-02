@@ -58,6 +58,7 @@ const parseItem = (value: unknown, today: Day): Result<PaneItem, UnreadableLayou
     switch (kind) {
       case "file":
       case "folder":
+      case "history":
         if (typeof path === "string") return { kind, path, ...more };
         break;
       case "day":

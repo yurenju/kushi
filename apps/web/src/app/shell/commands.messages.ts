@@ -65,6 +65,10 @@ export const commandMessages = defineMessages("commands", {
     en: "Rename file…",
   },
   moveNote: { about: "Command: asks for the folder to move the open note to", en: "Move to…" },
+  changeHistory: {
+    about: "Command: opens the page that shows what each time of writing changed in the open note",
+    en: "Change history",
+  },
   deleteNote: { about: "Command, red in a menu: asks, then deletes the open note", en: "Delete" },
   publishNote: {
     about: "Command: shows what would be public, then puts the open note on the person’s own site",

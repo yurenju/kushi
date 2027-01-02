@@ -20,6 +20,11 @@ export type PaneItem = (
       readonly path: string;
     }
   | {
+      /** The change history (修改紀錄) of the note at `path`; what of it is looked at is in the params. */
+      readonly kind: "history";
+      readonly path: string;
+    }
+  | {
       /** A day with no daily note yet; `day` may be no day at all. */
       readonly kind: "day";
       readonly day: string;
@@ -53,6 +58,7 @@ const nameOfItem = (item: PaneItem): string => {
   switch (item.kind) {
     case "file":
     case "folder":
+    case "history":
       return item.path;
     case "day":
     case "week":

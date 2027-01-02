@@ -276,6 +276,16 @@ test("evening out makes panes side by side as wide, those above each other count
   });
 });
 
+test("the change history of a note that moved is that of the note where it is now", () => {
+  const layout = onePane({ kind: "history", path: "專案/甲.md", params: { version: "7" } });
+  const moved = pathsChanged(layout, (path) => path.replace(/^專案/, "封存"));
+  expect(shownIn(inUse(moved))).toEqual({
+    kind: "history",
+    path: "封存/甲.md",
+    params: { version: "7" },
+  });
+});
+
 test("files and folders that moved are shown where they are now, in every pane", () => {
   const one = onePane({ kind: "file", path: "專案/甲.md" });
   const two = split(one, 1, { kind: "folder", path: "專案" }, "row");

@@ -1,0 +1,244 @@
+{
+  "title": {
+    "from": "Change history",
+    "text": "変更履歴"
+  },
+  "loading": {
+    "from": "Loading…",
+    "text": "読み込み中…"
+  },
+  "offline": {
+    "from": "The change history cannot be shown offline.",
+    "text": "オフラインでは変更履歴を表示できません。"
+  },
+  "failed": {
+    "from": "The change history could not be loaded.",
+    "text": "変更履歴を読み込めませんでした。"
+  },
+  "versionFailed": {
+    "from": "This change could not be loaded.",
+    "text": "この変更を読み込めませんでした。"
+  },
+  "gone": {
+    "from": "There is no note here any more. It may have been deleted, renamed or moved.",
+    "text": "ここにはもうノートがありません。削除、名前の変更、または移動された可能性があります。"
+  },
+  "versionGone": {
+    "from": "This change is not in the history of the note.",
+    "text": "このノートの履歴に、この変更はありません。"
+  },
+  "notSaved": {
+    "from": "The server has no version from that entry of the activity log. You can choose another from the list.",
+    "text": "アクティビティログのその記録に当たるバージョンは、サーバーにありません。一覧からほかのものを選べます。"
+  },
+  "allChanges": {
+    "from": "See all changes",
+    "text": "すべての変更を見る"
+  },
+  "range": {
+    "from": "{from}–{to}",
+    "text": "{from}–{to}"
+  },
+  "now": {
+    "from": "{time} (now)",
+    "text": "{time}（現在）"
+  },
+  "moment": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "unknownActor": {
+    "from": "Unknown device",
+    "text": "不明な端末"
+  },
+  "added": {
+    "from": {
+      "one": "{count} character added",
+      "other": "{count} characters added"
+    },
+    "text": {
+      "other": "{count} 文字追加"
+    }
+  },
+  "deleted": {
+    "from": {
+      "one": "{count} character deleted",
+      "other": "{count} characters deleted"
+    },
+    "text": {
+      "other": "{count} 文字削除"
+    }
+  },
+  "addedAndDeleted": {
+    "from": "{added}, {deleted}",
+    "text": "{added}、{deleted}"
+  },
+  "noDifference": {
+    "from": "No difference",
+    "text": "違いはありません"
+  },
+  "onlySpace": {
+    "from": "Only blank lines or spaces differ",
+    "text": "空白や空行だけが違います"
+  },
+  "summary": {
+    "from": "{who} · {change}",
+    "text": "{who} · {change}"
+  },
+  "summarySince": {
+    "from": "{who} · From then until now: {change}",
+    "text": "{who} · この時点から現在まで、{change}"
+  },
+  "split": {
+    "from": {
+      "one": "See {count} version",
+      "other": "See {count} versions"
+    },
+    "text": {
+      "other": "{count} 個のバージョンに分けて表示"
+    }
+  },
+  "merge": {
+    "from": "Show less",
+    "text": "閉じる"
+  },
+  "compare": {
+    "from": "Compare",
+    "text": "比較"
+  },
+  "withBefore": {
+    "from": "With the time before",
+    "text": "前回と比較"
+  },
+  "withNow": {
+    "from": "With now",
+    "text": "現在と比較"
+  },
+  "unchanged": {
+    "from": {
+      "one": "{count} paragraph unchanged",
+      "other": "{count} paragraphs unchanged"
+    },
+    "text": {
+      "other": "変更のない {count} 段落"
+    }
+  },
+  "blankAdded": {
+    "from": {
+      "one": "{count} blank line added",
+      "other": "{count} blank lines added"
+    },
+    "text": {
+      "other": "空行を {count} 行追加"
+    }
+  },
+  "blankDeleted": {
+    "from": {
+      "one": "{count} blank line deleted",
+      "other": "{count} blank lines deleted"
+    },
+    "text": {
+      "other": "空行を {count} 行削除"
+    }
+  },
+  "showMore": {
+    "from": "Show more",
+    "text": "さらに表示"
+  },
+  "sayAdded": {
+    "from": "added “",
+    "text": "追加「"
+  },
+  "sayDeleted": {
+    "from": "deleted “",
+    "text": "削除「"
+  },
+  "sayEnd": {
+    "from": "”",
+    "text": "」"
+  },
+  "restore": {
+    "from": "Restore this version",
+    "text": "このバージョンに復元"
+  },
+  "restoring": {
+    "from": "Restoring…",
+    "text": "復元中…"
+  },
+  "cannotRestoreOffline": {
+    "from": "A version cannot be restored offline.",
+    "text": "オフラインでは復元できません。"
+  },
+  "restoreTitle": {
+    "from": "Restore the note to how it was on {moment}?",
+    "text": "{moment} の内容に復元しますか？"
+  },
+  "restoreText": {
+    "from": "The whole note will be as it was then, without anything written since. What it says now stays in the change history, so you can go back to it later.",
+    "text": "ノート全体がそのときの内容に置き換わり、その後に書いたものは含まれません。今の内容は変更履歴に残るので、あとで戻せます。"
+  },
+  "restoreNow": {
+    "from": "Restore",
+    "text": "復元"
+  },
+  "restored": {
+    "from": "Restored “{name}” to how it was on {moment}.",
+    "text": "「{name}」を {moment} の内容に復元しました。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "元に戻す"
+  },
+  "notRestoredChanged": {
+    "from": "“{name}” was not restored, because it was changed just now. See what changed, then restore it if you still want to.",
+    "text": "「{name}」は直前に変更されたため、復元しませんでした。変更された内容を確認し、必要ならもう一度復元してください。"
+  },
+  "notRestoredOffline": {
+    "from": "“{name}” was not restored, because Kushi is offline.",
+    "text": "オフラインのため、「{name}」を復元できませんでした。"
+  },
+  "notRestoredFailed": {
+    "from": "“{name}” could not be restored. Try again.",
+    "text": "「{name}」を復元できませんでした。もう一度お試しください。"
+  },
+  "notRestoredGone": {
+    "from": "“{name}” was not restored, because the note or that version is no longer there.",
+    "text": "ノートかそのバージョンがすでにないため、「{name}」を復元しませんでした。"
+  },
+  "undoing": {
+    "from": "Undoing the restore of “{name}”…",
+    "text": "「{name}」を元に戻しています…"
+  },
+  "undone": {
+    "from": "“{name}” is back to what it was before.",
+    "text": "「{name}」を復元前の内容に戻しました。"
+  },
+  "notUndoneChanged": {
+    "from": "“{name}” was left as it is, because it was changed after it was restored. What it said before is in its change history.",
+    "text": "復元後に変更されたため、「{name}」は元に戻しませんでした。復元前の内容は変更履歴にあります。"
+  },
+  "openHistory": {
+    "from": "Change history",
+    "text": "変更履歴"
+  },
+  "notUndoneOffline": {
+    "from": "“{name}” was not changed back, because Kushi is offline.",
+    "text": "オフラインのため、「{name}」を元に戻せませんでした。"
+  },
+  "notUndoneFailed": {
+    "from": "“{name}” could not be changed back.",
+    "text": "「{name}」を元に戻せませんでした。"
+  },
+  "notUndoneGone": {
+    "from": "“{name}” was not changed back, because the note is no longer where it was.",
+    "text": "ノートが元の場所にないため、「{name}」を元に戻せませんでした。"
+  },
+  "notRestoredUnsent": {
+    "from": "“{name}” was not restored, because what was written here is not on the server yet. Try again in a moment.",
+    "text": "ここで書いた内容がまだサーバーに届いていないため、「{name}」を復元しませんでした。少し待ってからもう一度お試しください。"
+  },
+  "notUndoneUnsent": {
+    "from": "“{name}” was not changed back, because what was written here is not on the server yet.",
+    "text": "ここで書いた内容がまだサーバーに届いていないため、「{name}」を元に戻しませんでした。"
+  }
+}

@@ -41,6 +41,7 @@ test("several things in a pane, one of them shown, are read too", () => {
     { kind: "settings" },
     { kind: "activity" },
     { kind: "trash", params: { file: "7" } },
+    { kind: "history", path: "日記/散步.md", params: { version: "7" } },
   ];
   const read = parseLayout(stored({ ...pane(1, items), shown: 1 }, [1]), TODAY);
   expect(read).toMatchObject({ _tag: "Ok", value: { root: { items, shown: 1 } } });

@@ -242,7 +242,7 @@ export const close = (layout: PaneLayout, id: NodeId): PaneLayout => {
 /** Files and folders moved: each pane has them at the path `now` gives for theirs. */
 export const pathsChanged = (layout: PaneLayout, now: (path: string) => string): PaneLayout => {
   const moved = (item: PaneItem): PaneItem => {
-    if (item.kind !== "file" && item.kind !== "folder") return item;
+    if (item.kind !== "file" && item.kind !== "folder" && item.kind !== "history") return item;
     const path = now(item.path);
     return path === item.path ? item : { ...item, path };
   };

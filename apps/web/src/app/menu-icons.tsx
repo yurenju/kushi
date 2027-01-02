@@ -50,6 +50,9 @@ export const ActivityIcon = () => (
   <Lines d="M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0zM8 5v3l2 1.5" />
 );
 
+/** A page with lines, one struck out: 修改紀錄. */
+export const HistoryIcon = () => <Lines d="M9.5 2H4v12h8V4.5zM9.5 2v2.5H12M6 7.5h4M6 10.5h2.5" />;
+
 /** One way and the other: 切換筆記庫…. */
 export const SwitchIcon = () => (
   <Lines d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" />

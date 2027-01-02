@@ -181,6 +181,93 @@ describe("trashing a file of a vault on a Kushi server", () => {
   });
 });
 
+describe("the versions of a note, for the change history (修改紀錄)", () => {
+  const path = notePath("a.md");
+  const opened = async () => {
+    const server = createMemoryServerVault({ files: {} });
+    await server.asDevice("phone").create(path, encodeUtf8("一"));
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark });
+    await vault.listTree();
+    const history = vault.remote.history ?? panic("no history");
+    const listed = async () => {
+      const list = await history.list(path);
+      return list._tag === "Ok" ? list.value : panic("not listed", list.error);
+    };
+    const save = async (text: string) => {
+      const read = await vault.readNote(path);
+      if (read._tag === "Err") return panic("not read", read.error);
+      return vault.writeNote(path, text, read.value.version);
+    };
+    return { server, vault, history, listed, save };
+  };
+
+  test("are listed with who made them, and one can be read", async () => {
+    const { history, listed, save } = await opened();
+    await save("二");
+    const versions = await listed();
+    expect(versions.map(({ actor }) => actor?.name)).toEqual(["memory", "phone"]);
+    expect(await history.read(path, versions[1]?.id ?? "")).toMatchObject({
+      value: { content: encodeUtf8("一") },
+    });
+  });
+
+  test("one restored is what the note holds here too, as if it was changed elsewhere", async () => {
+    const { vault, history, listed, save } = await opened();
+    await save("二");
+    const [now, before] = await listed();
+    const restored = await history.restore(path, before?.id ?? "", now?.hash ?? panic("no hash"));
+    expect(restored._tag).toBe("Ok");
+    await history.settle();
+    expect(await vault.readNote(path)).toMatchObject({ value: { text: "一" } });
+  });
+
+  test("none is restored while what was written here cannot be sent", async () => {
+    const memory = createMemoryServerVault({ files: {} });
+    await memory.create(path, encodeUtf8("一"));
+    let takesWrites = true;
+    const server: ServerVault = {
+      ...memory,
+      write: async (...args) =>
+        takesWrites ? memory.write(...args) : err(new ServerUnreachable("cut off")),
+    };
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark });
+    await vault.listTree();
+    const history = vault.remote.history ?? panic("no history");
+    const list = await history.list(path);
+    const [now] = list._tag === "Ok" ? list.value : [];
+    takesWrites = false;
+    const read = await vault.readNote(path);
+    if (read._tag === "Err") return panic("not read", read.error);
+    await vault.writeNote(path, "一二", read.value.version);
+
+    const restored = await history.restore(path, now?.id ?? "", now?.hash ?? panic("no hash"));
+
+    expect(restored._tag).toBe("Err");
+    expect(await vault.readNote(path)).toMatchObject({ value: { text: "一二" } });
+    takesWrites = true;
+    const after = await history.list(path);
+    const newest = after._tag === "Ok" ? (after.value[0]?.id ?? "") : "";
+    expect(await history.read(path, newest)).toMatchObject({
+      value: { content: encodeUtf8("一二") },
+    });
+    return undefined;
+  });
+
+  test("one is not restored over what another device wrote since", async () => {
+    const { server, history, listed, save } = await opened();
+    await save("二");
+    const [now, before] = await listed();
+    const read = await server.read(path);
+    if (read._tag === "Err") return panic("not read", read.error);
+    await server.asDevice("phone").write(path, encodeUtf8("三"), read.value.version);
+    expect(
+      await history.restore(path, before?.id ?? "", now?.hash ?? panic("no hash")),
+    ).toMatchObject({ error: { _tag: "VersionConflict" } });
+    expect(await server.read(path)).toMatchObject({ value: { content: encodeUtf8("三") } });
+    return undefined;
+  });
+});
+
 describe("trashing files while the server cannot be reached (離線時刪除)", () => {
   const AT = new Date(2026, 11, 10, 9, 5);
 
@@ -217,6 +304,7 @@ describe("trashing files while the server cannot be reached (離線時刪除)", 
       deleteFile: guarded(memory.deleteFile),
       deleteFolder: guarded(memory.deleteFolder),
       trash: guarded(memory.trash),
+      history: guarded(memory.history),
       report: guarded(memory.report),
     };
     return { server, state };
@@ -351,6 +439,23 @@ describe("trashing files while the server cannot be reached (離線時刪除)", 
     expect(await trashedPaths(memory)).toEqual(["a.md"]);
     expect(await listedIn(vault)).toEqual(["b.md"]);
     expect(await reportsOn(memory)).toEqual([]);
+  });
+
+  test("what was written meanwhile is among the versions of its note once the server is back", async () => {
+    const { vault, reconnect } = await openCutOff({ "a.md": "一" });
+    const history = vault.remote.history ?? panic("no history");
+    await write(vault, "a.md", "一二");
+    expect(await history.list(notePath("a.md"))).toMatchObject({
+      error: { _tag: "ServerUnreachable" },
+    });
+
+    reconnect();
+    const listed = await history.list(notePath("a.md"));
+
+    const newest = listed._tag === "Ok" ? (listed.value[0]?.id ?? "") : "";
+    expect(await history.read(notePath("a.md"), newest)).toMatchObject({
+      value: { content: encodeUtf8("一二") },
+    });
   });
 
   test("is in the trash as listed once the server is back, what waited sent first", async () => {

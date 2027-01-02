@@ -67,6 +67,7 @@ const usePhonePage = (item: PaneItem): PhonePage => {
       return item.kind;
     case "settings":
     case "activity":
+    case "history":
     case "trash":
     case "notFound":
       return "other";

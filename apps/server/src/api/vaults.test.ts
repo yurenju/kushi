@@ -112,6 +112,7 @@ describe("a vault deleted", () => {
       deleted: [{ id, name: "測試", ...deletion }],
       purged: [],
       trashPage: true,
+      changeHistory: true,
     });
     expect(await (await api(token, "GET", `/api/vaults/${id}/list`)).json()).toEqual({
       error: "forbidden",
@@ -344,6 +345,7 @@ describe("30 days after it was deleted", () => {
       deleted: [],
       purged: [id],
       trashPage: true,
+      changeHistory: true,
     });
     expect(await clean()).toMatchObject({ purged: 0, unused: 1 });
 

@@ -1,0 +1,286 @@
+/* The change history (修改紀錄, docs/design-system.md): what changed in a
+   note, and beside it the times it was written in; in the phone layout each
+   on a page of its own. */
+.history-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13.5rem;
+  align-items: start;
+  font: var(--ui-body);
+  color: var(--ink);
+
+  /* compact-width */
+  @media screen and (width < 720px) {
+    display: block;
+    padding-block-end: var(--space-6);
+  }
+
+  & p {
+    margin: 0;
+  }
+}
+
+.history-change {
+  grid-column: 1;
+  grid-row: 1;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 43rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+  margin-inline: auto;
+  padding: var(--space-4) var(--space-5) var(--space-6);
+
+  /* compact-width */
+  @media screen and (width < 720px) {
+    padding-inline: var(--space-4);
+  }
+}
+
+.history-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+
+  & h1 {
+    margin: 0;
+    font: var(--ui-body);
+    font-size: 1.5em;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  & p {
+    color: var(--ink-quote);
+    overflow-wrap: anywhere;
+  }
+
+  .history-page > & {
+    padding: var(--space-4) var(--space-4) 0;
+  }
+}
+
+.history-note {
+  color: var(--ink-meta);
+}
+
+/* Most are read at once: that they are is said only once it takes a while. */
+.history-loading {
+  animation: history-loading 0s var(--duration-open) both;
+}
+
+@keyframes history-loading {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* The times it was written in: beside what changed, in sight as that scrolls. */
+.history-list {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  inset-block-start: var(--bar-height);
+  box-sizing: border-box;
+  block-size: calc(100dvh - var(--bar-height));
+  overflow: auto;
+  padding: var(--space-3) var(--space-2) var(--space-5);
+  border-inline-start: 1px solid var(--line);
+
+  /* compact-width: its own page, which scrolls with the window. */
+  @media screen and (width < 720px) {
+    position: static;
+    block-size: auto;
+    overflow: visible;
+    border: none;
+  }
+
+  & h2 {
+    margin: 0;
+    padding: var(--space-3) var(--space-2) var(--space-1);
+    font: var(--ui-section);
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  & ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+/* No room beside: above what changed, a few of them in sight. */
+@container pane (width < 640px) {
+  @media screen and (width >= 720px) {
+    .history-page {
+      display: block;
+    }
+
+    .history-list {
+      position: static;
+      block-size: auto;
+      max-block-size: 14rem;
+      border-block-end: 1px solid var(--line);
+      border-inline-start: none;
+    }
+  }
+}
+
+.history-session {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  font: var(--ui-body);
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-current="true"] {
+    background: var(--label);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+}
+
+.history-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.history-about {
+  font: var(--ui-section);
+  color: var(--ink-meta);
+}
+
+/* 分成 n 個版本看. */
+.history-split {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border: none;
+  border-radius: var(--radius-item);
+  background: none;
+  font: var(--ui-section);
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  :where(:root[data-touch]) & {
+    min-block-size: var(--touch-target);
+  }
+}
+
+.history-list .history-versions {
+  margin-block-end: var(--space-2);
+  margin-inline-start: var(--space-3);
+  padding-inline-start: var(--space-1);
+  border-inline-start: 1px solid var(--line-strong);
+}
+
+/* What changed, as the note's own text but for its source. */
+.history-difference {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: var(--note-body);
+
+  & > p {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+
+    &[data-apart]:not(:first-child) {
+      margin-block-start: var(--space-4);
+    }
+
+    &[data-kind="same"] {
+      color: var(--ink-muted);
+    }
+
+    &[data-kind="blank"] {
+      font: var(--ui-body);
+      color: var(--ink-meta);
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  & > .button {
+    align-self: flex-start;
+    margin-block-start: var(--space-4);
+  }
+
+  & ins,
+  & del {
+    /* allow-px: as thin as the tint around a word. */
+    border-radius: 2px;
+    box-decoration-break: clone;
+  }
+
+  & ins {
+    background: var(--added);
+    text-decoration: underline 1.5px var(--ok);
+    text-underline-offset: 5px;
+  }
+
+  & del {
+    background: var(--deleted);
+    color: var(--ink-muted);
+    text-decoration: line-through var(--danger);
+  }
+}
+
+/* For a screen reader, and not for who copies the text around it. */
+.history-said {
+  user-select: none;
+}
+
+.history-fold {
+  margin-block: var(--space-3);
+  padding: var(--space-2);
+  border: none;
+  border-block: 1px solid var(--line);
+  background: none;
+  font: var(--ui-body);
+  color: var(--ink-meta);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--paper-sunk);
+    color: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  :where(:root[data-touch]) & {
+    min-block-size: var(--touch-target);
+  }
+}

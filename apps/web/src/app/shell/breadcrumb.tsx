@@ -11,6 +11,7 @@ import {
   isInDotEntry,
   nameOf,
   type NotePath,
+  parseNotePath,
   withoutNoteExtension,
 } from "@kushi/core/core/vault/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
@@ -236,13 +237,53 @@ const PathInTrash = (props: { readonly id: string | undefined }) => {
   );
 };
 
+/** Where the note at `path` is, a link back to it, and after it 修改紀錄, which is open of it. */
+const PathToHistory = (props: {
+  readonly path: NotePath;
+  readonly onBrowse: (folder: NotePath) => void;
+}) => {
+  const { path } = props;
+  const title = useTitleOf(path);
+  const shownPath = useShownPath();
+  const separator = (
+    <span className="breadcrumb-separator" aria-hidden="true">
+      {" / "}
+    </span>
+  );
+  return (
+    <nav className="breadcrumb" aria-label={t(breadcrumbMessages.label)}>
+      <ol role="list" className="breadcrumb-path" title={shownPath(path)}>
+        {foldersAbove(path).map((folder) => (
+          <li key={folder}>
+            {isInDotEntry(folder) ? (
+              <span className="breadcrumb-dot-folder">{nameOf(folder)}</span>
+            ) : (
+              <BreadcrumbFolder folder={folder} current={path} onBrowse={props.onBrowse} />
+            )}
+            {separator}
+          </li>
+        ))}
+        <li>
+          <PaneLink item={{ kind: "file", path }} className="breadcrumb-folder">
+            {title ?? withoutNoteExtension(nameOf(shownPath(path)))}
+          </PaneLink>
+        </li>
+        <li aria-current="page">
+          {separator}
+          <span className="breadcrumb-name">{t(breadcrumbMessages.history)}</span>
+        </li>
+      </ol>
+    </nav>
+  );
+};
+
 /**
  * The folder the open note is in, in the middle of the note page's top bar
  * (MobileShell in docs/design-system.md): one button with its whole path,
  * cut from the outermost folder, for the same menu the breadcrumb's folders
  * open. The note's own name is right below, so it is not said here. For a
  * note at the root, and any other page, the vault's name; on the task page
- * 任務, in the trash 垃圾桶, on a week 一週, on a month 一個月 and on the settings page 設定, which the page's heading says to a screen reader.
+ * 任務, in the trash 垃圾桶, in the change history 修改紀錄, on a week 一週, on a month 一個月 and on the settings page 設定, which the page's heading says to a screen reader.
  */
 export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void }) => {
   const vault = useVault();
@@ -256,6 +297,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
     item.kind === "month" ||
     item.kind === "tasks" ||
     item.kind === "trash" ||
+    item.kind === "history" ||
     item.kind === "settings"
   ) {
     return (
@@ -301,7 +343,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
  * note (主筆記) only the folders. Before a note is
  * picked, or at a folder's address, the vault's name; for a day with no
  * daily note yet, where it would be; on the activity
- * log, 活動紀錄, on a week, 一週, on a month, 一個月, on the task page, 任務, and on the settings page, 設定.
+ * log, 活動紀錄, in the change history of a note, the same as for the note and then 修改紀錄, on a week, 一週, on a month, 一個月, on the task page, 任務, and on the settings page, 設定.
  */
 export const Breadcrumb = (props: {
   /** The rest of what is in a folder is wanted: shows it in the file tree. */
@@ -315,6 +357,14 @@ export const Breadcrumb = (props: {
   const isMainNote = useMainNoteOf(path)._tag === "Of";
   if (item.kind === "activity")
     return <p className="breadcrumb">{t(breadcrumbMessages.activity)}</p>;
+  if (item.kind === "history") {
+    const of = parseNotePath(item.path);
+    return of._tag === "Ok" ? (
+      <PathToHistory path={of.value} onBrowse={props.onBrowse} />
+    ) : (
+      <p className="breadcrumb">{t(breadcrumbMessages.history)}</p>
+    );
+  }
   if (item.kind === "trash") return <PathInTrash id={trashedShownIn(item)} />;
   if (item.kind === "week" || item.kind === "month" || item.kind === "tasks")
     return <p className="breadcrumb">{t(breadcrumbMessages[item.kind])}</p>;

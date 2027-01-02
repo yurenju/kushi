@@ -1,0 +1,156 @@
+{
+  "title": {
+    "from": "Change history",
+    "text": "変更履歴"
+  },
+  "loading": {
+    "from": "Loading…",
+    "text": "読み込み中…"
+  },
+  "offline": {
+    "from": "The change history cannot be shown offline.",
+    "text": "オフラインでは変更履歴を表示できません。"
+  },
+  "failed": {
+    "from": "The change history could not be loaded.",
+    "text": "変更履歴を読み込めませんでした。"
+  },
+  "versionFailed": {
+    "from": "This change could not be loaded.",
+    "text": "この変更を読み込めませんでした。"
+  },
+  "gone": {
+    "from": "There is no note here any more. It may have been deleted, renamed or moved.",
+    "text": "ここにはもうノートがありません。削除、名前の変更、または移動された可能性があります。"
+  },
+  "versionGone": {
+    "from": "This change is not in the history of the note.",
+    "text": "このノートの履歴に、この変更はありません。"
+  },
+  "allChanges": {
+    "from": "See all changes",
+    "text": "すべての変更を見る"
+  },
+  "range": {
+    "from": "{from}–{to}",
+    "text": "{from}–{to}"
+  },
+  "now": {
+    "from": "{time} (now)",
+    "text": "{time}（現在）"
+  },
+  "moment": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "unknownActor": {
+    "from": "Unknown device",
+    "text": "不明な端末"
+  },
+  "added": {
+    "from": {
+      "one": "{count} character added",
+      "other": "{count} characters added"
+    },
+    "text": {
+      "other": "{count} 文字追加"
+    }
+  },
+  "deleted": {
+    "from": {
+      "one": "{count} character deleted",
+      "other": "{count} characters deleted"
+    },
+    "text": {
+      "other": "{count} 文字削除"
+    }
+  },
+  "addedAndDeleted": {
+    "from": "{added}, {deleted}",
+    "text": "{added}、{deleted}"
+  },
+  "noDifference": {
+    "from": "No difference",
+    "text": "違いはありません"
+  },
+  "onlySpace": {
+    "from": "Only blank lines or spaces differ",
+    "text": "空白や空行だけが違います"
+  },
+  "summary": {
+    "from": "{who} · {change}",
+    "text": "{who} · {change}"
+  },
+  "summarySince": {
+    "from": "{who} · From then until now: {change}",
+    "text": "{who} · この時点から現在まで、{change}"
+  },
+  "split": {
+    "from": {
+      "one": "See {count} version",
+      "other": "See {count} versions"
+    },
+    "text": {
+      "other": "{count} 個のバージョンに分けて表示"
+    }
+  },
+  "merge": {
+    "from": "Show less",
+    "text": "閉じる"
+  },
+  "compare": {
+    "from": "Compare",
+    "text": "比較"
+  },
+  "withBefore": {
+    "from": "With the time before",
+    "text": "前回と比較"
+  },
+  "withNow": {
+    "from": "With now",
+    "text": "現在と比較"
+  },
+  "unchanged": {
+    "from": {
+      "one": "{count} paragraph unchanged",
+      "other": "{count} paragraphs unchanged"
+    },
+    "text": {
+      "other": "変更のない {count} 段落"
+    }
+  },
+  "blankAdded": {
+    "from": {
+      "one": "{count} blank line added",
+      "other": "{count} blank lines added"
+    },
+    "text": {
+      "other": "空行を {count} 行追加"
+    }
+  },
+  "blankDeleted": {
+    "from": {
+      "one": "{count} blank line deleted",
+      "other": "{count} blank lines deleted"
+    },
+    "text": {
+      "other": "空行を {count} 行削除"
+    }
+  },
+  "showMore": {
+    "from": "Show more",
+    "text": "さらに表示"
+  },
+  "sayAdded": {
+    "from": "added “",
+    "text": "追加「"
+  },
+  "sayDeleted": {
+    "from": "deleted “",
+    "text": "削除「"
+  },
+  "sayEnd": {
+    "from": "”",
+    "text": "」"
+  }
+}

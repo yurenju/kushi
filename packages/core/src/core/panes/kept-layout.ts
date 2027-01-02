@@ -116,12 +116,12 @@ export const keptMoved = (kept: KeptLayout, now: (path: string) => string): Kept
   canvases: kept.canvases.map((left) => ({ ...left, path: now(left.path) })),
 });
 
-/** The file at `path` was deleted: a pane that has it has nothing chosen. */
+/** The file at `path` was deleted: a pane that has it, or its change history, has nothing chosen. */
 export const keptWithout = (kept: KeptLayout, path: string): KeptLayout => ({
   ...kept,
   layout: panesOf(kept.layout).reduce((layout, pane) => {
     const item = shownIn(pane);
-    return item.kind === "file" && item.path === path
+    return (item.kind === "file" || item.kind === "history") && item.path === path
       ? show(layout, pane.id, { kind: "start" })
       : layout;
   }, kept.layout),

@@ -595,6 +595,49 @@ describe("a canvas (白板) over a note's limit in a Local Copy", () => {
   });
 });
 
+describe("the versions of a note, for the change history (修改紀錄)", () => {
+  const path = notePath("a.md");
+
+  test("have what the folder had yet to send, and one restored is written to the folder", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": "一" } });
+    const folder = await newFolder();
+    const { vault } = open(folder, server);
+    await synced(vault);
+    const history = vault.remote.history ?? panic("no history");
+    const read = await vault.readNote(path);
+    if (read._tag === "Err") return panic("not read", read.error);
+    await vault.writeNote(path, "一二", read.value.version);
+
+    const listed = await history.list(path);
+    const [now, before] = listed._tag === "Ok" ? listed.value : panic("not listed", listed.error);
+    expect(await history.read(path, now?.id ?? "")).toMatchObject({
+      value: { content: encodeUtf8("一二") },
+    });
+
+    const restored = await history.restore(path, before?.id ?? "", now?.hash ?? panic("no hash"));
+    expect(restored._tag).toBe("Ok");
+    await history.settle();
+    expect(await inFolder(folder, "a.md")).toBe("一");
+    return undefined;
+  });
+
+  test("one is not restored over what another program wrote in the folder since", async () => {
+    const server = createMemoryServerVault({ files: { "a.md": "一" } });
+    const folder = await newFolder();
+    const { vault } = open(folder, server);
+    await synced(vault);
+    const history = vault.remote.history ?? panic("no history");
+    const listed = await history.list(path);
+    const [now] = listed._tag === "Ok" ? listed.value : panic("not listed", listed.error);
+    await writeFile(folder, "a.md", "一二");
+
+    expect(await history.restore(path, now?.id ?? "", now?.hash ?? panic("no hash"))).toMatchObject(
+      { error: { _tag: "VersionConflict" } },
+    );
+    expect(await inFolder(folder, "a.md")).toBe("一二");
+  });
+});
+
 describe("deleting while the first download goes on", () => {
   const trashOn = async (server: ServerVault) => {
     const read = await server.trash();

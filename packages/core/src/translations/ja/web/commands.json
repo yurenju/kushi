@@ -91,6 +91,10 @@
     "from": "Move to…",
     "text": "移動…"
   },
+  "changeHistory": {
+    "from": "Change history",
+    "text": "変更履歴"
+  },
   "deleteNote": {
     "from": "Delete",
     "text": "削除"

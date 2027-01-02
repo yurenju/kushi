@@ -15,6 +15,10 @@
     "from": "Activity log",
     "text": "活動紀錄"
   },
+  "history": {
+    "from": "Change history",
+    "text": "修改紀錄"
+  },
   "week": {
     "from": "Week",
     "text": "一週"

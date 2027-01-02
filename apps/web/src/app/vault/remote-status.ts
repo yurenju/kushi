@@ -25,6 +25,8 @@ export type RemoteView = {
   readonly trouble?: LastingTrouble;
   /** Whether its server can do what the trash page (垃圾桶) needs; absent while that is not known. */
   readonly hasTrashPage?: boolean;
+  /** Whether its server tells what the change history (修改紀錄) needs; absent while that is not known. */
+  readonly hasChangeHistory?: boolean;
   /** How many changes wait to be sent. */
   readonly pending: number;
   readonly syncing: boolean;
@@ -73,10 +75,12 @@ export const remoteViewOf = (vault: Vault): RemoteView | undefined => {
   const retryAt = remote.retryAt?.();
   const trouble = remote.trouble?.();
   const hasTrashPage = remote.hasTrashPage?.();
+  const hasChangeHistory = remote.hasChangeHistory?.();
   return {
     online: remote.online(),
     ...(trouble === undefined ? {} : { trouble }),
     ...(hasTrashPage === undefined ? {} : { hasTrashPage }),
+    ...(hasChangeHistory === undefined ? {} : { hasChangeHistory }),
     pending: remote.pending(),
     syncing: remote.syncing(),
     transferring: remote.transferring(),
@@ -117,6 +121,7 @@ export const useRemoteStatus = (vault: Vault): RemoteView | undefined => {
           remote.online(),
           remote.trouble?.(),
           remote.hasTrashPage?.(),
+          remote.hasChangeHistory?.(),
           remote.pending(),
           remote.syncing(),
           remote.transferring(),

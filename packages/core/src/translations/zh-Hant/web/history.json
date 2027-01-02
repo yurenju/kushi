@@ -1,0 +1,156 @@
+{
+  "title": {
+    "from": "Change history",
+    "text": "修改紀錄"
+  },
+  "loading": {
+    "from": "Loading…",
+    "text": "載入中…"
+  },
+  "offline": {
+    "from": "The change history cannot be shown offline.",
+    "text": "離線時看不到修改紀錄。"
+  },
+  "failed": {
+    "from": "The change history could not be loaded.",
+    "text": "沒辦法讀取修改紀錄。"
+  },
+  "versionFailed": {
+    "from": "This change could not be loaded.",
+    "text": "沒辦法讀取這次修改。"
+  },
+  "gone": {
+    "from": "There is no note here any more. It may have been deleted, renamed or moved.",
+    "text": "這裡已經沒有這篇筆記了，可能刪掉、改名或搬走了。"
+  },
+  "versionGone": {
+    "from": "This change is not in the history of the note.",
+    "text": "這篇筆記的修改紀錄裡沒有這一次。"
+  },
+  "allChanges": {
+    "from": "See all changes",
+    "text": "看全部的修改"
+  },
+  "range": {
+    "from": "{from}–{to}",
+    "text": "{from}–{to}"
+  },
+  "now": {
+    "from": "{time} (now)",
+    "text": "{time}（現在）"
+  },
+  "moment": {
+    "from": "{date}, {time}",
+    "text": "{date} {time}"
+  },
+  "unknownActor": {
+    "from": "Unknown device",
+    "text": "不知道是哪台裝置"
+  },
+  "added": {
+    "from": {
+      "one": "{count} character added",
+      "other": "{count} characters added"
+    },
+    "text": {
+      "other": "加了 {count} 字"
+    }
+  },
+  "deleted": {
+    "from": {
+      "one": "{count} character deleted",
+      "other": "{count} characters deleted"
+    },
+    "text": {
+      "other": "刪了 {count} 字"
+    }
+  },
+  "addedAndDeleted": {
+    "from": "{added}, {deleted}",
+    "text": "{added}，{deleted}"
+  },
+  "noDifference": {
+    "from": "No difference",
+    "text": "沒有差別"
+  },
+  "onlySpace": {
+    "from": "Only blank lines or spaces differ",
+    "text": "只有空白或空行不同"
+  },
+  "summary": {
+    "from": "{who} · {change}",
+    "text": "{who} · {change}"
+  },
+  "summarySince": {
+    "from": "{who} · From then until now: {change}",
+    "text": "{who} · 從這一版到現在，{change}"
+  },
+  "split": {
+    "from": {
+      "one": "See {count} version",
+      "other": "See {count} versions"
+    },
+    "text": {
+      "other": "分成 {count} 個版本看"
+    }
+  },
+  "merge": {
+    "from": "Show less",
+    "text": "收起"
+  },
+  "compare": {
+    "from": "Compare",
+    "text": "比較"
+  },
+  "withBefore": {
+    "from": "With the time before",
+    "text": "和前一次比"
+  },
+  "withNow": {
+    "from": "With now",
+    "text": "和現在比"
+  },
+  "unchanged": {
+    "from": {
+      "one": "{count} paragraph unchanged",
+      "other": "{count} paragraphs unchanged"
+    },
+    "text": {
+      "other": "{count} 段沒有改"
+    }
+  },
+  "blankAdded": {
+    "from": {
+      "one": "{count} blank line added",
+      "other": "{count} blank lines added"
+    },
+    "text": {
+      "other": "加了 {count} 個空行"
+    }
+  },
+  "blankDeleted": {
+    "from": {
+      "one": "{count} blank line deleted",
+      "other": "{count} blank lines deleted"
+    },
+    "text": {
+      "other": "刪了 {count} 個空行"
+    }
+  },
+  "showMore": {
+    "from": "Show more",
+    "text": "顯示更多"
+  },
+  "sayAdded": {
+    "from": "added “",
+    "text": "新增「"
+  },
+  "sayDeleted": {
+    "from": "deleted “",
+    "text": "刪除「"
+  },
+  "sayEnd": {
+    "from": "”",
+    "text": "」"
+  }
+}

@@ -5,6 +5,7 @@ import { taskShownIn, useOpening, usePaneItem } from "../panes/panes.tsx";
 import { trashedShownIn } from "../panes/trash-item.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { BackIcon, FolderIcon } from "../icons.tsx";
+import { useHistoryBack } from "../history/history-back.ts";
 import { useTaskBack } from "../tasks/task-back.ts";
 import { useTrashBack } from "../trash/trash-back.ts";
 import { FolderPageTitle } from "../vault/folder-page.tsx";
@@ -78,7 +79,7 @@ export const WritingTopBar = (props: { readonly onDone: () => void }) => (
 /**
  * The start of a pane's top bar in the phone layout, up to the sync status: ‹
  * and, in the middle, where the page is. ‹ leads up to the list, or a folder,
- * but from the page of a task (任務內頁) or of a deleted file back to where that was opened.
+ * but from the page of a task (任務內頁) or of a deleted file, and from the change history (修改紀錄) of a note, back to where that was opened.
  */
 export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const { page } = props;
@@ -91,6 +92,8 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
   const goBack = useTaskBack();
   const isInTrash = trashedShownIn(paneItem) !== undefined;
   const goToTrash = useTrashBack();
+  const historyBack = useHistoryBack();
+  const isInHistory = paneItem.kind === "history";
   const goUp = page.kind === "folder" ? page.goUp : undefined;
   return (
     <>
@@ -100,7 +103,7 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
         type="button"
         className="top-bar-button"
         aria-label={t(
-          task !== undefined || isInTrash
+          task !== undefined || isInTrash || isInHistory
             ? sidebarMessages.back
             : goUp === undefined
               ? sidebarMessages.backToList
@@ -111,7 +114,9 @@ export const PhoneTopBarStart = (props: { readonly page: PhonePageInPane }) => {
             ? () => goBack(task)
             : isInTrash
               ? goToTrash
-              : (goUp ?? listEntry.goToList)
+              : isInHistory
+                ? () => historyBack(paneItem)
+                : (goUp ?? listEntry.goToList)
         }
       >
         <BackIcon />

@@ -1,0 +1,118 @@
+import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
+
+/** The change history of one note: a list of the times it was written in, and what each of them changed. */
+export const historyMessages = defineMessages("history", {
+  title: {
+    about: "Heading of the page that shows what each time of writing changed in one note",
+    en: "Change history",
+  },
+  loading: { about: "In place of the list or of a change, until it is read", en: "Loading…" },
+  offline: {
+    about: "In place of the list or of a change, when the server cannot be reached",
+    en: "The change history cannot be shown offline.",
+  },
+  failed: {
+    about: "In place of the list, when the server failed",
+    en: "The change history could not be loaded.",
+  },
+  versionFailed: {
+    about: "In place of a change, when the server failed",
+    en: "This change could not be loaded.",
+  },
+  gone: {
+    about: "In place of the list, when the note is no longer where it was",
+    en: "There is no note here any more. It may have been deleted, renamed or moved.",
+  },
+  versionGone: {
+    about: "In place of a change, when the address names one the note does not have",
+    en: "This change is not in the history of the note.",
+  },
+  allChanges: { about: "Link under that, to the list", en: "See all changes" },
+  range: {
+    about: "When someone wrote: {from} and {to} are times of day, as “14:18”",
+    en: "{from}–{to}",
+  },
+  now: {
+    about:
+      "In the list, the last time of writing: the note is as that left it. {time}: as “14:18” or “14:18–15:13”",
+    en: "{time} (now)",
+  },
+  moment: {
+    about:
+      "Heading over what one time of writing changed. {date}: as “January 1”; {time}: as “14:18–15:13”",
+    en: "{date}, {time}",
+  },
+  unknownActor: {
+    about: "In place of the name of the device that wrote a version, when the server does not know",
+    en: "Unknown device",
+  },
+  added: {
+    about: "How much was written, under a time of writing",
+    en: { one: "{count} character added", other: "{count} characters added" },
+  },
+  deleted: {
+    about: "How much was deleted, under a time of writing",
+    en: { one: "{count} character deleted", other: "{count} characters deleted" },
+  },
+  addedAndDeleted: {
+    about:
+      "Both in one line. {added}: as “12 characters added”; {deleted}: as “3 characters deleted”",
+    en: "{added}, {deleted}",
+  },
+  noDifference: { about: "In place of those, when nothing differs", en: "No difference" },
+  onlySpace: {
+    about: "In place of those, when only blank lines or spaces differ, which are not counted",
+    en: "Only blank lines or spaces differ",
+  },
+  summary: {
+    about:
+      "Under the heading over a change. {who}: the device or key; {change}: as “12 characters added”",
+    en: "{who} · {change}",
+  },
+  summarySince: {
+    about:
+      "The same, while it is compared with the note as it is now. {who}: the device or key; {change}: as “12 characters added”",
+    en: "{who} · From then until now: {change}",
+  },
+  split: {
+    about:
+      "Button under a time of writing: lists each of the versions saved in it, about one every ten minutes",
+    en: { one: "See {count} version", other: "See {count} versions" },
+  },
+  merge: { about: "The same button, once they are listed: puts them away", en: "Show less" },
+  compare: {
+    about: "What a screen reader calls the two buttons that choose what a version is compared with",
+    en: "Compare",
+  },
+  withBefore: {
+    about: "One of the two: compares with the note as it was before that time of writing",
+    en: "With the time before",
+  },
+  withNow: { about: "The other: compares with the note as it is now", en: "With now" },
+  unchanged: {
+    about: "Button in place of paragraphs that did not change: shows them",
+    en: { one: "{count} paragraph unchanged", other: "{count} paragraphs unchanged" },
+  },
+  blankAdded: {
+    about: "Between two paragraphs, where only blank lines came",
+    en: { one: "{count} blank line added", other: "{count} blank lines added" },
+  },
+  blankDeleted: {
+    about: "Between two paragraphs, where only blank lines went",
+    en: { one: "{count} blank line deleted", other: "{count} blank lines deleted" },
+  },
+  showMore: {
+    about: "Button under a very long change, of which only the start is shown",
+    en: "Show more",
+  },
+  sayAdded: {
+    about:
+      "Said by a screen reader only, before words that were added, which then follow; sayEnd comes after them",
+    en: "added “",
+  },
+  sayDeleted: {
+    about: "The same, before words that were deleted",
+    en: "deleted “",
+  },
+  sayEnd: { about: "Said by a screen reader only, after those words", en: "”" },
+});

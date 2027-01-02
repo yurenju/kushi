@@ -5,7 +5,7 @@ import type { PhonePage } from "./phone-page.ts";
 /** What is done to the note open, in groups. */
 const OF_NOTE: readonly (readonly CommandName[])[] = [
   ["repeatedWords", "foldAll", "unfoldAll"],
-  ["renameNote", "editNoteTitle", "renameNoteFile", "moveNote"],
+  ["renameNote", "editNoteTitle", "renameNoteFile", "moveNote", "changeHistory"],
   ["publishNote", "updateArticle", "unpublishArticle"],
   ["print"],
   ["deleteNote"],

@@ -15,6 +15,10 @@ export const breadcrumbMessages = defineMessages("breadcrumb", {
     about: "Name of the page that lists what was changed in the vault, and by whom",
     en: "Activity log",
   },
+  history: {
+    about: "Name of the page that shows what each time of writing changed in one note",
+    en: "Change history",
+  },
   trash: {
     about: "Name of the page with the files deleted from the vault, which can be restored",
     en: "Trash",

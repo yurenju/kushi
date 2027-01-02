@@ -114,6 +114,8 @@ export const commands = {
   editNoteTitle: {},
   renameNoteFile: {},
   moveNote: {},
+  // Where the vault's server tells what the change history (修改紀錄) needs.
+  changeHistory: {},
   deleteNote: {},
   // Where the vault's server publishes notes (發布), until the note is.
   publishNote: {},

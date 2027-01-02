@@ -31,6 +31,8 @@
   --highlight: rgba(68, 99, 138, 0.16);
   --cell-current: rgba(68, 99, 138, 0.09);
   --ok: #2f6b4f;
+  --added: rgba(47, 107, 79, 0.15);
+  --deleted: rgba(163, 51, 42, 0.1);
   --warn: #8a5a00;
   --warn-soft: #f6ead2;
   --danger: #a3332a;
@@ -92,6 +94,8 @@
   --highlight: rgba(135, 166, 204, 0.26);
   --cell-current: rgba(135, 166, 204, 0.12);
   --ok: #86c3a2;
+  --added: rgba(134, 195, 162, 0.2);
+  --deleted: rgba(239, 143, 131, 0.15);
   --warn: #e0b45c;
   --warn-soft: #33291a;
   --danger: #ef8f83;
@@ -154,6 +158,8 @@
     --highlight: rgba(135, 166, 204, 0.26);
     --cell-current: rgba(135, 166, 204, 0.12);
     --ok: #86c3a2;
+    --added: rgba(134, 195, 162, 0.2);
+    --deleted: rgba(239, 143, 131, 0.15);
     --warn: #e0b45c;
     --warn-soft: #33291a;
     --danger: #ef8f83;

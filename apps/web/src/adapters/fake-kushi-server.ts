@@ -501,10 +501,11 @@ export const fakeKushiServer = (options: {
     setWithoutDeleting: () => {
       withoutDeleting = true;
     },
-    /** It is from before the trash had a page. */
+    /** It is from before versions said who made them. */
     setWithoutChangeHistory: () => {
       withoutChangeHistory = true;
     },
+    /** It is from before the trash had a page. */
     setWithoutTrashPage: () => {
       withoutTrashPage = true;
     },

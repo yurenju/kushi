@@ -1,0 +1,41 @@
+/** The change history (修改紀錄) of a note as a pane has it: what of it is looked at is in its address. */
+import type { PaneItem } from "@kushi/core/core/panes/index.ts";
+import type { NotePath } from "@kushi/core/core/vault/index.ts";
+
+/** What of a note's change history is looked at. */
+export type HistorySearch = {
+  /** The ID of a version: its writing session (一次寫作) is looked at. Absent, the newest, and in the phone layout the list. */
+  readonly version?: string;
+  /** That version by itself, not its session. */
+  readonly alone?: true;
+  /** Compared with the note as it is now (和現在比), not with what was before. */
+  readonly against?: "now";
+};
+
+/** What of `raw`, the search of an address or the params of a pane, is a change history's. */
+export const historySearchOf = (raw: Readonly<Record<string, unknown>>): HistorySearch => {
+  const { version, alone, against } = raw;
+  // An ID of digits alone is a number in an address typed by hand.
+  const id = typeof version === "number" ? String(version) : version;
+  return {
+    ...(typeof id === "string" ? { version: id } : {}),
+    ...(typeof id === "string" && (alone === true || alone === "true") ? { alone: true } : {}),
+    ...(against === "now" ? { against } : {}),
+  };
+};
+
+/** The change history of the note at `path`, with `search` of it looked at. */
+export const historyAt = (path: NotePath | string, search: HistorySearch = {}): PaneItem => {
+  const params = Object.fromEntries(
+    Object.entries(search).map(([name, value]) => [name, String(value)] as const),
+  );
+  return {
+    kind: "history",
+    path,
+    ...(Object.keys(params).length === 0 ? {} : { params }),
+  };
+};
+
+/** Whether `item` is a version looked at, which the phone layout has on a page of its own, after the list. */
+export const isVersionShown = (item: PaneItem): boolean =>
+  item.kind === "history" && historySearchOf(item.params ?? {}).version !== undefined;

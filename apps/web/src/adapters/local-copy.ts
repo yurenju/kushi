@@ -1905,7 +1905,8 @@ export const localCopyAdapter = (
         read: async (path, id) => answered(await server.readVersion(path, id)),
         restore: async (path, id, hash) => {
           await Promise.allSettled(writing);
-          if (!downloading) await syncChanged("history");
+          // All of it: another program may have written the note in the folder, which nothing here has told of.
+          if (!downloading) await sync("history");
           return answered(await restoreOver(server, path, id, hash));
         },
         settle: async () => {

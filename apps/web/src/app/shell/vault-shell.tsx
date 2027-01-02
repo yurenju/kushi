@@ -74,6 +74,7 @@ import {
   usePaneLayout,
   usePanes,
 } from "../panes/panes.tsx";
+import { historyAt } from "../panes/history-item.ts";
 import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
 import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
@@ -425,7 +426,8 @@ export const VaultShell = (props: {
   /**
    * 改名, 搬移到… and 刪除 for `open`, the first two off with why while renaming
    * is. For a note with a title of its own, 修改標題 and 改檔名… in place of 改名:
-   * the title is in the note's text, which can be changed offline too.
+   * the title is in the note's text, which can be changed offline too. 修改紀錄
+   * where the server tells what it needs.
    */
   const noteActions = (open: NotePath): CommandActions => {
     // Nothing to delete where the page says there is no such note.
@@ -435,11 +437,16 @@ export const VaultShell = (props: {
       ? () => leavePage(() => setRenaming(open))
       : () => openNotes.editName(open);
     const renameItem = why === undefined ? rename : { off: why };
+    const history =
+      remote?.hasChangeHistory === true && isNote(open) && mayBeThere(open)
+        ? { changeHistory: () => leavePage(() => opening.open(historyAt(open))) }
+        : {};
     return {
       ...(isTitled && open === note
         ? { editNoteTitle: () => openNotes.editTitle(open), renameNoteFile: renameItem }
         : { renameNote: renameItem }),
       moveNote: why === undefined ? () => setMovingNote(open) : { off: why },
+      ...history,
       ...deleting,
     };
   };

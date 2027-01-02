@@ -109,7 +109,7 @@ export const dayHeading = (day: Day, today: Day): string => {
 };
 
 /** Who made a change, as the log names them. */
-const actorLabel = ({ kind, name }: ActivityActor): string => {
+export const actorLabel = ({ kind, name }: ActivityActor): string => {
   if (kind === "integrationKey") {
     return name === undefined ? t(messages.keyGone) : t(messages.key, { name });
   }

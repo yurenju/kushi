@@ -29,7 +29,8 @@ const ZOOM_OUT = [
 ] as const satisfies Shortcut["keys"]["other"];
 
 /**
- * Every command, by its name, in the order the command palette lists them.
+ * Every command, by its name, in the order the command palette lists them
+ * after the frequent ones (常用的命令, `findCommands`).
  * The names are the keys users will customise shortcuts by, so a name once
  * given is never changed.
  */
@@ -260,7 +261,8 @@ export type CommandName = keyof typeof commands;
 
 const registry: Readonly<Record<CommandName, Command>> = commands;
 
-const isCommandName = (name: string): name is CommandName => Object.hasOwn(commands, name);
+/** Whether `name` is a command's. */
+export const isCommandName = (name: string): name is CommandName => Object.hasOwn(commands, name);
 
 /** Every command's name, in the order of the registry. */
 export const commandNames: readonly CommandName[] = Object.keys(commands).filter(isCommandName);

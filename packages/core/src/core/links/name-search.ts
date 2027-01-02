@@ -20,8 +20,8 @@ export type NameSearch<Item> = {
  * Finds things by their names alone, by the rules the quick switcher
  * matches notes' names by: each term typed is somewhere in the name,
  * whatever its width or case; names that start with a term first, then
- * shorter names, then the order of `items`. With nothing typed, all of
- * them in that order. A term may be in what `placeOf` says of where the
+ * what `tieOf` has lower, then shorter names, then the order of `items`.
+ * With nothing typed, all of them in that last order. A term may be in what `placeOf` says of where the
  * thing is instead, as in a note's folders; those come last, and with
  * `inName` one term at least has to be in the name. What `rankOf` has lower
  * comes before all of that. At most `limit` are given. For a few thousand
@@ -35,18 +35,20 @@ export const createNameSearch = <Item>(
     placeOf = () => "",
     inName = false,
     rankOf = () => 0,
+    tieOf = () => 0,
   }: {
     readonly limit?: number;
     readonly placeOf?: (item: Item) => string;
     readonly inName?: boolean;
     readonly rankOf?: (item: Item) => number;
+    readonly tieOf?: (item: Item) => number;
   } = {},
 ): NameSearch<Item> => {
   const named = items.map((item) => {
     const name = nameOf(item);
     const place = placeOf(item);
     const keys = { key: searchKey(name), placeKey: searchKey(place) };
-    return { item, name, place, rank: rankOf(item), ...keys };
+    return { item, name, place, rank: rankOf(item), tie: tieOf(item), ...keys };
   });
   return {
     search: (query) => {
@@ -65,7 +67,9 @@ export const createNameSearch = <Item>(
         .toSorted(
           (a, b) =>
             a.rank - b.rank ||
-            (terms.length === 0 ? 0 : a.tier - b.tier || a.name.length - b.name.length),
+            (terms.length === 0
+              ? 0
+              : a.tier - b.tier || a.tie - b.tie || a.name.length - b.name.length),
         );
       return {
         // Only what is given is marked, which costs more than finding it.

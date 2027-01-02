@@ -4,7 +4,7 @@ import { fakeVaultSource } from "../adapters/fake-vault-source.ts";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { platform } from "../editor/view/index.ts";
-import { addressOf, openCommandPalette, renderApp, unmountApps } from "./testing.tsx";
+import { addressOf, openCommandPalette, renderApp, runInPalette, unmountApps } from "./testing.tsx";
 
 afterEach(() => {
   unmountApps();
@@ -277,5 +277,103 @@ describe("running a command", () => {
       await expect.poll(() => palette().query()).toBeNull();
       expect(document.activeElement).toBe(editor());
     }
+  });
+});
+
+describe("the commands run often", () => {
+  const LISTED = [
+    "開合側欄",
+    "快速切換…",
+    "新增筆記",
+    "新增 Canvas",
+    "新增任務",
+    "今天",
+    "任務",
+    "一週",
+    "一個月",
+    "切換筆記庫…",
+    "標記問題…",
+    "設定",
+    "深色",
+    "版本",
+    "列印…",
+  ];
+  const without = (...names: readonly string[]) => LISTED.filter((name) => !names.includes(name));
+  /** The rows with a line above them, by name. */
+  const lined = () =>
+    Array.from(document.querySelectorAll("dialog[open] [role=option]"))
+      .filter((option) => getComputedStyle(option, "::before").borderTopWidth === "1px")
+      .map((option) => option.querySelector(".quick-switcher-name")?.textContent);
+  const press = (keys: string) => userEvent.keyboard(`{ControlOrMeta>}${keys}{/ControlOrMeta}`);
+
+  test("are listed first, a line under them, and ↑↓ and Enter go through them as any", async () => {
+    await renderApp("/", ready());
+    await openCommandPalette();
+    await expect.poll(listedNames).toEqual(LISTED);
+    expect(lined()).toEqual([]);
+    await userEvent.click(page.getByRole("option", { name: /新增任務/u }));
+    await expect.element(page.getByRole("dialog", { name: "新增任務" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await runInPalette("側欄");
+    await expect.element(sidebarButton()).toHaveAttribute("aria-expanded", "false");
+    await openCommandPalette();
+    await expect
+      .poll(listedNames)
+      .toEqual(["開合側欄", "新增任務", ...without("開合側欄", "新增任務")]);
+    expect(lined()).toEqual(["快速切換…"]);
+    expect(chosen()).toBe("開合側欄");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(chosen()).toBe("快速切換…");
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{Enter}");
+    await expect.element(sidebarButton()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("come first of those a name typed finds as well, with no line", async () => {
+    await renderApp("/", ready());
+    await openCommandPalette();
+    await userEvent.keyboard("新增");
+    await expect.poll(listedNames).toEqual(["新增筆記", "新增任務", "新增 Canvas"]);
+    await userEvent.keyboard("任務{Enter}");
+    await expect.element(page.getByRole("dialog", { name: "新增任務" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await openCommandPalette();
+    await userEvent.keyboard("新增");
+    await expect.poll(listedNames).toEqual(["新增任務", "新增筆記", "新增 Canvas"]);
+    expect(lined()).toEqual([]);
+  });
+
+  test("are not those run by a shortcut, in the palette or out of it", async () => {
+    await renderApp("/", ready());
+    await press("{Shift>}{\\\\}{/Shift}");
+    await expect.element(sidebarButton()).toHaveAttribute("aria-expanded", "false");
+    await openCommandPalette();
+    await press("{Shift>}d{/Shift}");
+    await expect.poll(() => palette().query()).toBeNull();
+    await openCommandPalette();
+    await expect.poll(() => listedNames().slice(0, 2)).toEqual(["開合側欄", "快速切換…"]);
+    expect(lined()).toEqual([]);
+  });
+
+  test("are still first once the app is loaded again, in another vault too", async () => {
+    await renderApp("/", ready());
+    await runInPalette("側欄");
+    await runInPalette("設定");
+    unmountApps();
+    await renderApp(
+      "/",
+      fakeVaultSource({
+        start: { _tag: "Ready", vault: createMemoryVault({ name: "另一個", files: {} }) },
+      }),
+    );
+    await openCommandPalette();
+    await expect.poll(listedNames).toEqual(["設定", "開合側欄", ...without("設定", "開合側欄")]);
+  });
+
+  test("are none when what was kept of them cannot be read", async () => {
+    localStorage.setItem("kushi-command-runs", "[");
+    await renderApp("/", ready());
+    await openCommandPalette();
+    await expect.poll(listedNames).toEqual(LISTED);
+    expect(lined()).toEqual([]);
   });
 });

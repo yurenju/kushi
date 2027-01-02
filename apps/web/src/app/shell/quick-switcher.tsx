@@ -30,6 +30,7 @@ import { useVault } from "../vault/vault-context.ts";
 import { useVaultListing } from "../vault/vault-listing.ts";
 import { useBoxDialog } from "./box-dialog.ts";
 import { availableCommands, type CommandActions, runnable } from "./commands.ts";
+import { storeCommandRun, storedFrequentCommands } from "./command-runs.ts";
 import { useComposition } from "./composition.ts";
 import { Marked, MarkedFileName } from "./marked.tsx";
 import { FoundPlace } from "./found-place.tsx";
@@ -147,6 +148,8 @@ type QuickSwitcherProps = {
  * 命令面板 (Command Palette) is the same box with a `>` typed first: it
  * matches the titles of the commands that can run now, by the same rules,
  * each with its shortcut; Enter or a click closes it and runs the command.
+ * With nothing typed after it, the frequent commands (常用的命令) come first, a
+ * line under them.
  * Deleting the `>` goes back to notes, typing one goes to commands.
  *
  * In the phone layout it is search (搜尋), over the whole window above the
@@ -166,6 +169,8 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const openNote = current !== undefined && isNote(current) ? current : undefined;
   /** When the files were last modified, as of the opening. */
   const [times, setTimes] = useState<ModifiedTimes>(() => new Map());
+  /** The frequent commands (常用的命令), as of the opening: the order holds while it is open. */
+  const [frequent, setFrequent] = useState<readonly CommandName[]>([]);
   const { files, targets, find } = useNoteFinder(openNote, times);
   /** What the box shows, a composition in progress included. */
   const [typed, setTyped] = useState("");
@@ -186,6 +191,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
     setStarted(opening);
     if (opening !== undefined) {
       setTimes(listing.modifiedNow());
+      setFrequent(storedFrequentCommands());
       const { start } = MODES[opening.mode];
       setTyped(start);
       setQuery(start);
@@ -219,7 +225,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
   const foundCommands: readonly FoundCommand[] =
     forCommands === undefined
       ? []
-      : findCommands(listedCommands(commands), forCommands, commandTitle);
+      : findCommands(listedCommands(commands), forCommands, commandTitle, frequent);
   // Not while a token is looked for: Enter right after pasting it would create a note.
   const creating =
     mode === "notes" && byToken._tag !== "Searching" && ofToken.length === 0
@@ -264,13 +270,19 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
     runnable(commands, command)?.();
   };
 
+  /** Runs `command`, chosen in the list: only these count for the frequent ones, not a shortcut pressed here. */
+  const runChosen = (command: CommandName) => {
+    storeCommandRun(command);
+    run(command);
+  };
+
   /** Opens the note at `index`, or runs the command there, or creates a note from the row after them; a note `beside` the pane in use. */
   const choose = (index: number | undefined, beside = false) => {
     if (index === undefined) return;
     const note = notes[index];
     const command = foundCommands[index - notes.length]?.command;
     if (note !== undefined) openAt(note.target.path, beside);
-    else if (command !== undefined) run(command);
+    else if (command !== undefined) runChosen(command);
     else if (creatable !== undefined) void create(creatable, beside);
   };
 
@@ -384,7 +396,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
             {t(quickSwitcherMessages.commandsHeading)}
           </li>
         )}
-        {foundCommands.map(({ command, titleMatches }, row) => {
+        {foundCommands.map(({ command, titleMatches, afterFrequent }, row) => {
           const index = notes.length + row;
           const shortcut = shortcutLabel(command, platform());
           return (
@@ -392,10 +404,10 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
               key={command}
               id={optionId(index)}
               role="option"
-              className="quick-switcher-option"
+              className={`quick-switcher-option${afterFrequent ? " quick-switcher-apart" : ""}`}
               aria-selected={index === chosen}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => run(command)}
+              onClick={() => runChosen(command)}
             >
               <span className="quick-switcher-name">
                 <Marked text={commandTitle(command)} ranges={titleMatches} />
@@ -408,7 +420,7 @@ export const QuickSwitcher = (props: QuickSwitcherProps) => {
           <li
             id={optionId(creates)}
             role="option"
-            className="quick-switcher-option quick-switcher-create"
+            className="quick-switcher-option quick-switcher-apart quick-switcher-create"
             aria-selected={chosen === creates}
             aria-disabled={creatable === undefined}
             onMouseDown={(event) => event.preventDefault()}

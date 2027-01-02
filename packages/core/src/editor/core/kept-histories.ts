@@ -5,11 +5,19 @@
  * bring back is from before what others changed.
  */
 import type { NotePath } from "../../core/vault/index.ts";
-import { emptyHistory, type History, type OutsideStep, recordOutside } from "./history.ts";
+import {
+  emptyHistory,
+  type History,
+  type OutsideStep,
+  recordOutside,
+  type RemovalStep,
+} from "./history.ts";
+import { imagePutBack, type RemovedImage } from "./image-removal.ts";
 import { withReplacements } from "./link-rewrite.ts";
 import { parseNoteText, serializeNoteText } from "./note-text.ts";
 import { replaceInHistory, type ReplacementsFor } from "./replacing.ts";
 import { caret } from "./selection.ts";
+import { parseNote } from "./task-lines.ts";
 
 /** The most notes a history is kept of. */
 export const KEPT_HISTORIES = 30;
@@ -61,6 +69,17 @@ export type KeptHistories = {
    * `text` (`NoteContent.addOutsideStep`).
    */
   readonly addOutsideStep: (path: NotePath, text: string, step: OutsideStep) => void;
+  /**
+   * The note at `path`, left meanwhile with `text`, with the image `removed`
+   * back in it (`NoteContent.putImageBack`): what to write to its file, and
+   * `written` to call once that is done.
+   */
+  readonly putImageBack: (
+    path: NotePath,
+    text: string,
+    step: RemovalStep,
+    removed: RemovedImage,
+  ) => { readonly text: string; readonly written: () => void };
   /** Kushi moved or renamed files, each from a path to another. */
   readonly moved: (moves: ReadonlyMap<NotePath, NotePath>) => void;
   /**
@@ -102,6 +121,17 @@ export const createKeptHistories = (room = KEPT_HISTORY_SIZE): KeptHistories => 
       const there = known?.text === text ? known : { text, history: emptyHistory, size: 0 };
       const state = { note: parseNoteText(text), selection: caret(0, 0) };
       kept.set(path, { ...there, history: recordOutside(there.history, state, step) });
+    },
+    putImageBack: (path, text, step, removed) => {
+      const known = kept.get(path);
+      const there = known?.text === text ? known : { history: emptyHistory, size: 0 };
+      const back = imagePutBack(there.history, parseNote(text), step, removed);
+      if (back === undefined) return { text, written: () => undefined };
+      const now = serializeNoteText(back.note);
+      return {
+        text: now,
+        written: () => void kept.set(path, { text: now, history: back.history, size: there.size }),
+      };
     },
     moved: (moves) => {
       // One that was at a path another moved to is of a file no longer there.

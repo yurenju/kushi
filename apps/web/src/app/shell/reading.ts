@@ -112,6 +112,33 @@ const INTERACTIVE =
   "a, button, input, textarea, select, label, summary, dialog, [popover], [role=button], [role=checkbox], [role=menuitem], [role=link], .kushi-link, .kushi-fold-toggle, .kushi-task-mark, .kushi-task-tag, [contenteditable]:not([contenteditable=false])";
 
 /**
+ * Tells which clicks in `element` are taps, which one after a long press is
+ * not, and which of those are for ending a selection. `stop` once it is not asked any more.
+ */
+export const tapsOn = (
+  element: HTMLElement,
+): {
+  readonly isTap: (click: MouseEvent) => boolean;
+  readonly endsSelection: () => boolean;
+  readonly stop: () => void;
+} => {
+  const isSelecting = () => document.getSelection()?.isCollapsed === false;
+  /** Something was selected as the finger went down. */
+  let wasSelecting = false;
+  let downAt = 0;
+  const onPointerDown = (event: PointerEvent) => {
+    downAt = event.timeStamp;
+    wasSelecting = isSelecting();
+  };
+  element.addEventListener("pointerdown", onPointerDown, { capture: true });
+  return {
+    isTap: ({ timeStamp }) => timeStamp - downAt < TAP_MS,
+    endsSelection: () => wasSelecting || isSelecting(),
+    stop: () => element.removeEventListener("pointerdown", onPointerDown, { capture: true }),
+  };
+};
+
+/**
  * Tells of each tap on the page in `area` that is for no more than the page
  * itself, with the one before it of a double tap. Told by the clicks the
  * browser makes of taps: a scroll and a tap the editor took (`attachTapping`)
@@ -131,16 +158,10 @@ export const useTaps = (
     const element = area.current;
     if (element === null || !active) return undefined;
     let last: { readonly x: number; readonly y: number; readonly at: number } | undefined;
-    /** Something was selected as the finger went down: the tap is for ending that. */
-    let wasSelecting = false;
-    let downAt = 0;
-    const onPointerDown = (event: PointerEvent) => {
-      downAt = event.timeStamp;
-      wasSelecting = document.getSelection()?.isCollapsed === false;
-    };
+    const taps = tapsOn(element);
     const onClick = (event: MouseEvent) => {
       const { target, clientX: x, clientY: y, timeStamp: at } = event;
-      if (at - downAt >= TAP_MS) return;
+      if (!taps.isTap(event)) return;
       const before = last;
       last = undefined;
       if (!(target instanceof Element) || event.button !== 0) return;
@@ -150,16 +171,15 @@ export const useTaps = (
         at - before.at < DOUBLE_TAP_MS &&
         Math.hypot(x - before.x, y - before.y) < DOUBLE_TAP_SLOP;
       // A mouse's double click selects the word.
-      if (!second && (wasSelecting || document.getSelection()?.isCollapsed === false)) return;
+      if (!second && taps.endsSelection()) return;
       if (!second) last = { x, y, at };
       // For a word marked in the text (重複的字詞): twice is still to write there.
       if (!second && event.defaultPrevented) return;
       tapped({ point: { x, y }, target, second });
     };
-    element.addEventListener("pointerdown", onPointerDown, { capture: true });
     element.addEventListener("click", onClick);
     return () => {
-      element.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      taps.stop();
       element.removeEventListener("click", onClick);
     };
   }, [area, active]);

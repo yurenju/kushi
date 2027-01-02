@@ -33,7 +33,7 @@ export type LeftFolds<Key extends string> = {
 };
 
 export type LeftNotes = {
-  readonly histories: Pick<KeptHistories, "keep" | "take" | "addOutsideStep">;
+  readonly histories: Pick<KeptHistories, "keep" | "take" | "addOutsideStep" | "putImageBack">;
   /** Where the note at `path` was left, in the lines it has now; undefined when it was at its start, or never open here. */
   readonly placeIn: (path: NotePath, lines: readonly string[]) => PlaceNow | undefined;
   /** The note at `path`, of `lines`, is left at `place`. */

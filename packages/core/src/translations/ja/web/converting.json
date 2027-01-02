@@ -3,10 +3,6 @@
     "from": "Convert to WebP…",
     "text": "WebP に変換…"
   },
-  "menu": {
-    "from": "Image",
-    "text": "画像"
-  },
   "title": {
     "from": "Convert “{name}” to WebP?",
     "text": "「{name}」を WebP に変換しますか？"

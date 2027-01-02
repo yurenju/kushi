@@ -1,0 +1,161 @@
+{
+  "menu": {
+    "from": "Image",
+    "text": "圖片"
+  },
+  "item": {
+    "from": "Delete image…",
+    "text": "刪除圖片…"
+  },
+  "button": {
+    "from": "Delete image",
+    "text": "刪除圖片"
+  },
+  "stillStoring": {
+    "from": "Still saving the image",
+    "text": "圖片還在存進筆記庫"
+  },
+  "title": {
+    "from": "Delete “{name}”?",
+    "text": "刪除「{name}」？"
+  },
+  "toTrash": {
+    "from": "It is removed from this note, and the file goes to the trash, where it can be restored for 30 days.",
+    "text": "會從這篇筆記拿掉，檔案移到垃圾桶，30 天內可以還原。"
+  },
+  "toVaultTrash": {
+    "from": "It is removed from this note, and the file goes to the .trash folder in the vault.",
+    "text": "會從這篇筆記拿掉，檔案移到筆記庫的 .trash 目錄。"
+  },
+  "delete": {
+    "from": "Delete",
+    "text": "刪除"
+  },
+  "titleFileStays": {
+    "from": "Remove “{name}” from this note?",
+    "text": "從這篇筆記拿掉「{name}」？"
+  },
+  "fileStays": {
+    "from": "The file stays.",
+    "text": "檔案會留著。"
+  },
+  "usedHere": {
+    "from": "This note uses it in another place too.",
+    "text": "這篇筆記還有別的地方用到它。"
+  },
+  "usedByNotes": {
+    "from": {
+      "one": "{count} other note uses it:",
+      "other": "{count} other notes use it:"
+    },
+    "text": {
+      "other": "另外有 {count} 篇筆記用到它："
+    }
+  },
+  "usedOnCanvases": {
+    "from": {
+      "one": "{count} canvas uses it:",
+      "other": "{count} canvases use it:"
+    },
+    "text": {
+      "other": "有 {count} 個 Canvas 用到它："
+    }
+  },
+  "usedByTasks": {
+    "from": {
+      "one": "The description of {count} task uses it:",
+      "other": "The descriptions of {count} tasks use it:"
+    },
+    "text": {
+      "other": "有 {count} 個任務的說明用到它："
+    }
+  },
+  "offline": {
+    "from": "While offline, it isn’t known whether something else uses it.",
+    "text": "離線時不知道別的地方有沒有用到它。"
+  },
+  "remove": {
+    "from": "Remove",
+    "text": "拿掉"
+  },
+  "deleted": {
+    "from": "Deleted “{name}”.",
+    "text": "已刪除「{name}」。"
+  },
+  "removed": {
+    "from": "Removed “{name}” from this note.",
+    "text": "已從這篇筆記拿掉「{name}」。"
+  },
+  "whyUsed": {
+    "from": "Something else may use it, so the file stays.",
+    "text": "可能還有地方用到它，所以檔案留著。"
+  },
+  "whyOffline": {
+    "from": "While offline, it isn’t known whether something else uses it, so the file stays.",
+    "text": "離線時不知道別的地方有沒有用到它，所以檔案留著。"
+  },
+  "whyNotSaved": {
+    "from": "The note isn’t saved yet, so the file stays.",
+    "text": "筆記還沒存進去，所以檔案留著。"
+  },
+  "whyNotOnServer": {
+    "from": "The note hasn’t reached the server yet, so the file stays.",
+    "text": "筆記還沒送到伺服器，所以檔案留著。"
+  },
+  "whyNotTrashed": {
+    "from": "The file couldn’t be moved to the trash and stays where it is.",
+    "text": "檔案沒辦法移到垃圾桶，還在原處。"
+  },
+  "undo": {
+    "from": "Undo",
+    "text": "復原"
+  },
+  "restoring": {
+    "from": "Restoring “{name}”…",
+    "text": "正在還原「{name}」…"
+  },
+  "restored": {
+    "from": "Restored “{name}”.",
+    "text": "已還原「{name}」。"
+  },
+  "notRestored": {
+    "from": "“{name}” wasn’t restored.",
+    "text": "「{name}」沒有還原。"
+  },
+  "whyNotRestoredOffline": {
+    "from": "It can’t be restored while offline.",
+    "text": "離線時無法還原。"
+  },
+  "whyNotRestoredFirstSync": {
+    "from": "It can’t be restored until the sync is done.",
+    "text": "同步完成前無法還原。"
+  },
+  "whyNotInTrash": {
+    "from": "It is no longer in the trash.",
+    "text": "它已經不在垃圾桶。"
+  },
+  "whyTaken": {
+    "from": "Something else is where it was.",
+    "text": "原來的位置有別的東西。"
+  },
+  "whyNotPutBack": {
+    "from": "The file couldn’t be taken out of the trash.",
+    "text": "檔案沒辦法從垃圾桶拿出來。"
+  },
+  "notPutBack": {
+    "from": "“{name}” couldn’t be put back in the note.",
+    "text": "「{name}」沒辦法放回筆記。"
+  },
+  "fileIsThere": {
+    "from": "The file is where it was.",
+    "text": "檔案在原處。"
+  },
+  "notFound": {
+    "from": "“{name}” is no longer in this note.",
+    "text": "「{name}」已經不在這篇筆記裡。"
+  },
+  "enlarged": {
+    "from": "“{name}”, enlarged",
+    "text": "放大的「{name}」"
+  }
+}

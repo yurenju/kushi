@@ -19,7 +19,7 @@ import { notesLinkingTo } from "@kushi/core/editor/core/index.ts";
 import { decodeUtf8Loosely } from "@kushi/core/lib/utf8/index.ts";
 import type { Settled } from "../../adapters/remote-vault.ts";
 import type { TaskStore } from "../tasks/task-store.ts";
-import type { OpenNotes } from "./open-notes.ts";
+import type { OpenNote, OpenNotes } from "./open-notes.ts";
 import { readNotes } from "./reading-notes.ts";
 import { findCanvasesUsing, findTasksUsing } from "./used-by.ts";
 import type { VaultListing } from "./vault-listing.ts";
@@ -27,6 +27,8 @@ import type { VaultListing } from "./vault-listing.ts";
 type StillUsing = {
   /** The notes and canvases that use it, or may: not read, or not alike here and on the server. */
   readonly files: readonly NotePath[];
+  /** How many canvases could not be read, or are damaged: whether they use it is not known. */
+  readonly unreadCanvases: number;
   /** Whether a task uses it, or the tasks are not known. */
   readonly tasks: boolean;
 };
@@ -71,7 +73,9 @@ export const findStillUsing = async (
     tasks,
   }: {
     readonly listing: VaultListing;
-    readonly openNotes: Pick<OpenNotes, "get" | "canvasAt" | "unwrittenText">;
+    readonly openNotes: Pick<OpenNotes, "canvasAt" | "unwrittenText"> & {
+      readonly get: (path: NotePath) => Pick<OpenNote, "text"> | undefined;
+    };
     readonly tasks: TaskStore;
   },
 ): Promise<StillUsing> => {
@@ -129,6 +133,7 @@ export const findStillUsing = async (
         ...canvases.using,
       ]),
     ],
+    unreadCanvases: canvases.unread,
     tasks: inTasks === undefined || inTasks.length > 0,
   };
 };

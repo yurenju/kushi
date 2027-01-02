@@ -28,6 +28,7 @@ const GO_TO: readonly CommandName[] = [
   "month",
   "browseFolders",
   "activityLog",
+  "trash",
   "settings",
 ];
 

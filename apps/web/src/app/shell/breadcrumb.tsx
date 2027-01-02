@@ -20,6 +20,9 @@ import { ChevronDownIcon } from "../icons.tsx";
 import { settingsMessages } from "../settings/settings.messages.ts";
 import { usePaneScroll } from "../panes/pane-scroll.ts";
 import { dayOf, fileOf, usePaneItem } from "../panes/panes.tsx";
+import { PaneLink } from "../panes/pane-link.tsx";
+import { trashedShownIn } from "../panes/trash-item.ts";
+import { useTrashState } from "../trash/trash-sessions.ts";
 import { useMainNoteOf } from "../tasks/main-note.ts";
 import { useDailyNotePlace } from "../vault/daily-note-place.ts";
 import { spacedPath } from "../vault/spaced-path.ts";
@@ -207,13 +210,39 @@ const PathToDay = (props: { readonly day: Day; readonly nameGone: boolean }) => 
   );
 };
 
+/** 垃圾桶 and, after it, the deleted file looked at there (`id`), once its name is known: 垃圾桶 is then a link back to the list. */
+const PathInTrash = (props: { readonly id: string | undefined }) => {
+  const file = useTrashState()?.files?.find(({ id }) => id === props.id);
+  const trash = t(breadcrumbMessages.trash);
+  if (props.id === undefined) return <p className="breadcrumb">{trash}</p>;
+  return (
+    <nav className="breadcrumb" aria-label={t(breadcrumbMessages.label)}>
+      <ol role="list" className="breadcrumb-path">
+        <li>
+          <PaneLink item={{ kind: "trash" }} className="breadcrumb-folder">
+            {trash}
+          </PaneLink>
+        </li>
+        {file !== undefined && (
+          <li aria-current="page">
+            <span className="breadcrumb-separator" aria-hidden="true">
+              {" / "}
+            </span>
+            <span className="breadcrumb-name">{withoutNoteExtension(nameOf(file.path))}</span>
+          </li>
+        )}
+      </ol>
+    </nav>
+  );
+};
+
 /**
  * The folder the open note is in, in the middle of the note page's top bar
  * (MobileShell in docs/design-system.md): one button with its whole path,
  * cut from the outermost folder, for the same menu the breadcrumb's folders
  * open. The note's own name is right below, so it is not said here. For a
  * note at the root, and any other page, the vault's name; on the task page
- * 任務, on a week 一週, on a month 一個月 and on the settings page 設定, which the page's heading says to a screen reader.
+ * 任務, in the trash 垃圾桶, on a week 一週, on a month 一個月 and on the settings page 設定, which the page's heading says to a screen reader.
  */
 export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void }) => {
   const vault = useVault();
@@ -226,6 +255,7 @@ export const NotePlace = (props: { readonly onBrowse: (folder: NotePath) => void
     item.kind === "week" ||
     item.kind === "month" ||
     item.kind === "tasks" ||
+    item.kind === "trash" ||
     item.kind === "settings"
   ) {
     return (
@@ -285,6 +315,7 @@ export const Breadcrumb = (props: {
   const isMainNote = useMainNoteOf(path)._tag === "Of";
   if (item.kind === "activity")
     return <p className="breadcrumb">{t(breadcrumbMessages.activity)}</p>;
+  if (item.kind === "trash") return <PathInTrash id={trashedShownIn(item)} />;
   if (item.kind === "week" || item.kind === "month" || item.kind === "tasks")
     return <p className="breadcrumb">{t(breadcrumbMessages[item.kind])}</p>;
   if (item.kind === "settings") return <p className="breadcrumb">{t(settingsMessages.title)}</p>;

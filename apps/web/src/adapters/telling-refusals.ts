@@ -56,6 +56,7 @@ export const tellingRefusals = (
     readVersion: telling(vault.readVersion),
     restoreVersion: telling(vault.restoreVersion),
     trash: telling(vault.trash),
+    readTrashed: telling(vault.readTrashed),
     restoreTrashed: telling(vault.restoreTrashed),
     activity: telling(vault.activity),
     report: telling(vault.report),

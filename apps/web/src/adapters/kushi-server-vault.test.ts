@@ -216,6 +216,7 @@ describe("trashing files while the server cannot be reached (離線時刪除)", 
       createFolder: guarded(memory.createFolder),
       deleteFile: guarded(memory.deleteFile),
       deleteFolder: guarded(memory.deleteFolder),
+      trash: guarded(memory.trash),
       report: guarded(memory.report),
     };
     return { server, state };
@@ -350,6 +351,38 @@ describe("trashing files while the server cannot be reached (離線時刪除)", 
     expect(await trashedPaths(memory)).toEqual(["a.md"]);
     expect(await listedIn(vault)).toEqual(["b.md"]);
     expect(await reportsOn(memory)).toEqual([]);
+  });
+
+  test("is in the trash as listed once the server is back, what waited sent first", async () => {
+    const { vault, trash, reconnect } = await openCutOff({ "a.md": "一" });
+    const inTrash = vault.remote.trash ?? panic("no trash");
+    await trash("a.md");
+    expect(await inTrash.list()).toMatchObject({ error: { _tag: "ServerUnreachable" } });
+
+    reconnect();
+    const listed = await inTrash.list();
+
+    expect(listed).toMatchObject({ value: [{ path: "a.md", opening: "一" }] });
+    expect(vault.remote.online()).toBe(true);
+    const id = listed._tag === "Ok" ? (listed.value[0]?.id ?? "") : "";
+    expect(await inTrash.read(id)).toMatchObject({ value: { content: encodeUtf8("一") } });
+  });
+
+  test("put back, is in the list at once, beside what has its name by then", async () => {
+    const { vault, trash, reconnect } = await openCutOff({ "日記/a.md": "舊" });
+    const inTrash = vault.remote.trash ?? panic("no trash");
+    await trash("日記/a.md");
+    reconnect();
+    await allSent(vault);
+    await vault.createNote(notePath("日記/a.md"), "新");
+    const listed = await inTrash.list();
+
+    const restored = await inTrash.restore(listed._tag === "Ok" ? (listed.value[0]?.id ?? "") : "");
+
+    expect(restored).toMatchObject({ value: { path: "日記/a 2.md" } });
+    await inTrash.settle();
+    expect(await listedIn(vault)).toEqual(["日記", "日記/a 2.md", "日記/a.md"]);
+    expect(await vault.readNote(notePath("日記/a 2.md"))).toMatchObject({ value: { text: "舊" } });
   });
 
   test("still waits after the page loads again, and then goes", async () => {

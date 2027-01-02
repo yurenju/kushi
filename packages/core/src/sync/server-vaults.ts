@@ -2,7 +2,6 @@
 // one and restoring it (ADR 0030). What is in one goes through
 // ./http-server-vault.ts.
 import { isRecord } from "../lib/record/index.ts";
-import { KEPT_MS } from "./history.ts";
 
 /** A vault on a server. */
 export type VaultSummary = { readonly id: string; readonly name: string };
@@ -20,6 +19,12 @@ export type VaultsBody = {
   readonly deleted?: readonly DeletedVault[];
   /** For a Kushi app only: the IDs of those deleted for good. What a device keeps of them can go. */
   readonly purged?: readonly string[];
+  /**
+   * For a Kushi app only: that the trash page (垃圾桶) works with this server,
+   * which tells openings, reads a deleted file and restores under another
+   * name. Absent from one too old for it.
+   */
+  readonly trashPage?: boolean;
 };
 
 /** What a vault has in it, as is told before it is deleted. */
@@ -32,9 +37,6 @@ export type VaultContents = {
   /** The notes that say they are published (發布). */
   readonly published: number;
 };
-
-/** When a vault deleted at `deletedAt` is deleted for good. */
-export const deletedForGoodAt = (deletedAt: number): number => deletedAt + KEPT_MS;
 
 const vaultIn = (value: unknown): VaultSummary | undefined =>
   isRecord(value) && typeof value["id"] === "string" && typeof value["name"] === "string"
@@ -58,13 +60,14 @@ export const parseVaults = (value: unknown): VaultsBody | undefined => {
   if (!vaults.every((vault) => vault !== undefined)) return undefined;
   // One from before vaults could be deleted tells of neither.
   if (!Array.isArray(value["deleted"]) || !Array.isArray(value["purged"])) return { vaults };
+  const trashPage = value["trashPage"] === true ? { trashPage: true } : {};
   const deleted = value["deleted"].flatMap((each: unknown) => {
     const vault = vaultIn(each);
     const deletion = parseDeletion(each);
     return vault === undefined || deletion === undefined ? [] : [{ ...vault, ...deletion }];
   });
   const purged = value["purged"].filter((id: unknown) => typeof id === "string");
-  return { vaults, deleted, purged };
+  return { vaults, deleted, purged, ...trashPage };
 };
 
 /** What a vault has in it as JSON gives it back; undefined when it is not that. */

@@ -33,6 +33,8 @@ export const usePaneNames = (): ((item: PaneItem) => string) => {
         return t(settingsMessages.title);
       case "activity":
         return t(breadcrumbMessages.activity);
+      case "trash":
+        return t(breadcrumbMessages.trash);
       case "folder":
       case "start":
       case "notFound":

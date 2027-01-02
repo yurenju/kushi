@@ -63,7 +63,7 @@ export type LocalCopySourceOptions = {
   /** The events (行程) of the account on the server signed in to. */
   readonly calendarEvents?: RemoteStatus["calendarEvents"];
   /** Whether the server signed in to still takes this device's requests for the vault. */
-  readonly standing?: (vault: VaultSummary) => ServerStanding;
+  readonly standing?: (server: string, vault: VaultSummary) => ServerStanding;
   /** Publishes the notes of `vault` through its server (發布). */
   readonly publishing?: (server: string, vault: VaultSummary) => PublishingSource;
 };
@@ -147,7 +147,7 @@ export const localCopySource = (options: LocalCopySourceOptions) => {
       ...(options.publishing === undefined
         ? {}
         : { publishing: options.publishing(server, vault) }),
-      ...(options.standing === undefined ? {} : { standing: options.standing(vault) }),
+      ...(options.standing === undefined ? {} : { standing: options.standing(server, vault) }),
       offlineAccess: offlineAccessSetting(options.settings, server, vault.id),
       synced: (at) =>
         writeLocalCopyRecord(options.settings, server, vault.id, {

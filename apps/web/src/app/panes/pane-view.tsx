@@ -184,7 +184,8 @@ export const PaneView = (props: {
                   item.kind === "month" ||
                   item.kind === "tasks" ||
                   item.kind === "settings" ||
-                  item.kind === "activity") && <PageMenu actions={actions} />}
+                  item.kind === "activity" ||
+                  item.kind === "trash") && <PageMenu actions={actions} />}
               </>
             )}
             {props.onClose !== undefined && (

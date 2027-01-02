@@ -28,6 +28,8 @@ export const SYNC_TRIGGERS = [
   "manual",
   /** A file or folder is renamed or moved, before and after which everything is synced. */
   "move",
+  /** The trash page is shown, or put files back. */
+  "trash",
   /** The server no longer knew where this device was in its changes. */
   "cursorExpired",
   /** Syncing could not be stopped (停止同步), and goes on. */

@@ -1010,6 +1010,17 @@ export const localCopyAdapter = (
     schedule(retryEvery, "retry");
   };
 
+  /** `result` of the server, asked for the trash page (垃圾桶), which goes by whether it can be reached. */
+  const trashAnswered = <T, E extends { readonly _tag: string }>(
+    result: Result<T, E>,
+  ): Result<T, E> => {
+    if (result._tag === "Err" && result.error._tag === "ServerUnreachable") {
+      lostServer();
+      notify();
+    }
+    return result;
+  };
+
   /** Has the files the server failed on tried again, longer from now each time; none when `failed` is false. */
   const retryLater = (failed: boolean) => {
     retryDelay = nextRetryDelay(retryDelay, failed);
@@ -1873,6 +1884,19 @@ export const localCopyAdapter = (
         };
       },
       activity: (query) => server.activity(query),
+      trash: {
+        list: async () => {
+          await Promise.allSettled(writing);
+          // Until everything is down for the first time, which can take long, what is deleted is not waited for.
+          if (!downloading) await syncChanged("trash");
+          return trashAnswered(await server.trash({ openings: true }));
+        },
+        read: async (id) => trashAnswered(await server.readTrashed(id)),
+        restore: async (id) => trashAnswered(await server.restoreTrashed(id, { rename: true })),
+        settle: async () => {
+          if (!downloading) await sync("trash");
+        },
+      },
       report: (event) => void reportsKept.report(event),
       watchMoves: (listener) => {
         moveListeners.add(listener);

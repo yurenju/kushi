@@ -33,6 +33,7 @@ export const vaultsBody = async (env: Env, credential: Credential): Promise<Vaul
     vaults,
     deleted: deleted.filter(({ id }) => inReach(credential.reach, id)),
     purged: purged.filter((id) => inReach(credential.reach, id)),
+    trashPage: true,
   };
 };
 

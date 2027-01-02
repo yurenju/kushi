@@ -6,6 +6,7 @@ import { linkOptions, type RegisteredRouter } from "@tanstack/react-router";
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import type { Day } from "@kushi/core/core/tasks/index.ts";
 import { monthSearchOf } from "./month-item.ts";
+import { trashedShownIn, trashPageAt } from "./trash-item.ts";
 import { taskPageWith, taskSearchOf } from "./task-page-item.ts";
 import { unreachable } from "@kushi/core/lib/result/index.ts";
 
@@ -53,6 +54,10 @@ export const itemAt = (
       return { kind: "settings" };
     case "/activity":
       return { kind: "activity" };
+    case "/trash":
+      return trashPageAt(undefined);
+    case "/trash_/$id":
+      return trashPageAt(match.params.id);
     case "__root__":
     case undefined:
       return { kind: "notFound" };
@@ -94,6 +99,12 @@ export const addressOf = (item: PaneItem) => {
       return linkOptions({ to: "/settings" });
     case "activity":
       return linkOptions({ to: "/activity" });
+    case "trash": {
+      const id = trashedShownIn(item);
+      return id === undefined
+        ? linkOptions({ to: "/trash" })
+        : linkOptions({ to: "/trash/$id", params: { id } });
+    }
     case "start":
     case "notFound":
       return linkOptions({ to: "/" });

@@ -55,6 +55,7 @@ const ICONS: Partial<Record<CommandName, ComponentType>> = {
   print: PrintIcon,
   deleteNote: DeleteIcon,
   activityLog: ActivityIcon,
+  trash: DeleteIcon,
   switchVault: SwitchIcon,
   markProblem: FlagIcon,
   settings: SettingsIcon,

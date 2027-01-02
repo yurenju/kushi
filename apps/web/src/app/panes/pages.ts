@@ -19,6 +19,7 @@ export const SettingsPage = lazyRouteComponent(
   () => import("../settings/settings-page.tsx"),
   "SettingsPage",
 );
+export const TrashPage = lazyRouteComponent(() => import("../trash/trash-page.tsx"), "TrashPage");
 export const ActivityPage = lazyRouteComponent(
   () => import("../activity/activity-page.tsx"),
   "ActivityPage",

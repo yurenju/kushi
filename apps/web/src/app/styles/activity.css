@@ -157,6 +157,10 @@
 
 /* 修改紀錄, where 復原 is. */
 .activity-history {
+  /* A link that looks as the button beside it does. */
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   margin-inline-start: auto;
 }
 

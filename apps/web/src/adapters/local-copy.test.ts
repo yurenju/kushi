@@ -621,6 +621,28 @@ describe("the versions of a note, for the change history (修改紀錄)", () => 
     return undefined;
   });
 
+  test("none is restored while what is in the folder cannot be sent", async () => {
+    const memory = createMemoryServerVault({ files: { "a.md": "一" } });
+    let takesWrites = true;
+    const server: ServerVault = {
+      ...memory,
+      write: async (...args) => (takesWrites ? memory.write(...args) : err(new ServerFailed(500))),
+    };
+    const folder = await newFolder();
+    const { vault } = open(folder, server);
+    await synced(vault);
+    const history = vault.remote.history ?? panic("no history");
+    const listed = await history.list(path);
+    const [now] = listed._tag === "Ok" ? listed.value : panic("not listed", listed.error);
+    takesWrites = false;
+    await writeFile(folder, "a.md", "一二");
+
+    expect(await history.restore(path, now?.id ?? "", now?.hash ?? panic("no hash"))).toMatchObject(
+      { error: { _tag: "NotSent" } },
+    );
+    expect(await inFolder(folder, "a.md")).toBe("一二");
+  });
+
   test("one is not restored over what another program wrote in the folder since", async () => {
     const server = createMemoryServerVault({ files: { "a.md": "一" } });
     const folder = await newFolder();

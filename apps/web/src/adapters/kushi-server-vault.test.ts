@@ -221,6 +221,38 @@ describe("the versions of a note, for the change history (修改紀錄)", () => 
     expect(await vault.readNote(path)).toMatchObject({ value: { text: "一" } });
   });
 
+  test("none is restored while what was written here cannot be sent", async () => {
+    const memory = createMemoryServerVault({ files: {} });
+    await memory.create(path, encodeUtf8("一"));
+    let takesWrites = true;
+    const server: ServerVault = {
+      ...memory,
+      write: async (...args) =>
+        takesWrites ? memory.write(...args) : err(new ServerUnreachable("cut off")),
+    };
+    const { vault } = kushiServerAdapter("筆記", server, { copyMark });
+    await vault.listTree();
+    const history = vault.remote.history ?? panic("no history");
+    const list = await history.list(path);
+    const [now] = list._tag === "Ok" ? list.value : [];
+    takesWrites = false;
+    const read = await vault.readNote(path);
+    if (read._tag === "Err") return panic("not read", read.error);
+    await vault.writeNote(path, "一二", read.value.version);
+
+    const restored = await history.restore(path, now?.id ?? "", now?.hash ?? panic("no hash"));
+
+    expect(restored._tag).toBe("Err");
+    expect(await vault.readNote(path)).toMatchObject({ value: { text: "一二" } });
+    takesWrites = true;
+    const after = await history.list(path);
+    const newest = after._tag === "Ok" ? (after.value[0]?.id ?? "") : "";
+    expect(await history.read(path, newest)).toMatchObject({
+      value: { content: encodeUtf8("一二") },
+    });
+    return undefined;
+  });
+
   test("one is not restored over what another device wrote since", async () => {
     const { server, history, listed, save } = await opened();
     await save("二");

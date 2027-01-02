@@ -84,6 +84,10 @@ export const fileOf = (item: PaneItem): NotePath | undefined => {
   return item.kind === "file" ? pathOf(item.path) : undefined;
 };
 
+/** The file a pane that shows `item` is about: the one open in it (`fileOf`), or the note whose change history (修改紀錄) is. */
+export const fileAbout = (item: PaneItem): NotePath | undefined =>
+  item.kind === "history" ? pathOf(item.path) : fileOf(item);
+
 /** The files open in the panes, those hidden too. */
 export const filesIn = (layout: PaneLayout): readonly NotePath[] =>
   panesOf(layout).flatMap((pane) => fileOf(shownIn(pane)) ?? []);

@@ -3,7 +3,6 @@ import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStor
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
 import { localDay } from "@kushi/core/core/tasks/index.ts";
 import {
-  isNote,
   nameOf,
   type NotePath,
   parseNotePath,
@@ -25,7 +24,12 @@ import {
 import { onReadAgain } from "@kushi/core/workflows/read-again.ts";
 import { remoteOf } from "../../adapters/remote-vault.ts";
 import { t } from "../../lib/i18n/index.ts";
-import { historyAt, type HistorySearch, historySearchOf } from "../panes/history-item.ts";
+import {
+  hasHistory,
+  historyAt,
+  type HistorySearch,
+  historySearchOf,
+} from "../panes/history-item.ts";
 import { PaneLink } from "../panes/pane-link.tsx";
 import { scrollerOf } from "../panes/pane-scroll.ts";
 import { useOpening, usePaneItem } from "../panes/panes.tsx";
@@ -74,12 +78,6 @@ const useFollowing = (history: ChangeHistory, path: NotePath): (() => Promise<vo
   return () => autosaves.flush().then(history.refresh);
 };
 
-const TROUBLE = {
-  offline: historyMessages.offline,
-  failed: historyMessages.failed,
-  gone: historyMessages.gone,
-} as const satisfies Record<HistoryTrouble, unknown>;
-
 /** In place of what could not be read: why, and 再試一次 where that may help. */
 const Troubled = (props: {
   readonly trouble: HistoryTrouble;
@@ -96,7 +94,7 @@ const Troubled = (props: {
   }
   return (
     <TrashTroubled
-      text={t(trouble === "failed" ? failed : TROUBLE[trouble])}
+      text={t(trouble === "failed" ? failed : historyMessages.offline)}
       onRetry={props.onRetry}
     />
   );
@@ -123,30 +121,36 @@ const useRestoring = (
   newest: HistoryVersion | undefined,
 ) => {
   const opening = useOpening();
-  const restore = useRestoreVersion(server, history, path);
-  /** What is asked about, and the newest as it was asked: what comes while it asks is not replaced. */
+  const { begin, restore } = useRestoreVersion(server, history, path);
+  /** What is asked about, and what it would replace: what comes while it asks is not replaced. */
   const [asks, setAsks] = useState<
-    { readonly version: HistoryVersion; readonly newest: HistoryVersion } | undefined
+    { readonly version: HistoryVersion; readonly replaced: HistoryVersion } | undefined
   >(undefined);
   const [isBusy, setIsBusy] = useState(false);
-  const isHere = useRef(false);
+  /** The version on the page; undefined once the page is gone. */
+  const shown = useRef<string>(undefined);
   useEffect(() => {
-    isHere.current = true;
+    shown.current = version.id;
     return () => {
-      isHere.current = false;
+      shown.current = undefined;
     };
-  }, []);
+  }, [version.id]);
+  const ask = async () => {
+    if (newest === undefined) return;
+    setIsBusy(true);
+    const replaced = await begin(newest);
+    if (shown.current === undefined) return;
+    setIsBusy(false);
+    // Another may be looked at by now.
+    if (replaced !== undefined && shown.current === version.id) setAsks({ version, replaced });
+  };
   const run = async () => {
     if (asks === undefined) return;
     setIsBusy(true);
-    const isRestored = await restore(asks.version, asks.newest);
-    // Another page may be open here by now.
-    if (!isHere.current) return;
+    const isRestored = await restore(asks.version, asks.replaced);
+    if (shown.current === undefined) return;
     setIsBusy(false);
-    if (isRestored) opening.turnInto({ kind: "file", path });
-  };
-  const ask = () => {
-    if (newest !== undefined) setAsks({ version, newest });
+    if (isRestored && shown.current === asks.version.id) opening.turnInto({ kind: "file", path });
   };
   return { isBusy, asked: asks?.version, ask, closed: () => setAsks(undefined), run };
 };
@@ -192,7 +196,7 @@ const Change = (props: {
               aria-describedby={online ? undefined : why}
               aria-disabled={!online || restoring.isBusy}
               onClick={() => {
-                if (online && !restoring.isBusy) restoring.ask();
+                if (online && !restoring.isBusy) void restoring.ask();
               }}
             >
               {t(restoring.isBusy ? historyMessages.restoring : historyMessages.restore)}
@@ -240,6 +244,9 @@ const Change = (props: {
   );
 };
 
+/** Resolves once the page could show what it has, and take a click or a key. */
+const pageTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** The change history of the note at `path`: the list beside what is looked at, or in the phone layout one or the other. */
 const NoteHistory = (props: {
   readonly path: NotePath;
@@ -247,7 +254,7 @@ const NoteHistory = (props: {
   readonly server: ServerHistory;
 }) => {
   const { path, search } = props;
-  const [history] = useState(() => createChangeHistory(props.server, path));
+  const [history] = useState(() => createChangeHistory(props.server, path, pageTurn));
   const retry = useFollowing(history, path);
   const { versions, trouble } = useSyncExternalStore(history.subscribe, history.state);
   const { clock } = useRouteContext({ from: "__root__" });
@@ -360,7 +367,7 @@ const NoteHistory = (props: {
 
 const noteIn = (item: PaneItem): NotePath | undefined => {
   const path = item.kind === "history" ? parseNotePath(item.path) : undefined;
-  return path?._tag === "Ok" && isNote(path.value) ? path.value : undefined;
+  return path?._tag === "Ok" && hasHistory(path.value) ? path.value : undefined;
 };
 
 /**

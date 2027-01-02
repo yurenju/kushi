@@ -74,7 +74,7 @@ import {
   usePaneLayout,
   usePanes,
 } from "../panes/panes.tsx";
-import { historyAt } from "../panes/history-item.ts";
+import { hasHistory, historyAt } from "../panes/history-item.ts";
 import { HiddenPanes, PaneView } from "../panes/pane-view.tsx";
 import { PanesArea } from "../panes/panes-area.tsx";
 import { panesMessages } from "../panes/panes.messages.ts";
@@ -438,7 +438,7 @@ export const VaultShell = (props: {
       : () => openNotes.editName(open);
     const renameItem = why === undefined ? rename : { off: why };
     const history =
-      remote?.hasChangeHistory === true && isNote(open) && mayBeThere(open)
+      remote?.hasChangeHistory === true && hasHistory(open) && mayBeThere(open)
         ? { changeHistory: () => leavePage(() => opening.open(historyAt(open))) }
         : {};
     return {

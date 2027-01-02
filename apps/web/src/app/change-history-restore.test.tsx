@@ -28,6 +28,8 @@ const MINUTE = 60 * 1000;
 const noteText = () =>
   Array.from(document.querySelectorAll(".kushi-line"), (line) => line.textContent).join("\n");
 const notice = () => document.querySelector(".notice-text")?.textContent;
+const notices = () =>
+  [...document.querySelectorAll(".notice-text")].map((text) => text.textContent).join("\n");
 const restoring = () => button("還原成這一版");
 const inDialog = (name: string) => page.getByRole("dialog").getByRole("button", { name });
 /** Restores what 14:18–14:52 left. */
@@ -91,6 +93,23 @@ describe("還原成這一版", () => {
     await userEvent.click(button("復原"));
     await expect.poll(notice).toContain("已回到還原之前");
     expect(await textOf()).toBe(`${LAST}然後呢？`);
+  });
+
+  test("leaves a note changed elsewhere, with something typed here and not saved yet too", async () => {
+    const { save, pass, textOf } = await openHistory();
+    await userEvent.click(session("14:18–14:52"));
+    await clickBeside(document.querySelector(".breadcrumb a") ?? document.body);
+    await expect.poll(noteText).toContain("半天假");
+    document.querySelector<HTMLElement>(".kushi-editor-text")?.focus();
+    await userEvent.keyboard("{Control>}{End}{/Control}然後呢？");
+    pass(60 * MINUTE);
+    const pressed = restoring().element();
+    await save(PHONE, "手機上寫的。");
+    // At once: neither is the page told of that yet, nor has the editor lost the focus and saved.
+    if (pressed instanceof HTMLElement) pressed.click();
+    await expect.poll(notices).toContain("「檸檬樹」沒有還原，因為剛剛又有人改過。");
+    expect(page.getByRole("dialog").all()).toHaveLength(0);
+    expect(await textOf()).toBe("手機上寫的。");
   });
 
   test("leaves a note changed elsewhere meanwhile, says so, and lists that change", async () => {
@@ -161,6 +180,23 @@ describe("復原", () => {
     expect(await textOf()).toBe("手機上寫的。");
     await userEvent.click(page.getByRole("button", { name: "修改紀錄", exact: true }));
     await expect.poll(() => shown().join("")).toContain("手機上寫的");
+  });
+
+  test("finds the note where it was moved since", async () => {
+    const { textOf } = await openHistory();
+    await restore();
+    await expect.poll(notice).toContain("已還原成");
+    await runInPalette("改名");
+    await userEvent.keyboard("{Control>}a{/Control}樹{Enter}");
+    await expect.poll(() => document.querySelector("h1")?.textContent).toContain("樹");
+    // Typing put it away.
+    document.dispatchEvent(new MouseEvent("mousemove"));
+    const restored = () =>
+      [...document.querySelectorAll(".notice")].find((one) => one.textContent.includes("已還原成"));
+    await expect.poll(restored).toBeDefined();
+    await userEvent.click(restored()?.querySelector(".notice-actions button") ?? document.body);
+    await expect.poll(notices).toContain("「樹」已回到還原之前的內容。");
+    expect(await textOf("散文/樹.md")).toBe(LAST);
   });
 
   test("can be tried again once the server is reached", async () => {

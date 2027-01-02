@@ -1,6 +1,9 @@
 /** The change history (修改紀錄) of a note as a pane has it: what of it is looked at is in its address. */
 import type { PaneItem } from "@kushi/core/core/panes/index.ts";
-import type { NotePath } from "@kushi/core/core/vault/index.ts";
+import { isNote, type NotePath } from "@kushi/core/core/vault/index.ts";
+
+/** Whether what is at `path` can have one: a note, and none of Kushi's own files. */
+export const hasHistory = (path: NotePath): boolean => isNote(path) && !path.startsWith(".kushi/");
 
 /** What of a note's change history is looked at. */
 export type HistorySearch = {
@@ -35,7 +38,7 @@ export const historySearchOf = (raw: Readonly<Record<string, unknown>>): History
 };
 
 /** The change history of the note at `path`, with `search` of it looked at. */
-export const historyAt = (path: NotePath | string, search: HistorySearch = {}): PaneItem => {
+export const historyAt = (path: string, search: HistorySearch = {}): PaneItem => {
   const params = Object.fromEntries(
     Object.entries(search).map(([name, value]) => [name, String(value)] as const),
   );

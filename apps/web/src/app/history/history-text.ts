@@ -15,19 +15,28 @@ export const timesOf = ({ oldest, newest }: WritingSession): string => {
   return from === to ? to : t(historyMessages.range, { from, to });
 };
 
-/** The same with the day it ended on: 「1 月 1 日 14:18–15:13」. */
-export const momentOf = (session: WritingSession, today: Day): string =>
-  t(historyMessages.moment, {
-    date: longDate(localDay(new Date(session.newest.savedAt)), today),
-    time: timesOf(session),
-  });
-
 /** When `version` was saved: 「1 月 1 日 15:13」. */
 export const momentOfVersion = ({ savedAt }: HistoryVersion, today: Day): string =>
   t(historyMessages.moment, {
     date: longDate(localDay(new Date(savedAt)), today),
     time: timeOfDay(new Date(savedAt)),
   });
+
+/** The same with the day: 「1 月 1 日 14:18–15:13」, and with both where it went past midnight. */
+export const momentOf = (session: WritingSession, today: Day): string => {
+  const { oldest, newest } = session;
+  const isOneDay = localDay(new Date(oldest.savedAt)) === localDay(new Date(newest.savedAt));
+  if (!isOneDay) {
+    return t(historyMessages.range, {
+      from: momentOfVersion(oldest, today),
+      to: momentOfVersion(newest, today),
+    });
+  }
+  return t(historyMessages.moment, {
+    date: longDate(localDay(new Date(session.newest.savedAt)), today),
+    time: timesOf(session),
+  });
+};
 
 /** Who wrote `session`, named as the activity log (活動紀錄) names them. */
 export const authorOf = ({ newest }: WritingSession): string =>

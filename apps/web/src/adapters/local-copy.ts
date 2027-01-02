@@ -106,7 +106,7 @@ import {
 } from "@kushi/core/sync/index.ts";
 import { EMPTY_LOCAL_SYNC_STATE, type LocalSyncState } from "@kushi/core/sync/local-state.ts";
 import type { DiagnosticId } from "@kushi/core/sync/diagnostics/index.ts";
-import { restoreOver } from "@kushi/core/sync/server-history.ts";
+import { NotSent, restoreOver } from "@kushi/core/sync/server-history.ts";
 import type { HashCache } from "@kushi/core/sync/hash-cache.ts";
 import {
   type FileSystemLocalFolder,
@@ -1907,6 +1907,13 @@ export const localCopyAdapter = (
           await Promise.allSettled(writing);
           // All of it: another program may have written the note in the folder, which nothing here has told of.
           if (!downloading) await sync("history");
+          const isLeft = [...dirty.keys(), ...unsynced.map((file) => file.path)].some(
+            (left) => left.normalize("NFC") === nfc(path),
+          );
+          // Owed still: that sync did not go through, so what is in the folder is not known.
+          if (downloading || stopped || fullOwed || isLeft) {
+            return err(online ? new NotSent(path) : new ServerUnreachable(new Offline()));
+          }
           return answered(await restoreOver(server, path, id, hash));
         },
         settle: async () => {

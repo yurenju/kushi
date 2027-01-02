@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -163,7 +164,10 @@ const Entries = (props: {
   const ids = useId();
   const { isMainNote } = useTitlesNow();
   const undoable = undoableMoves(loaded._tag === "Loaded" ? loaded.entries : [], isMainNote);
-  const changed = changedNotes(loaded._tag === "Loaded" ? loaded.entries : []);
+  const changed = useMemo(
+    () => changedNotes(loaded._tag === "Loaded" ? loaded.entries : []),
+    [loaded],
+  );
   const undoMove = useUndoMove();
   /** The ID of the entry being undone. */
   const [undoing, setUndoing] = useState<string | undefined>(undefined);

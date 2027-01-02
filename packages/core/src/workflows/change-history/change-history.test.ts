@@ -3,7 +3,7 @@ import { notePath } from "../../core/vault/vault-contract.ts";
 import { err, panic, type Result } from "../../lib/result/index.ts";
 import { decodeUtf8, encodeUtf8 } from "../../lib/utf8/index.ts";
 import { createMemoryServerVault, ServerUnreachable } from "../../sync/index.ts";
-import { restoreOver, type ServerHistory } from "../../sync/server-history.ts";
+import { NotSent, restoreOver, type ServerHistory } from "../../sync/server-history.ts";
 import { createChangeHistory } from "./change-history.ts";
 import { restoreVersion } from "./restore-version.ts";
 
@@ -211,6 +211,15 @@ describe("restoring a version (還原)", () => {
     opened.setUnsent("剛打的");
     expect(await restoring(opened, 1)).toEqual({ _tag: "Changed" });
     expect(await opened.text()).toBe("剛打的");
+  });
+
+  test("says that something written here is not on the server yet", async () => {
+    const opened = await historyOf("一", "二");
+    await opened.history.refresh();
+    const asked = { ...opened.asked, restore: async () => err(new NotSent(NOTE)) };
+    expect(
+      await restoreVersion(asked, NOTE, versionAt(opened, 1).id, versionAt(opened, 0).hash),
+    ).toEqual({ _tag: "NotRestored", trouble: "unsent" });
   });
 
   test("says why it could not", async () => {

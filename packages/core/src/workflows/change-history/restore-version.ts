@@ -10,7 +10,10 @@ export type Restoring =
   | { readonly _tag: "Restored"; readonly hash: ContentHash }
   /** It held something else by then, and was left as it is. */
   | { readonly _tag: "Changed" }
-  | { readonly _tag: "NotRestored"; readonly trouble: HistoryTrouble };
+  | { readonly _tag: "NotRestored"; readonly trouble: RestoreTrouble };
+
+/** Why it was not: as for reading, or something written here is not on the server yet, and would not be kept. */
+export type RestoreTrouble = HistoryTrouble | "unsent";
 
 /**
  * Makes the version `id` the content of the note at `path`, if that is still
@@ -29,7 +32,9 @@ export const restoreVersion = async (
     return { _tag: "Restored", hash: written.value.hash };
   }
   const { error } = written;
-  return error._tag === "VersionConflict"
-    ? { _tag: "Changed" }
-    : { _tag: "NotRestored", trouble: troubleOf(error) };
+  if (error._tag === "VersionConflict") return { _tag: "Changed" };
+  return {
+    _tag: "NotRestored",
+    trouble: error._tag === "NotSent" ? "unsent" : troubleOf(error),
+  };
 };

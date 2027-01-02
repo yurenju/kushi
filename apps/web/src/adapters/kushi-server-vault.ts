@@ -101,6 +101,7 @@ import {
   type ListEntry,
   type RequestError,
   serverCapabilities,
+  ServerUnreachable,
   type ServerVault,
   type ServerVersion,
   exceededEditLimit,
@@ -115,7 +116,7 @@ import {
   withModifiedAt,
   withTitle,
 } from "@kushi/core/sync/index.ts";
-import { restoreOver } from "@kushi/core/sync/server-history.ts";
+import { NotSent, restoreOver } from "@kushi/core/sync/server-history.ts";
 import type { AttachmentCache } from "./attachment-cache.ts";
 import {
   type CachedListing,
@@ -1564,6 +1565,15 @@ export const kushiServerAdapter = (
     return sending;
   };
 
+  /** Sends what waits; whether nothing of the file at `path` still does. */
+  const sendAllOf = async (path: NotePath): Promise<boolean> => {
+    await upToDate();
+    await sendPending();
+    // A run already at its end as this was asked left what came since to the next.
+    if (online && lastWaitingAt(path) !== undefined) await sendPending();
+    return lastWaitingAt(path) === undefined;
+  };
+
   /** Tries the server again; once it answers, the pending list goes. */
   const reconnect = async () => {
     await loaded();
@@ -2362,14 +2372,14 @@ export const kushiServerAdapter = (
     },
     history: {
       list: async (path) => {
-        await upToDate();
-        await sendPending();
+        await sendAllOf(path);
         return reached(await server.history(path), "file");
       },
       read: async (path, id) => reached(await server.readVersion(path, id), "file"),
       restore: async (path, id, hash) => {
-        await upToDate();
-        await sendPending();
+        if (!(await sendAllOf(path))) {
+          return err(online ? new NotSent(path) : new ServerUnreachable(new Offline()));
+        }
         // Not as this device's own write: what is open here takes it as it does a change made elsewhere.
         return reached(await restoreOver(server, path, id, hash), "file");
       },

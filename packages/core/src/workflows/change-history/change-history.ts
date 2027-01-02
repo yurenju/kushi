@@ -71,7 +71,12 @@ type Text =
 /** What was there before the first version. */
 const NOTHING: Text = { _tag: "Text", text: "" };
 
-export const createChangeHistory = (server: ServerHistory, path: NotePath): ChangeHistory => {
+export const createChangeHistory = (
+  server: ServerHistory,
+  path: NotePath,
+  /** Waited for before each comparing, which takes a while for a long note: lets the page have its turn. */
+  takeTurns: () => Promise<unknown> = async () => undefined,
+): ChangeHistory => {
   let state: ChangeHistoryState = { versions: undefined, trouble: undefined };
   const listeners = new Set<() => void>();
   const change = (next: ChangeHistoryState) => {
@@ -115,6 +120,20 @@ export const createChangeHistory = (server: ServerHistory, path: NotePath): Chan
   /** The same, of those being read now. */
   const asked = new Map<ContentHash, Promise<Text>>();
   const inTurn = atMost(AT_A_TIME);
+  /** What changed between two contents, by their hashes: that never changes either. */
+  const differences = new Map<string, Promise<Difference>>();
+  /** One at a time, each after the page had its turn: a list full of long notes is not to hold it up. */
+  const oneByOne = atMost(1);
+  const between = (key: string, before: string, now: string): Promise<Difference> => {
+    const known = differences.get(key);
+    if (known !== undefined) return known;
+    const difference = oneByOne(async () => {
+      await takeTurns();
+      return differenceOf(before, now);
+    });
+    differences.set(key, difference);
+    return difference;
+  };
   const readVersion = async ({ id, hash }: HistoryVersion): Promise<Text> => {
     const read = await inTurn(() => server.read(path, id));
     if (read._tag === "Err") {
@@ -156,7 +175,8 @@ export const createChangeHistory = (server: ServerHistory, path: NotePath): Chan
       ]);
       if (before._tag !== "Text") return before;
       if (now._tag !== "Text") return now;
-      return { _tag: "Compared", difference: differenceOf(before.text, now.text) };
+      const difference = await between(`${from?.hash} ${to.hash}`, before.text, now.text);
+      return { _tag: "Compared", difference };
     },
   };
 };

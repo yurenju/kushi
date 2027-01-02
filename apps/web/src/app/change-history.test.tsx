@@ -15,12 +15,14 @@ import {
   shown,
   summary,
 } from "./history/testing.ts";
+import { treeRow } from "./panes-testing.ts";
 import {
   addressOf,
   openCommandPalette,
   paletteRows,
   renderApp,
   runInPalette,
+  showFileTreeIn,
   unmountApps,
 } from "./testing.tsx";
 
@@ -316,6 +318,18 @@ describe("when it cannot be read", () => {
     await userEvent.click(session("21:04"));
     // Read for the list already.
     await expect.poll(shown).toHaveLength(3);
+  });
+
+  test("goes away with the note, deleted from here", async () => {
+    showFileTreeIn("日常");
+    const { router } = await openHistory();
+    await expect.poll(shown).toHaveLength(2);
+    await userEvent.click(treeRow("散文"));
+    await userEvent.click(treeRow("檸檬樹"), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: /^刪除/u }));
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "刪除" }));
+    await expect.poll(() => addressOf(router)).toBe("/");
+    expect(document.querySelector(".history-page")).toBeNull();
   });
 
   test("says that the note is gone, and that a version is not there", async () => {

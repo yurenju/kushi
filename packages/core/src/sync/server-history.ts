@@ -13,6 +13,12 @@ import {
   type Written,
 } from "./protocol.ts";
 
+/** What this device has of the file is not all on the server yet: a version restored would not replace that, nor keep it. */
+export class NotSent {
+  readonly _tag = "NotSent";
+  constructor(readonly path: NotePath) {}
+}
+
 export type ServerHistory = {
   /**
    * The versions of the file at `path`, newest first: the newest is what is
@@ -30,13 +36,14 @@ export type ServerHistory = {
   /**
    * Makes the version `id` the content of the file at `path`, as a version of
    * its own. VersionConflict where the file holds anything but the content
-   * whose hash is `now` by then, having sent what waits here.
+   * whose hash is `now` by then, having sent what waits here; NotSent where
+   * that could not all be sent.
    */
   readonly restore: (
     path: NotePath,
     id: string,
     now: ContentHash,
-  ) => AsyncResult<Written, VersionConflict | FileNotFound | RequestError>;
+  ) => AsyncResult<Written, NotSent | VersionConflict | FileNotFound | RequestError>;
   /** Resolves once this device has what was restored, as far as it can. */
   readonly settle: () => Promise<void>;
 };

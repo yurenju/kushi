@@ -41,7 +41,13 @@ type OfList = {
 };
 
 /** One writing session, or one version of it `alone`: when, and, once it is in sight, how much that changed. */
-const Row = (props: OfList & { readonly session: WritingSession; readonly alone: boolean }) => {
+const Row = (
+  props: OfList & {
+    readonly id?: string;
+    readonly session: WritingSession;
+    readonly alone: boolean;
+  },
+) => {
   const { history, versions, chosen, session, alone } = props;
   const button = useRef<HTMLButtonElement>(null);
   const seen = useSeen(button);
@@ -59,6 +65,7 @@ const Row = (props: OfList & { readonly session: WritingSession; readonly alone:
   return (
     <button
       ref={button}
+      id={props.id}
       type="button"
       className="history-session"
       aria-current={isChosen || undefined}
@@ -88,11 +95,12 @@ const Session = (props: OfList & { readonly session: WritingSession }) => {
   );
   return (
     <li>
-      <Row {...props} alone={false} />
+      <Row {...props} id={`${id}-row`} alone={false} />
       {count > 1 && (
         <button
           type="button"
           className="history-split"
+          aria-describedby={`${id}-row`}
           aria-expanded={split}
           aria-controls={split ? id : undefined}
           onClick={() => setSplit(!split)}

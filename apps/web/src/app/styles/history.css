@@ -19,6 +19,12 @@
   }
 }
 
+@media screen and (width >= 720px) {
+  .pane:has(.history-page) {
+    container: pane / size;
+  }
+}
+
 .history-change {
   grid-column: 1;
   grid-row: 1;
@@ -48,6 +54,7 @@
 }
 
 .history-header {
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -100,7 +107,8 @@
   position: sticky;
   inset-block-start: var(--bar-height);
   box-sizing: border-box;
-  block-size: calc(100dvh - var(--bar-height));
+  /* Of the pane, which may be half as tall as the window. */
+  block-size: calc(100cqh - var(--bar-height));
   overflow: auto;
   padding: var(--space-3) var(--space-2) var(--space-5);
   border-inline-start: 1px solid var(--line);

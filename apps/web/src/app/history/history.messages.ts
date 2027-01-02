@@ -34,7 +34,8 @@ export const historyMessages = defineMessages("history", {
   },
   allChanges: { about: "Link under that, to the list", en: "See all changes" },
   range: {
-    about: "When someone wrote: {from} and {to} are times of day, as “14:18”",
+    about:
+      "When someone wrote: {from} and {to} are times of day, as “14:18”, with the date before them where the days differ",
     en: "{from}–{to}",
   },
   now: {
@@ -187,5 +188,13 @@ export const historyMessages = defineMessages("history", {
   notUndoneGone: {
     about: "Notice. {name}: the note",
     en: "“{name}” was not changed back, because the note is no longer where it was.",
+  },
+  notRestoredUnsent: {
+    about: "Notice. {name}: the note",
+    en: "“{name}” was not restored, because what was written here is not on the server yet. Try again in a moment.",
+  },
+  notUndoneUnsent: {
+    about: "Notice, with a button to try again. {name}: the note",
+    en: "“{name}” was not changed back, because what was written here is not on the server yet.",
   },
 });

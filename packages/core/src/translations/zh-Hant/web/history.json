@@ -232,5 +232,13 @@
   "notUndoneGone": {
     "from": "“{name}” was not changed back, because the note is no longer where it was.",
     "text": "「{name}」沒有復原，因為筆記已經不在原來的位置。"
+  },
+  "notRestoredUnsent": {
+    "from": "“{name}” was not restored, because what was written here is not on the server yet. Try again in a moment.",
+    "text": "「{name}」沒有還原，因為這裡寫的還沒送到伺服器。請稍後再試一次。"
+  },
+  "notUndoneUnsent": {
+    "from": "“{name}” was not changed back, because what was written here is not on the server yet.",
+    "text": "「{name}」沒有復原，因為這裡寫的還沒送到伺服器。"
   }
 }

@@ -24,7 +24,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
 
 ## 色彩
 
-- **背景不用純白或純黑**：淺色是暖灰（`paper` `#edebe7`），深色是中性的石墨灰（`paper` `#262626`），兩套都取自 Lattice。`paper` 是寫作畫面，`paper-sunk` 是側欄，`paper-raised` 是浮出層。分區靠底色與 `line`，陰影只用在浮出層、電腦上展開的任務和切換鈕選到的那一格。
+- **背景不用純白或純黑**：淺色是暖灰（`paper` `#edebe7`），深色是中性的石墨灰（`paper` `#262626`），兩套都取自 Lattice。`paper` 是寫作畫面，`paper-sunk` 是側欄，`paper-raised` 是浮出層。`paper-floating` 只給手機的底部按鈕：它一直浮在正文上，沒有遮罩，`paper-raised` 對 `paper` 只有 1.08，看不出邊界；`paper-floating` 深色是 1.39，淺色是 1.14，再加 `line-floating` 框和比較深的 `shadow-floating`。分區靠底色與 `line`，陰影只用在浮出層、電腦上展開的任務和切換鈕選到的那一格。
 - **文字六階**，由深到淺。各階的值是在 `ink` 與 `paper` 之間內插，取對 `paper` 的對比和定案稿那一階相同的顏色；`ink` 對 `paper` 約 10:1。
   - `ink`：正文與標題。
   - `ink-quote`：引用文字、連結預覽裡的網址、對話框與通知的說明文字；側欄裡的子目錄篩選鈕和目錄樹裡的目錄。
@@ -103,7 +103,7 @@ Kushi 是一個人用的知識整理系統，一切從筆記出發。這份設�
   - `radius-sheet` 16px：底部面板上面的兩角。
   - `radius-chip` 12px：子目錄的篩選鈕，只有一行，電腦上是膠囊形。手機版面的比較高，用 `radius-full`。
 - 邊線：一般分隔用 `line`；表頭下方、浮出層外框用 `line-strong`。任務、筆記清單的列和設定之間不畫線，用留白分開。
-- 陰影：浮出層和電腦上展開的任務用 `shadow-popover`；對話框用 `shadow-dialog`；切換鈕選到的那一格用 `shadow-segment`。
+- 陰影：浮出層和電腦上展開的任務用 `shadow-popover`；手機的底部按鈕用 `shadow-floating`；對話框用 `shadow-dialog`；切換鈕選到的那一格用 `shadow-segment`。
 - **切換鈕**（幾個裡選一個，「日｜週｜月」「全部｜只看問題」，CSS 是 `joined-buttons`）：一條 `label` 底的軌道，圓角 `radius-lg`，沒有外框，格子之間沒有線。高 `small-control`（34px）。每一格 `ui-body`、`ink-muted`，左右 `space-4`，hover 時 `ink`；選到的那一格從軌道浮起來：四邊各縮 2px，`segment-raised` 底（淺色同 `paper-raised`，深色 `#454545`）、`shadow-segment`、`ink` 字、字重 600。設定頁的「外觀」和「操作方式」樣子相同，但和方框一樣寬、一樣高。
 - **看起來小、點起來大**：切換鈕、選日期的按鈕、手機的篩選鈕，觸控時看起來是 34px（篩選鈕 32px），可以點的範圍還是 `touch-target` 高，相鄰的不互相蓋到。做法是按鈕本身有 `touch-target` 高，底色畫在比它小的 `::before` 上，hover 和 `focus-ring` 也畫在那裡，不是按鈕的邊緣。
 - **有底色、拿掉外框的元件**（切換鈕、選日期的按鈕、任務頁的輸入框、設定頁的方框）留一條透明的 1px 框：系統開了高對比時不畫底色，那條框就看得見。
@@ -1512,7 +1512,8 @@ Google 不再接受原本的授權時的提示，在日、週、月的標題下�
 | Canvas                               | 今天、找卡片、搜尋、更多     |
 | 設定頁、活動紀錄、找不到的頁         | 今天、任務、搜尋、更多       |
 
-- 高 `phone-bar-height`，離左右和底部 `page-margin`（再加安全區），`paper-raised` 底、`radius-full`、`shadow-popover`。每一個一樣寬，22px 的圖示下面是 `ui-section` 的字，`ink-quote`；目前這一頁的那一個有 `aria-current="page"`，600、`ink`。
+- 高 `phone-bar-height`，離左右和底部 `page-margin`（再加安全區），`paper-floating` 底、1px `line-floating` 框、`radius-full`、`shadow-floating`。每一個一樣寬，22px 的圖示下面是 `ui-section` 的字，`ink`；目前這一頁的那一個有 `aria-current="page"`，600。
+- **文字在按鈕附近淡出**：從按鈕上方 `space-5` 開始淡到 `paper`，到按鈕高度的一半以下全是 `paper`，一直到畫面底部，所以按鈕上下不會露出半行字。淡出的地方點得到下面的東西，跟著按鈕一起收起和回來。「重複的字詞」的清單開著時，從清單上方 `space-5` 開始淡。Canvas 往四面延伸，不淡出。
 - 「新增」在清單頁和目錄頁新增筆記，在任務頁、一週和一個月新增任務，`aria-label` 寫完整的名稱。「編輯」和「找卡片」不能用時是 `aria-disabled`，按了用通知說原因。
 - 頁面最後一行能捲到按鈕上方（`--under-page`）。浮在上面的東西由下往上是按鈕、「重複的字詞」的清單、通知。
 - **更多**打開底部面板，標題是這一頁的東西的名稱，最上面是字數和「已發布」，接著是這一頁的動作，然後是「前往」（任務、一週、一個月、瀏覽目錄、活動紀錄、設定），最後是命令登記表裡其他現在有的命令，所以電腦上能做的手機都找得到。不能用的寫出原因。閱讀時沒有游標，所以沒有要看游標的命令（收合這一節、這一行的任務）。

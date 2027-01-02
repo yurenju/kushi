@@ -41,6 +41,11 @@ export type ListedVault = ListedFiles & {
    */
   readonly written: (path: NotePath, at: number, version: FileVersion) => void;
   /**
+   * Kushi made `file`: it is listed at once, with the folders it is in, and a
+   * listing started before does not take it off.
+   */
+  readonly added: (file: VaultFile) => void;
+  /**
    * Lists the vault again: when it opens, when the person comes back, and
    * when Kushi itself added or put back a file. A listing that fails keeps
    * the last one; one that ends after a later listing has is dropped.

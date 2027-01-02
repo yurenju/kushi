@@ -7,11 +7,13 @@ import {
   foldersIn,
   isWithin,
   movedAlong,
+  nameOf,
   type NotePath,
   type Vault,
   type VaultEntry,
   type VaultFile,
   visibleTree,
+  withAdded,
   withMoved,
   withoutEntry,
 } from "@kushi/core/core/vault/index.ts";
@@ -24,7 +26,7 @@ import { nameOrder } from "./name-order.ts";
  * what files it holds: the note list, the file tree and the link
  * suggestions (ADR 0006).
  * While it is first listed, it is as the vault was last known (`lastTree`),
- * where that is kept. It is listed when the vault opens, whenever Kushi adds a file or saves a
+ * where that is kept. It is listed when the vault opens, whenever Kushi adds a file (one `added` is there before that) or saves a
  * note only for the links a move rewrote, and whenever the person comes
  * back to Kushi; nothing else lists it, and reading it never reaches the
  * adapter.
@@ -106,12 +108,14 @@ export const createVaultListing = (vault: Vault): VaultListing => {
     readonly to: NotePath;
     readonly during: number;
   }[] = [];
-  /** `entries`, listed before some of what Kushi moved and deleted, as they are since. */
-  const sinceListed = (entries: readonly VaultEntry[]): readonly VaultEntry[] =>
-    [...removals.keys()].reduce(
-      withoutEntry,
-      moves.reduce((tree, { from, to }) => withMoved(tree, from, to), entries),
-    );
+  /** The files Kushi made, where they are now, each with the last listing started before it. */
+  const additions = new Map<NotePath, { readonly file: VaultFile; readonly during: number }>();
+  /** `entries`, listed before some of what Kushi moved, deleted and made, as they are since. */
+  const sinceListed = (entries: readonly VaultEntry[]): readonly VaultEntry[] => {
+    const moved = moves.reduce((tree, { from, to }) => withMoved(tree, from, to), entries);
+    const left = [...removals.keys()].reduce(withoutEntry, moved);
+    return [...additions.values()].reduce((tree, { file }) => withAdded(tree, file), left);
+  };
   /** `files` with the times and versions of the writes not listed yet. */
   const withWrites = (files: readonly VaultFile[]): readonly VaultFile[] =>
     files.map((file) => {
@@ -152,6 +156,7 @@ export const createVaultListing = (vault: Vault): VaultListing => {
         failed = false;
         for (const [path, { during }] of writes) if (during < listing) writes.delete(path);
         for (const [path, during] of removals) if (during < listing) removals.delete(path);
+        for (const [path, { during }] of additions) if (during < listing) additions.delete(path);
         moves = moves.filter(({ during }) => during >= listing);
         show(sinceListed(value));
       },
@@ -201,8 +206,13 @@ export const createVaultListing = (vault: Vault): VaultListing => {
       listed = { ...listed, noteListFiles: withWrites(listed.noteListFiles) };
       for (const listener of noteListListeners) listener();
     },
+    added: (file) => {
+      additions.set(file.path, { file, during: started });
+      if (listed !== undefined) show(withAdded(listed.tree, file));
+    },
     removed: (path) => {
       removals.set(path, started);
+      for (const made of [...additions.keys()]) if (isWithin(made, path)) additions.delete(made);
       if (listed !== undefined) show(withoutEntry(listed.tree, path));
     },
     moved: (from, to) => {
@@ -213,6 +223,12 @@ export const createVaultListing = (vault: Vault): VaultListing => {
         if (!isWithin(path, from)) continue;
         removals.delete(path);
         removals.set(movedAlong(path, from, to), during);
+      }
+      for (const [path, { file, during }] of [...additions]) {
+        if (!isWithin(path, from)) continue;
+        const now = movedAlong(path, from, to);
+        additions.delete(path);
+        additions.set(now, { file: { ...file, path: now, name: nameOf(now) }, during });
       }
       for (const [path, write] of [...writes]) {
         if (!isWithin(path, from)) continue;

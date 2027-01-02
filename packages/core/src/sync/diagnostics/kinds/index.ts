@@ -9,6 +9,7 @@ import { connectionChanged } from "./connection-changed.ts";
 import { entryDeleted } from "./entry-deleted.ts";
 import { entryMoved } from "./entry-moved.ts";
 import { filesImported } from "./files-imported.ts";
+import { folderLinked } from "./folder-linked.ts";
 import { grantEnded } from "./grant-ended.ts";
 import { imageConverted } from "./image-converted.ts";
 import { linksChecked } from "./links-checked.ts";
@@ -48,6 +49,7 @@ export const KINDS = {
   ConflictCopyMade: conflictCopyMade,
   EntryMoved: entryMoved,
   EntryDeleted: entryDeleted,
+  FolderLinked: folderLinked,
   ImageConverted: imageConverted,
   LinksChecked: linksChecked,
   FilesImported: filesImported,

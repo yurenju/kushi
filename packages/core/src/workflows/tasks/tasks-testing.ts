@@ -17,11 +17,13 @@ import {
   VaultAccessFailed,
   type VaultEntry,
   visibleTree,
+  withAdded,
 } from "../../core/vault/index.ts";
 import { createMemoryVault, type MemoryVault } from "../../core/vault/memory-vault.ts";
 import { notePath } from "../../core/vault/vault-contract.ts";
 import type { MovePlan } from "../../editor/core/index.ts";
 import { err, panic } from "../../lib/result/index.ts";
+import { createMemoryRecorder } from "../../sync/diagnostics/index.ts";
 import {
   changesIn,
   edited,
@@ -125,6 +127,9 @@ export const openTasks = async (
     firstEnded: Promise.resolve(),
     subscribe: () => () => undefined,
     written: () => undefined,
+    added: (file) => {
+      tree = visibleTree(withAdded(tree, file));
+    },
     list: async () => {
       const listed = await vault.listTree();
       tree = visibleTree(
@@ -140,8 +145,11 @@ export const openTasks = async (
 
   /** The notes open here, by path. */
   const open = new Map<NotePath, { readonly pending: () => boolean }>();
+  const recorder = createMemoryRecorder({
+    clock: { now: () => clock.now().getTime(), elapsed: () => 0 },
+  });
   const services: LinkServices = {
-    ...{ vault: watched, store, listing, autosaves, clock },
+    ...{ vault: watched, store, listing, autosaves, clock, recorder },
     openNotes: { get: (path) => open.get(path), hasUnwritten: () => false },
     comingBack: { runAfresh: comeBack },
     untitled: () => "未命名",
@@ -152,7 +160,7 @@ export const openTasks = async (
   const taskAt = (id: string) => stored().find((task) => task.id === id) ?? panic(`no task ${id}`);
 
   return {
-    ...{ vault, clock, store, listing, services, told, tell, writes, stored, comeBack },
+    ...{ vault, clock, store, listing, services, recorder, told, tell, writes, stored, comeBack },
     /** The task as the file has it. */
     stands: taskAt,
     /** What each change of the task set that the file did not have to begin with. */

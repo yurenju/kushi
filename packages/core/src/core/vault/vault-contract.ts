@@ -115,6 +115,23 @@ export const describeVaultContract = (open: (seed: VaultSeed) => Promise<Vault>)
       );
     });
 
+    test("tells the names of what is directly in a folder, those starting with a dot left out, when it can", async () => {
+      const vault = await open({
+        name: "v",
+        files: { "a.md": "", "專案/b.md": "", "專案/內/c.md": "", "專案/.DS_Store": "" },
+        folders: ["專案/空的", ".kushi"],
+      });
+      const { namesIn } = vault;
+      if (namesIn === undefined) return;
+      const names = async (folder?: string) =>
+        unwrap(await namesIn(folder === undefined ? undefined : notePath(folder))).toSorted();
+      expect(await names()).toEqual(["a.md", "專案"].toSorted());
+      expect(await names("專案")).toEqual(["b.md", "內", "空的"].toSorted());
+      expect(await names("專案/空的")).toEqual([]);
+      // No folder is there, or a file is.
+      expect([await names("沒有/的"), await names("a.md")]).toEqual([[], []]);
+    });
+
     test("lists each file with its modification time, and folders without one", async () => {
       const vault = await open({ name: "v", files: { "日記/a.md": "一" } });
       // A real file system rounds its times; a minute either way is not another clock.

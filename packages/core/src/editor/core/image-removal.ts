@@ -117,8 +117,8 @@ export const exactChange = (before: NoteText, after: NoteText): LineChange => {
 
 /**
  * Where the image that was at `place` of `asked` is in `now`, the note since:
- * the one written the same that is nearest to where it would be. Undefined
- * when none is left.
+ * the one written the same, among the lines changed since if its own is,
+ * that is nearest to where it would be. Undefined when none is left there.
  */
 export const imageNowAt = (
   asked: NoteText,
@@ -129,14 +129,13 @@ export const imageNowAt = (
   if (embed === undefined) return undefined;
   if (asked === now) return place;
   const source = sourceOf(asked, place.line, embed);
-  const { focus } = followSelection(
-    asked,
-    now,
-    exactChange(asked, now),
-    caret(place.line, embed.from),
-  );
+  const change = exactChange(asked, now);
+  const { from, removed, inserted } = change;
+  if (place.line < from) return place;
+  if (place.line >= from + removed) return { ...place, line: place.line + inserted - removed };
+  const { focus } = followSelection(asked, now, change, caret(place.line, embed.from));
   const found = now.lines.flatMap(({ text }, line) =>
-    text.includes(source)
+    line >= from && line < from + inserted && text.includes(source)
       ? imageEmbedsOn(now, line).flatMap((each, index) =>
           sourceOf(now, line, each) === source
             ? [
@@ -273,6 +272,19 @@ const withImageBack = (
   };
 };
 
+/** The image that `step` took out of its note. */
+const embedTakenBy = ({ before, after }: Step): Embed | undefined => {
+  const out = takenOut(before.note, after.note);
+  if (out === undefined) return undefined;
+  const { line } = out.at;
+  const left = out.kind === "line" ? [] : imageEmbedsOn(after.note, line);
+  const were = imageEmbedsOn(before.note, line);
+  return were.find((each) => {
+    const same = ({ syntax, target }: Embed) => syntax === each.syntax && target === each.target;
+    return were.filter(same).length > left.filter(same).length;
+  });
+};
+
 /**
  * `history` without its undo step `index`, which took out the image
  * `embed` and is not to be undone any more, nor the image come back with what
@@ -329,14 +341,12 @@ export const recordRemoval = (
   history: History,
   before: EditorState,
   made: Edit,
-  { line, index }: EmbedPlace,
   step: RemovalStep,
 ): History => {
-  const embed = imageEmbedsOn(before.note, line)[index];
   const { undo: steps, ...rest } = recordEdit(history, before, made, "alone", 0);
   const last = steps.at(-1);
-  if (embed === undefined || last === undefined) return history;
-  return { ...rest, undo: steps.with(-1, { ...last, removal: { step, embed } }) };
+  if (last === undefined) return history;
+  return { ...rest, undo: steps.with(-1, { ...last, removal: step }) };
 };
 
 /**
@@ -344,7 +354,7 @@ export const recordRemoval = (
  * taken out by the step that `step` goes with: that step undone when it is
  * the next to be, else gone from among the others, which stay. Undefined
  * when it was undone already. In a note whose history has it no more, the
- * image comes back near where it was.
+ * image comes back near where it was, unless that version has it.
  */
 export const imagePutBack = (
   history: History,
@@ -352,7 +362,7 @@ export const imagePutBack = (
   step: RemovalStep,
   removed: RemovedImage,
 ): { readonly history: History; readonly note: NoteText } | undefined => {
-  const isIt = ({ removal }: Step) => removal?.step === step;
+  const isIt = ({ removal }: Step) => removal === step;
   if (history.redo.some(isIt)) return undefined;
   const index = history.undo.findIndex(isIt);
   if (index !== -1 && index === history.undo.length - 1) {
@@ -361,6 +371,7 @@ export const imagePutBack = (
   }
   const back = withImageBack(history, note, index);
   if (back !== undefined) return back;
+  if (timesIn(note, removed.source) > removed.left) return undefined;
   const before = { note, selection: caret(0, 0) };
   const edit = editTo(before, besideWhereItWas(note, removed));
   return { history: recordEdit(history, before, edit, "alone", 0), note: edit.state.note };
@@ -374,11 +385,13 @@ export const imagePutBack = (
 export const passRemoval = (
   history: History,
 ): { readonly history: History; readonly waits: boolean } | undefined => {
-  const removal = history.undo.at(-1)?.removal;
-  const answer = removal?.step.undo();
-  if (removal === undefined || answer === "now") return undefined;
+  const step = history.undo.at(-1);
+  const answer = step?.removal?.undo();
+  if (step === undefined || answer === undefined || answer === "now") return undefined;
   if (answer === "waits") return { history, waits: true };
-  return { history: withImageGone(history, history.undo.length - 1, removal.embed), waits: false };
+  const embed = embedTakenBy(step);
+  const at = history.undo.length - 1;
+  return embed && { history: withImageGone(history, at, embed), waits: false };
 };
 
 /** An image taken out of a note, for it to be put back once nothing tells where it was any more (`besideWhereItWas`). */
@@ -387,20 +400,33 @@ export type RemovedImage = {
   readonly line: number;
   /** The text of the line before its own. */
   readonly after: string | undefined;
+  /** How many others written the same the note had. */
+  readonly left: number;
 };
+
+/** How many images of `note` are written as `source`. */
+const timesIn = (note: NoteText, source: string): number =>
+  note.lines.reduce(
+    (times, { text }, line) =>
+      text.includes(source)
+        ? times + imageEmbedsOn(note, line).filter((e) => sourceOf(note, line, e) === source).length
+        : times,
+    0,
+  );
 
 export const removedImage = (
   note: NoteText,
   { line, index }: EmbedPlace,
 ): RemovedImage | undefined => {
   const embed = imageEmbedsOn(note, line)[index];
-  return (
-    embed && {
-      source: sourceOf(note, line, embed),
-      line,
-      after: line === 0 ? undefined : lineText(note, line - 1),
-    }
-  );
+  if (embed === undefined) return undefined;
+  const source = sourceOf(note, line, embed);
+  return {
+    source,
+    line,
+    after: line === 0 ? undefined : lineText(note, line - 1),
+    left: timesIn(note, source) - 1,
+  };
 };
 
 /** `note`, another version of the one `image` was taken out of, with it on a line of its own near where it was. */

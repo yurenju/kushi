@@ -1,6 +1,5 @@
 import { unreachable } from "../../lib/result/index.ts";
 import type { EditIntent, Edit, EditorState, LineChange, TaskLinkChange } from "./edit-intents.ts";
-import type { Embed } from "./inline.ts";
 import type { NoteText } from "./note-text.ts";
 import { comparePositions } from "./selection.ts";
 
@@ -28,7 +27,7 @@ type UndoStep = {
   /** What was done, for a step that changed nothing of the note itself. */
   readonly outside?: OutsideStep;
   /** The image the step took out of the note, for one whose file goes with it. */
-  readonly removal?: { readonly step: RemovalStep; readonly embed: Embed };
+  readonly removal?: RemovalStep;
 };
 
 /**

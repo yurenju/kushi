@@ -347,7 +347,7 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
       makeOutside(
         (before) => removeImage(before, now),
         (before, edit) => {
-          history = recordRemoval(history, before, edit, now, step);
+          history = recordRemoval(history, before, edit, step);
         },
       );
       return removed;
@@ -456,7 +456,7 @@ export const createNoteContent = (text: string, kept: History = emptyHistory): N
           changed: true,
           began: beginningOf(step.before.selection, step.after.selection),
         };
-        if (move === redo) step.removal?.step.redone();
+        if (move === redo) step.removal?.redone();
         return moved.edit;
       };
       return {

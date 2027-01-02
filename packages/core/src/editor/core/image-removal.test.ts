@@ -163,6 +163,14 @@ describe("taken out of a note being edited", () => {
     expect(content.text()).toBe("![[b.png]]");
   });
 
+  test("nor is another written the same, when it is the one that is gone", () => {
+    const { content } = shown("![[a.png]]\n甲\n![[a.png]]");
+    const asked = content.note();
+    content.replaceAll("甲\n![[a.png]]");
+    expect(content.removeImage(asked, { line: 0, index: 0 }, stepThat("now"))).toBeUndefined();
+    expect(content.text()).toBe("甲\n![[a.png]]");
+  });
+
   test("while its file comes back nothing is undone; then the image is", () => {
     const { content, type, undo, redo } = shown("![[a.png]]\n甲");
     type("x\n");
@@ -197,6 +205,30 @@ describe("taken out of a note being edited", () => {
     expect(content.text()).toBe("甲二\n乙一");
     expect(redo()).toBe(false);
     expect(step.again).toBe(0);
+  });
+
+  test("with its file gone under a new name, undoing leaves it out as well", () => {
+    const { content, at, type, undo } = shown("甲 ![[a.png]] ![[c.png]]\n乙");
+    at(1, 1);
+    type("一");
+    remove(content, 0, stepThat("gone"));
+    content.replace((text) =>
+      text.includes("a.png") ? [{ line: 0, from: 5, to: 10, text: "b.png" }] : [],
+    );
+    undo();
+    expect(content.text()).toBe("甲 ![[c.png]]\n乙");
+  });
+
+  test("put back in a version that has it, it is there once", () => {
+    const { content } = shown("甲\n![[a.png]]\n![[a.png]]");
+    const step = stepThat("waits");
+    const taken = remove(content, 1, step);
+    content.replaceAll("甲二\n![[a.png]]\n![[a.png]]");
+    content.putImageBack(step, taken);
+    expect(content.text()).toBe("甲二\n![[a.png]]\n![[a.png]]");
+    content.replaceAll("甲二\n![[a.png]]");
+    content.putImageBack(step, taken);
+    expect(content.text()).toBe("甲二\n![[a.png]]\n![[a.png]]");
   });
 
   test("put back out of turn, what was typed since stays, undone and made again as ever", () => {
@@ -261,7 +293,8 @@ describe("a note closed meanwhile", () => {
     const taken = remove(content, 1, step);
     type("一");
     kept.keep(A, content.text(), content.history());
-    const text = kept.putImageBack(A, content.text(), step, taken);
+    const { text, written } = kept.putImageBack(A, content.text(), step, taken);
+    written();
     expect(text).toBe("一甲\n![[a.png]]");
     const again = shown(text, kept.take(A, text));
     again.undo();
@@ -275,7 +308,7 @@ describe("a note closed meanwhile", () => {
     const step = stepThat("waits");
     const taken = remove(content, 1, step);
     kept.keep(A, content.text(), content.history());
-    expect(kept.putImageBack(A, "甲\n別處", step, taken)).toBe("甲\n![[a.png]]\n別處");
+    expect(kept.putImageBack(A, "甲\n別處", step, taken).text).toBe("甲\n![[a.png]]\n別處");
   });
 });
 

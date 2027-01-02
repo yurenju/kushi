@@ -22,6 +22,8 @@ const NOTE = notePath("旅行.md");
 const PHOTO = notePath("河邊.jpg");
 const TEXT = "一\n![[河邊.jpg]]\n二";
 
+const OTHER = notePath("看.md");
+
 const setUp = async (
   options: {
     readonly files?: Readonly<Record<string, string>>;
@@ -61,25 +63,34 @@ const setUp = async (
   /** Called just before the file goes to the trash, or comes out of it. */
   let before = async (_what: "trash" | "restore"): Promise<void> => undefined;
   let trashFails = false;
+  let saving = async (): Promise<void> => undefined;
+  const others = createNoteContent(options.files?.[OTHER] ?? "");
   const save = async () => {
+    if (options.files?.[OTHER] !== undefined && others.text() !== memory.textOf(OTHER)) {
+      memory.writeOutside(OTHER, others.text());
+    }
     if (options.unsaved === true || !isOpen || content.text() === memory.textOf(NOTE)) return;
     memory.writeOutside(NOTE, content.text());
+    await saving();
   };
   const histories = createKeptHistories();
   const parts: RemovingIn = {
     vault,
     autosaves: { flush: save },
     openNotes: {
-      get: (path) =>
-        isOpen && path === NOTE
-          ? {
-              text: content.text,
-              composed: content.composed,
-              pending: () => content.text() !== memory.textOf(NOTE),
-              removeImage: content.removeImage,
-              putImageBack: content.putImageBack,
-            }
-          : undefined,
+      get: (path) => {
+        const its = path === NOTE ? content : others;
+        if (path === NOTE ? !isOpen : path !== OTHER || options.files?.[OTHER] === undefined) {
+          return undefined;
+        }
+        return {
+          text: its.text,
+          composed: its.composed,
+          pending: () => its.text() !== memory.textOf(path),
+          removeImage: its.removeImage,
+          putImageBack: its.putImageBack,
+        };
+      },
       canvasAt: () => undefined,
       unwrittenText: () => undefined,
       hasUnwritten: () => false,
@@ -107,12 +118,13 @@ const setUp = async (
     notices,
     recorder: createMemoryRecorder(),
   };
-  const view = content.show({
+  const drawn = {
     selection: () => ({ anchor: { line: 0, column: 0 }, focus: { line: 0, column: 0 } }),
     typingLine: () => undefined,
     finishComposing: () => undefined,
     follow: () => undefined,
-  });
+  };
+  const view = content.show(drawn);
   return {
     memory,
     content,
@@ -129,6 +141,26 @@ const setUp = async (
         },
         withFile,
       ),
+    /** The other note, open as well, and its one image deleted. */
+    other: {
+      content: others,
+      view: others.show(drawn),
+      remove: () =>
+        removeImage(
+          parts,
+          {
+            note: OTHER,
+            asked: others.note(),
+            place: { line: 0, index: 0 },
+            name: PHOTO,
+            file: PHOTO,
+          },
+          true,
+        ),
+    },
+    onSaved: (wait: typeof saving) => {
+      saving = wait;
+    },
     /** What the one notice says, and its buttons. */
     said: () =>
       notices
@@ -292,4 +324,60 @@ test("one whose file was to stay leaves it, redone as well", async () => {
   await expect.poll(app.said).toEqual([[REMOVED, "復原"]]);
   expect(app.hasFile()).toBe(true);
   expect(app.content.text()).toBe("一\n二");
+});
+
+test("made again while what was undone is being saved, it is deleted again", async () => {
+  const app = await setUp();
+  await app.remove();
+  const redone: unknown[] = [];
+  app.onSaved(async () => {
+    app.onSaved(async () => undefined);
+    redone.push(app.view.redo());
+  });
+  expect(app.view.undo()).toBeUndefined();
+  await expect.poll(() => redone).toHaveLength(1);
+  await expect.poll(app.hasFile).toBe(false);
+  expect(app.content.text()).toBe("一\n二");
+  await expect.poll(app.said).toEqual([["已刪除「河邊.jpg」。", "復原"]]);
+});
+
+describe("an image that two notes have, deleted from both", () => {
+  const both = async () => {
+    const app = await setUp({ files: { [OTHER]: "![[河邊.jpg]]" } });
+    await app.remove();
+    expect(app.hasFile()).toBe(true);
+    await app.other.remove();
+    expect(app.hasFile()).toBe(false);
+    return app;
+  };
+
+  test("back in the first, its file is there again", async () => {
+    const app = await both();
+    expect(app.view.undo()).toBeUndefined();
+    await expect.poll(app.content.text).toBe(TEXT);
+    expect(app.hasFile()).toBe(true);
+    // There is only the text to undo in the other.
+    expect(app.other.view.undo()).toBeDefined();
+    expect(app.other.content.text()).toBe("![[河邊.jpg]]");
+    expect(app.hasFile()).toBe(true);
+  });
+
+  test("back in the second, and then in the first, at once", async () => {
+    const app = await both();
+    app.other.view.undo();
+    await expect.poll(app.other.content.text).toBe("![[河邊.jpg]]");
+    expect(app.hasFile()).toBe(true);
+    expect(app.view.undo()).toBeDefined();
+    expect(app.content.text()).toBe(TEXT);
+  });
+});
+
+test("a version that has the image came meanwhile: undone, it has it once", async () => {
+  const app = await setUp();
+  await app.remove();
+  app.content.replaceAll(TEXT);
+  app.press("復原");
+  await expect.poll(app.hasFile).toBe(true);
+  await expect.poll(app.said).toEqual([["已還原「河邊.jpg」。"]]);
+  expect(app.content.text()).toBe(TEXT);
 });

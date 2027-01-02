@@ -1,5 +1,4 @@
 import { field } from "../field.ts";
-import { failureFields } from "./failure.ts";
 
 /** A task linked to a folder (連結目錄) as chosen, until its main note (主筆記) can open. */
 export const folderLinked = {
@@ -10,8 +9,11 @@ export const folderLinked = {
    * to be it. `mainNote`: it was there.
    */
   how: field.oneOf(["newFolder", "newNote", "rename", "mainNote"]),
-  /** None when renaming the note failed: `EntryMoved` tells why. */
-  ...failureFields,
+  /**
+   * Why it failed. None when renaming the note did, which `EntryMoved` tells of, or a defect
+   * stopped it, which `UncaughtException` does.
+   */
+  error: field.optional(field.errorTag),
   /** The main note. */
   path: field.path,
   durationMs: field.number,

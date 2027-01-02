@@ -177,8 +177,9 @@ const addToNote = async (
     }),
   );
   if (added._tag === "Err") return err(whyNotWritten(path, added.error));
-  // All that is open is read for it, and the vault listed: not for a note no editor is on.
-  if (openNotes.get(path) !== undefined) await services.comingBack.runAfresh();
+  // That lists the whole vault first. With no editor on the note nothing waits for it: it is for one about to be.
+  const readAfresh = services.comingBack.runAfresh();
+  if (openNotes.get(path) !== undefined) await readAfresh;
   return ok(undefined);
 };
 
@@ -363,8 +364,9 @@ const linkFolder = async (
     ...(make === undefined ? {} : { make: { ...make, wasTried: true } }),
     tried: [...tried],
   };
-  // Whatever was made is listed already (`added`), or may be there after all: nothing waits for it.
-  if (make !== undefined) void listing.list(written._tag === "Ok" ? "own" : undefined);
+  // Nothing waits for it: what was made is listed already (`added`). After a failure, what is there may be another than listed.
+  if (written._tag === "Err") void listing.list();
+  else if (make !== undefined) void listing.list("own");
   if (written._tag === "Err") return err(new NotLinked(written.error.why, again));
   operation.step("link");
   // Another device may have changed the task meanwhile, or linked the folder.
@@ -435,7 +437,7 @@ export const linkAsChosen = async (
     return { why: done.error.why, again: done.error.again ?? target };
   };
   return link().finally(() => {
-    // Not ended yet: the note was not renamed, or a defect stopped it.
+    // Not ended yet: the note could not be renamed, or a defect stopped it.
     end(target.mainNote, "failed");
     store.setBeingLinked(id, false);
     over();

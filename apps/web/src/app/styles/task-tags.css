@@ -364,6 +364,7 @@ button.task-tag {
   inline-size: max-content;
   min-inline-size: 12em;
   max-inline-size: min(24em, calc(100vw - 2 * var(--gap)));
+  max-block-size: var(--room, none);
   margin: 0;
   padding: var(--space-1);
   overflow-y: auto;

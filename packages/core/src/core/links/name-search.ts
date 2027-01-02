@@ -22,8 +22,10 @@ export type NameSearch<Item> = {
  * whatever its width or case; names that start with a term first, then
  * shorter names, then the order of `items`. With nothing typed, all of
  * them in that order. A term may be in what `placeOf` says of where the
- * thing is instead, as in a note's folders; those come last. At most `limit` are given. For a few thousand names;
- * a vault's files have `createLinkSearch`.
+ * thing is instead, as in a note's folders; those come last, and with
+ * `inName` one term at least has to be in the name. What `rankOf` has lower
+ * comes before all of that. At most `limit` are given. For a few thousand
+ * names; a vault's files have `createLinkSearch`.
  */
 export const createNameSearch = <Item>(
   items: readonly Item[],
@@ -31,12 +33,20 @@ export const createNameSearch = <Item>(
   {
     limit = Infinity,
     placeOf = () => "",
-  }: { readonly limit?: number; readonly placeOf?: (item: Item) => string } = {},
+    inName = false,
+    rankOf = () => 0,
+  }: {
+    readonly limit?: number;
+    readonly placeOf?: (item: Item) => string;
+    readonly inName?: boolean;
+    readonly rankOf?: (item: Item) => number;
+  } = {},
 ): NameSearch<Item> => {
   const named = items.map((item) => {
     const name = nameOf(item);
     const place = placeOf(item);
-    return { item, name, key: searchKey(name), place, placeKey: searchKey(place) };
+    const keys = { key: searchKey(name), placeKey: searchKey(place) };
+    return { item, name, place, rank: rankOf(item), ...keys };
   });
   return {
     search: (query) => {
@@ -45,14 +55,17 @@ export const createNameSearch = <Item>(
         .flatMap((each) => {
           const places = terms.map((term) => each.key.indexOf(term));
           if (!places.includes(-1)) return [{ ...each, tier: places.includes(0) ? 0 : 1 }];
+          if (inName && places.every((at) => at === -1)) return [];
           const inEither = terms.every(
             (term) => each.key.includes(term) || each.placeKey.includes(term),
           );
           return inEither ? [{ ...each, tier: 2 }] : [];
         })
         // The sort keeps the order of what is equal.
-        .toSorted((a, b) =>
-          terms.length === 0 ? 0 : a.tier - b.tier || a.name.length - b.name.length,
+        .toSorted(
+          (a, b) =>
+            a.rank - b.rank ||
+            (terms.length === 0 ? 0 : a.tier - b.tier || a.name.length - b.name.length),
         );
       return {
         // Only what is given is marked, which costs more than finding it.

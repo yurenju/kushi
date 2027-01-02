@@ -221,7 +221,7 @@ const daily = {
   }),
 };
 const day = () => page.getByRole("heading", { level: 1, name: "2026-12-23" });
-const newTask = () => page.getByRole("textbox", { name: "新增任務" });
+const newTask = () => page.getByRole("combobox", { name: "新增任務" });
 
 test("a day's note not among them is not said to be missing, nor made again, before the vault is listed", async () => {
   const path = "專案/舊的/2026-12-23.md";

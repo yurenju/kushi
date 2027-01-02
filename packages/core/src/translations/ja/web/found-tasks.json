@@ -1,0 +1,125 @@
+{
+  "label": {
+    "from": "Existing tasks",
+    "text": "既存のタスク"
+  },
+  "add": {
+    "from": "<how>Add</how> “{title}”",
+    "text": "「{title}」<how>を追加</how>"
+  },
+  "undated": {
+    "from": "No date",
+    "text": "日付なし"
+  },
+  "listed": {
+    "from": "On this list",
+    "text": "リストにあり"
+  },
+  "below": {
+    "from": {
+      "one": "{count} subtask",
+      "other": "{count} subtasks"
+    },
+    "text": {
+      "other": "サブタスク {count} 件"
+    }
+  },
+  "seeBelow": {
+    "from": "Show the subtasks of “{title}”",
+    "text": "「{title}」のサブタスクを展開"
+  },
+  "hideBelow": {
+    "from": "Hide the subtasks of “{title}”",
+    "text": "「{title}」のサブタスクを折りたたむ"
+  },
+  "seeAbove": {
+    "from": "Show “{title}”, one level up",
+    "text": "ひとつ上の「{title}」を表示"
+  },
+  "results": {
+    "from": "Search results",
+    "text": "検索結果"
+  },
+  "backToResults": {
+    "from": "Back to the search results",
+    "text": "検索結果に戻る"
+  },
+  "backTo": {
+    "from": "Back to “{title}”",
+    "text": "「{title}」に戻る"
+  },
+  "under": {
+    "from": "under “{path}”",
+    "text": "「{path}」のサブタスク"
+  },
+  "hasBelow": {
+    "from": {
+      "one": "{count} subtask, hidden",
+      "other": "{count} subtasks, hidden"
+    },
+    "text": {
+      "other": "サブタスク {count} 件、折りたたみ中"
+    }
+  },
+  "showsBelow": {
+    "from": {
+      "one": "{count} subtask, shown",
+      "other": "{count} subtasks, shown"
+    },
+    "text": {
+      "other": "サブタスク {count} 件、展開中"
+    }
+  },
+  "hintChoose": {
+    "from": "choose an existing task",
+    "text": "既存のタスクを選ぶ"
+  },
+  "hintToday": {
+    "from": "do it today",
+    "text": "今日にする"
+  },
+  "hintThisDay": {
+    "from": "do it this day",
+    "text": "この日にする"
+  },
+  "hintGoTo": {
+    "from": "go to it on the list",
+    "text": "リストのタスクへ移動"
+  },
+  "hintSeeBelow": {
+    "from": "show subtasks",
+    "text": "サブタスクを展開"
+  },
+  "hintHideBelow": {
+    "from": "hide subtasks",
+    "text": "折りたたむ"
+  },
+  "hintToParent": {
+    "from": "to its parent",
+    "text": "親タスクへ"
+  },
+  "hintSeeAbove": {
+    "from": "one level up",
+    "text": "ひとつ上を表示"
+  },
+  "hintBack": {
+    "from": "back to the results",
+    "text": "検索結果に戻る"
+  },
+  "plannedToday": {
+    "from": "“{title}” is now on today’s list",
+    "text": "「{title}」を今日にしました"
+  },
+  "plannedTodayFrom": {
+    "from": "“{title}” is now on today’s list. It was on {before}",
+    "text": "「{title}」を今日にしました。元の日付は {before} です"
+  },
+  "plannedOn": {
+    "from": "“{title}” is now on {day}",
+    "text": "「{title}」を {day} にしました"
+  },
+  "plannedOnFrom": {
+    "from": "“{title}” is now on {day}. It was on {before}",
+    "text": "「{title}」を {day} にしました。元の日付は {before} です"
+  }
+}

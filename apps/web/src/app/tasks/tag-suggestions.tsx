@@ -19,6 +19,7 @@ import {
   writtenTag,
 } from "@kushi/core/core/tasks/index.ts";
 import { isCompositionEvent } from "../../editor/view/index.ts";
+import { onPlaceChange, placeBeside } from "../shell/beside-box.ts";
 import { MOST_TAGS, TagList, tagOptionId } from "./tag-list.tsx";
 import { useTasks } from "./task-store.ts";
 import "../styles/task-tags.css";
@@ -147,24 +148,6 @@ const characterIn = (
     : { x, top: character.top + down, bottom: character.bottom + down };
 };
 
-/** Puts `list` under the character at `index` of `box`, or over it where there is more room, within what the keyboard leaves. */
-const placeAt = (list: HTMLElement, box: TitleBoxElement, index: number) => {
-  const { x, top, bottom } = characterIn(box, index);
-  const viewport = window.visualViewport;
-  const start = viewport?.offsetTop ?? 0;
-  const end = start + (viewport?.height ?? document.documentElement.clientHeight);
-  const gap = Number.parseFloat(getComputedStyle(list).getPropertyValue("--gap")) || 0;
-  const [over, under] = [top - start - 2 * gap, end - bottom - 2 * gap];
-  list.style.maxBlockSize = "";
-  const height = list.offsetHeight;
-  const isUnder = height <= under || under >= over;
-  const most = Math.max(0, isUnder ? under : over);
-  list.style.maxBlockSize = `${most}px`;
-  const room = document.documentElement.clientWidth - list.offsetWidth - gap;
-  list.style.insetInlineStart = `${Math.max(gap, Math.min(x, room))}px`;
-  list.style.insetBlockStart = `${isUnder ? bottom + gap : top - gap - Math.min(height, most)}px`;
-};
-
 /** The list itself, over the page, where its tag is typed. */
 const Suggestions = (props: {
   readonly box: RefObject<TitleBoxElement | null>;
@@ -180,21 +163,12 @@ const Suggestions = (props: {
   // Each time: as many are listed as match, and what is typed may be on another line.
   useLayoutEffect(() => {
     const place = () => {
-      if (list.current !== null && box.current !== null) placeAt(list.current, box.current, at);
+      if (list.current !== null && box.current !== null) {
+        placeBeside(list.current, characterIn(box.current, at));
+      }
     };
     place();
-    const viewport = window.visualViewport;
-    const onScroll = ({ target }: Event) => {
-      if (target !== list.current) place();
-    };
-    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    viewport?.addEventListener("resize", place);
-    viewport?.addEventListener("scroll", place);
-    return () => {
-      document.removeEventListener("scroll", onScroll, { capture: true });
-      viewport?.removeEventListener("resize", place);
-      viewport?.removeEventListener("scroll", place);
-    };
+    return onPlaceChange(list.current, place);
   });
   useLayoutEffect(() => {
     document.getElementById(props.chosenId)?.scrollIntoView({ block: "nearest" });
@@ -227,13 +201,17 @@ export const useTagSuggestions = (
   readonly boxProps: AriaAttributes;
   readonly onKey: (event: KeyboardEvent) => boolean;
   readonly list: ReactNode;
+  /** Whether it is a tag that is typed now, its list out of sight or not: no other comes in its place. */
+  readonly isAtTag: boolean;
 } => {
   const { file } = useTasks();
   const { typed, close } = useTypedTag(box);
   const id = useId();
-  const open = typed !== undefined && !typed.closed && !typed.composing;
-  const used = useMemo(() => (open ? usedTags(file) : []), [open, file]);
-  const tags = open ? completionsOf(used, typed.typed) : [];
+  const isTyping = typed !== undefined && !typed.closed;
+  const open = isTyping && !typed.composing;
+  const used = useMemo(() => (isTyping ? usedTags(file) : []), [isTyping, file]);
+  const tags = isTyping ? completionsOf(used, typed.typed) : [];
+  const isAtTag = typed !== undefined && (typed.closed || tags.length > 0);
   /** The one chosen of those listed for `of`: for anything else typed, the first. */
   const [choice, setChoice] = useState({ of: "", index: 0 });
   const of = open ? `${typed.from}#${typed.typed}` : "";
@@ -241,7 +219,7 @@ export const useTagSuggestions = (
   const chosen = choice.of === of && choice.index < count ? choice.index : 0;
 
   if (!open || count === 0) {
-    return { boxProps: { "aria-autocomplete": "list" }, onKey: () => false, list: null };
+    return { boxProps: { "aria-autocomplete": "list" }, onKey: () => false, list: null, isAtTag };
   }
 
   const put = (tag: Tag | undefined) => {
@@ -282,5 +260,6 @@ export const useTagSuggestions = (
         <TagList id={id} tags={tags} chosen={chosen} onChoose={({ tag }) => put(tag)} />
       </Suggestions>
     ),
+    isAtTag,
   };
 };

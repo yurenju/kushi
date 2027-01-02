@@ -1,7 +1,8 @@
 // What deleting an image from a note (刪除圖片) comes to where something is in
 // its way: the file never goes before nothing can need it, and what is undone
 // halfway is undone whole. What the person sees of it in a browser is in
-// ../delete-image.test.tsx.
+// ../delete-image.test.tsx. Not in Node only because what it is made with (the
+// open notes, the listing, the notices) is the app's.
 import { describe, expect, test } from "vitest";
 import { createAutosaveGroup } from "@kushi/core/core/saving/index.ts";
 import { createManualClock } from "@kushi/core/core/saving/manual-clock.ts";
@@ -15,7 +16,7 @@ import type { Settled } from "../../adapters/remote-vault.ts";
 import { createNotices } from "../notice/notices.ts";
 import { createTaskStore } from "../tasks/task-store.ts";
 import { createMoves } from "./moves.ts";
-import { removeImage, type RemovingIn } from "./removing-image.ts";
+import { deleteImage, type DeletingIn } from "./deleting-image.ts";
 import { createVaultListing } from "./vault-listing.ts";
 
 const NOTE = notePath("旅行.md");
@@ -38,12 +39,19 @@ const setUp = async (
     files: { [NOTE]: TEXT, [PHOTO]: "圖", ...options.files },
   });
   let online = true;
+  let reading = async (): Promise<void> => undefined;
+  const readNote: typeof memory.readNote = async (path) => {
+    const read = await memory.readNote(path);
+    await reading();
+    return read;
+  };
   const { settle } = options;
   const vault =
     settle === undefined
-      ? memory
+      ? { ...memory, readNote }
       : {
           ...memory,
+          readNote,
           remote: {
             online: () => online,
             pending: () => 0,
@@ -74,7 +82,7 @@ const setUp = async (
     await saving();
   };
   const histories = createKeptHistories();
-  const parts: RemovingIn = {
+  const parts: DeletingIn = {
     vault,
     autosaves: { flush: save },
     openNotes: {
@@ -116,6 +124,7 @@ const setUp = async (
     },
     moves: createMoves(),
     notices,
+    clock,
     recorder: createMemoryRecorder(),
   };
   const drawn = {
@@ -130,7 +139,7 @@ const setUp = async (
     content,
     view,
     remove: (withFile = true) =>
-      removeImage(
+      deleteImage(
         parts,
         {
           note: NOTE,
@@ -146,7 +155,7 @@ const setUp = async (
       content: others,
       view: others.show(drawn),
       remove: () =>
-        removeImage(
+        deleteImage(
           parts,
           {
             note: OTHER,
@@ -188,6 +197,12 @@ const setUp = async (
     },
     comeBack: () => {
       online = true;
+    },
+    onRead: (wait: typeof reading) => {
+      reading = wait;
+    },
+    reopen: () => {
+      isOpen = true;
     },
     close: async () => {
       await save();
@@ -304,6 +319,17 @@ describe("the note closed meanwhile", () => {
     expect(app.hasFile()).toBe(true);
   });
 
+  test("opened again as its file is read: the image is back where it is drawn", async () => {
+    const app = await setUp();
+    await app.remove();
+    await app.close();
+    app.onRead(async () => app.reopen());
+    app.press("復原");
+    await expect.poll(app.said).toEqual([["已還原「河邊.jpg」。"]]);
+    expect(app.content.text()).toBe(TEXT);
+    expect(app.memory.textOf(NOTE)).toBe(TEXT);
+  });
+
   test("gone by then: the file is back, and the notice says what is not", async () => {
     const app = await setUp();
     await app.remove();
@@ -360,6 +386,21 @@ describe("an image that two notes have, deleted from both", () => {
     expect(app.other.view.undo()).toBeDefined();
     expect(app.other.content.text()).toBe("![[河邊.jpg]]");
     expect(app.hasFile()).toBe(true);
+  });
+
+  test("back in the first as the file goes, it waits for the file to be back", async () => {
+    const app = await setUp({ files: { [OTHER]: "![[河邊.jpg]]" } });
+    await app.remove();
+    const undone: unknown[] = [];
+    app.onBefore(async (what) => {
+      if (what === "trash") undone.push(app.view.undo());
+      undone.push(app.content.text());
+    });
+    await app.other.remove();
+    await expect.poll(app.content.text).toBe(TEXT);
+    expect(undone).toEqual([undefined, "一\n二", "一\n二"]);
+    expect(app.hasFile()).toBe(true);
+    expect(app.other.content.text()).toBe("");
   });
 
   test("back in the second, and then in the first, at once", async () => {

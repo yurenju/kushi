@@ -34,8 +34,10 @@ const sourceOf = (note: NoteText, line: number, { from, to }: Embed): string =>
 const hasUnder = (note: NoteText, line: number): boolean => {
   if (line + 1 >= lineCount(note)) return false;
   const here = outlineAt(note, line);
-  const next = outlineAt(note, line + 1);
   if (here.kind !== "item") return false;
+  let below = line + 1;
+  while (below + 1 < lineCount(note) && lineText(note, below).trim() === "") below += 1;
+  const next = outlineAt(note, below);
   return next.kind === "item" ? next.level > here.level : next.kind === "continuation";
 };
 

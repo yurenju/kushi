@@ -1,6 +1,6 @@
 // Deleting an image from a note (刪除圖片…) on a computer: the menu, what the
 // dialog says, what becomes of the image and its file, and bringing both
-// back. What stops it halfway is in vault/removing-image.test.ts, a folder
+// back. What stops it halfway is in vault/deleting-image.test.ts, a folder
 // synced with a server in local-copy.test.tsx, and the phone in
 // enlarged-image.test.tsx.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";

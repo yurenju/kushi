@@ -1,13 +1,13 @@
 // An image of a note being read on a phone, tapped: over the whole screen
 // (放大), zoomed with two fingers, closed, and deleted from there (刪除圖片).
 // What deleting does is in delete-image.test.tsx; how far it zooms in
-// vault/image-zoom.test.ts.
+// core/phone in @kushi/core.
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMemoryVault } from "@kushi/core/core/vault/memory-vault.ts";
 import { panic } from "@kushi/core/lib/result/index.ts";
 import { inChromium, mouse } from "../editor/view/testing.ts";
-import { drawnIn, GREEN, noticesShown, RED } from "./note-images-testing.ts";
+import { drawnIn, GREEN, imageFile, noticesShown, pasteFiles, RED } from "./note-images-testing.ts";
 import { choosePointing } from "./shell/touch-screen.ts";
 import { openAppOn } from "./tasks/testing.ts";
 import {
@@ -38,15 +38,15 @@ const lines = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => `第${from + index}行`).join("\n\n");
 const LONG = `${lines(1, 30)}\n\n![[河邊.png]]\n\n${lines(31, 60)}\n`;
 
+const vaultWith = (text: string) =>
+  createMemoryVault({
+    name: "筆記庫",
+    files: { "旅行.md": text, "河邊.png": RED, "嵌入.md": "![[山.png]]", "山.png": GREEN },
+  });
+
 /** Opens `text` as a note, its `images` drawn. */
 const open = async (text = "一\n![[河邊.png]]\n二\n", images = 1) => {
-  const app = await openAppOn(
-    createMemoryVault({
-      name: "筆記庫",
-      files: { "旅行.md": text, "河邊.png": RED, "嵌入.md": "![[山.png]]", "山.png": GREEN },
-    }),
-    "/n/旅行.md",
-  );
+  const app = await openAppOn(vaultWith(text), "/n/旅行.md");
   await expect.poll(() => drawnIn()).toHaveLength(images);
   return app;
 };
@@ -88,7 +88,7 @@ test("tapped, it is over the whole screen, all of it, with its name", async () =
 
 describe("closed, the note is where it was", () => {
   test.each([
-    ["by its button", () => tap(button("關閉").element())],
+    ["by its button", () => userEvent.click(button("關閉"))],
     ["by the system's back", async ({ router }: App) => router.history.back()],
   ])("%s", async (_, close) => {
     const app = await open(LONG);
@@ -105,6 +105,62 @@ describe("closed, the note is where it was", () => {
     expect(window.scrollY).toBe(scrollY);
     expect(addressOf(app.router)).toBe("/n/旅行.md");
   });
+});
+
+test("deleted, the note is where it was", async () => {
+  await open(LONG);
+  line("第25行")?.scrollIntoView({ block: "start", behavior: "instant" });
+  await settle();
+  const { scrollY } = window;
+  await tapImage();
+  await userEvent.click(button("刪除圖片"));
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "刪除", exact: true });
+  await expect.element(confirm).toBeEnabled();
+  await userEvent.click(confirm);
+  await expect.poll(() => drawnIn()).toHaveLength(0);
+  await settle();
+  expect(window.scrollY).toBe(scrollY);
+});
+
+test("with the phone turned, it is there, and the system's back closes it alone", async () => {
+  const { router } = await open();
+  await tapImage();
+  await expect.element(enlarged()).toBeVisible();
+  await showOnPhone(844, 390);
+  await settle();
+  await expect.element(enlarged()).toBeVisible();
+  expect(picture().getBoundingClientRect().height).toBeLessThan(390);
+  router.history.back();
+  await expect.element(enlarged()).not.toBeInTheDocument();
+  expect(addressOf(router)).toBe("/n/旅行.md");
+});
+
+test("one still being stored can be deleted once it is there", async () => {
+  const vault = vaultWith("一\n");
+  let store: () => void = () => undefined;
+  const stored = new Promise<void>((resolve) => {
+    store = resolve;
+  });
+  await openAppOn(
+    {
+      ...vault,
+      createFile: async (path, bytes) => {
+        await stored;
+        return vault.createFile(path, bytes);
+      },
+    },
+    "/n/旅行.md",
+  );
+  await beginWriting();
+  pasteFiles([imageFile("橋.png")]);
+  await expect.poll(() => drawnIn()).toHaveLength(1);
+  await mouse.move(200, 500);
+  await mouse.move(210, 510);
+  await userEvent.click(button("完成"));
+  await tapImage();
+  await expect.element(button("圖片還在存進筆記庫")).toBeDisabled();
+  store();
+  await expect.element(button("刪除圖片")).toBeEnabled();
 });
 
 test("deleted from there after it is asked, the note is back, and 復原 brings the image back", async () => {
@@ -161,12 +217,14 @@ describe("not enlarged", () => {
     await tapImage();
     await settle();
     const figures = [...document.querySelectorAll(".kushi-figure")];
+    const wasAway = isBarAway();
     await tap(figures.find((each) => each.textContent?.includes("沒有.png")));
     await settle();
+    expect(isBarAway()).toBe(wasAway);
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
-  test("with a mouse, where there is a menu", async () => {
+  test("with a mouse", async () => {
     choosePointing("mouse");
     await open();
     await tapImage();

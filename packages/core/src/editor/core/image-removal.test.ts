@@ -45,6 +45,8 @@ describe("an image taken out of a note", () => {
     ["all of an item", "- 甲\n- ![[a.png]]\n- 乙", "- 甲\n- 乙"],
     ["an item with others under it", "- ![[a.png]]\n  - 乙", "- \n  - 乙"],
     ["an item with text under it", "- ![[a.png]]\n  乙", "- \n  乙"],
+    ["an item with text under it after a blank line", "- ![[a.png]]\n\n  乙", "- \n\n  乙"],
+    ["an item, a blank line after it", "- ![[a.png]]\n\n乙", "\n乙"],
     ["all of a task", "- [ ] ![[a.png]]\n- 乙", "- [ ] \n- 乙"],
     ["in a quote", "> 甲\n> ![[a.png]]\n> 乙", "> 甲\n> 乙"],
     ["in a list in a quote", "> - 甲\n>   ![[a.png]]", "> - 甲"],

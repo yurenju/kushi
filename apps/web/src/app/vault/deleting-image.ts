@@ -6,6 +6,8 @@
  * from the notice or with Ctrl+Z in the note, goes the other way round: the
  * file comes back first, then the image in the note.
  */
+import { useRouteContext } from "@tanstack/react-router";
+import type { Clock } from "@kushi/core/core/saving/index.ts";
 import {
   type AlreadyExists,
   type GoneFromTrash,
@@ -32,7 +34,7 @@ import type { LeftNotes } from "./left-notes.ts";
 import { isBeingMoved, type Moves, useMoves } from "./moves.ts";
 import type { OpenNote, OpenNotes } from "./open-notes.ts";
 import { useRecorder } from "./recording.ts";
-import { removingImageMessages } from "./removing-image.messages.ts";
+import { deletingImageMessages } from "./deleting-image.messages.ts";
 import { remoteViewOf, showRenamingOff, whyRenamingOff } from "./remote-status.ts";
 import { type Saving, useSaving } from "./saving-context.ts";
 import { findStillUsing } from "./still-using.ts";
@@ -52,7 +54,7 @@ export type ImageInNote = {
 };
 
 /** What deleting one works with. */
-export type RemovingIn = {
+export type DeletingIn = {
   readonly vault: Vault;
   readonly autosaves: Pick<Saving["autosaves"], "flush">;
   readonly openNotes: Pick<OpenNotes, "canvasAt" | "unwrittenText" | "hasUnwritten"> & {
@@ -68,6 +70,7 @@ export type RemovingIn = {
   readonly trash: Pick<Trash, "putFileAt">;
   readonly moves: Pick<Moves, "follow">;
   readonly notices: Notices;
+  readonly clock: Pick<Clock, "now">;
   readonly recorder: ReturnType<typeof useRecorder>;
 };
 
@@ -75,11 +78,11 @@ export type RemovingIn = {
 type Kept = "used" | "offline" | "notSaved" | "notOnServer" | "notTrashed";
 
 const WHY_KEPT = {
-  used: removingImageMessages.whyUsed,
-  offline: removingImageMessages.whyOffline,
-  notSaved: removingImageMessages.whyNotSaved,
-  notOnServer: removingImageMessages.whyNotOnServer,
-  notTrashed: removingImageMessages.whyNotTrashed,
+  used: deletingImageMessages.whyUsed,
+  offline: deletingImageMessages.whyOffline,
+  notSaved: deletingImageMessages.whyNotSaved,
+  notOnServer: deletingImageMessages.whyNotOnServer,
+  notTrashed: deletingImageMessages.whyNotTrashed,
 } as const satisfies Record<Kept, Message>;
 
 /** A file in the trash, for as long as it is. */
@@ -90,6 +93,12 @@ type Away = InTrash & { isBack: boolean };
  * of each vault by their paths: the image may be back in any note it was in.
  */
 const awayIn = new WeakMap<Vault, Map<NotePath, Away>>();
+
+/** The files on their way there, or looked at for that: no note is to show one again meanwhile. */
+const leavingIn = new WeakMap<Vault, Set<NotePath>>();
+
+/** How many images were deleted: each has a notice of its own. */
+let count = 0;
 
 /** Where the image is by now. */
 type State =
@@ -113,10 +122,10 @@ const whyNotBack = (
   error: GoneFromTrash | AlreadyExists | ReadVersionError,
 ): { readonly why: Message; readonly again: boolean } =>
   match(error, {
-    GoneFromTrash: () => ({ why: removingImageMessages.whyNotInTrash, again: false }),
-    AlreadyExists: () => ({ why: removingImageMessages.whyTaken, again: true }),
-    FileNotFound: () => ({ why: removingImageMessages.whyNotPutBack, again: true }),
-    VaultAccessFailed: () => ({ why: removingImageMessages.whyNotPutBack, again: true }),
+    GoneFromTrash: () => ({ why: deletingImageMessages.whyNotInTrash, again: false }),
+    AlreadyExists: () => ({ why: deletingImageMessages.whyTaken, again: true }),
+    FileNotFound: () => ({ why: deletingImageMessages.whyNotPutBack, again: true }),
+    VaultAccessFailed: () => ({ why: deletingImageMessages.whyNotPutBack, again: true }),
   });
 
 /** What came of taking a file to the trash; "calledOff" when the image is to be back before it went. */
@@ -124,7 +133,7 @@ type PutAway = InTrash | Kept | "calledOff";
 
 /** Takes the file at `path` to the trash, `note` having its image no more, unless anything may use it: then why it stays. */
 const putAway = async (
-  { vault, autosaves, openNotes, listing, tasks, trash, recorder }: RemovingIn,
+  { vault, autosaves, openNotes, listing, tasks, trash, recorder }: DeletingIn,
   path: NotePath,
   note: () => NotePath,
   isCalledOff: () => boolean,
@@ -170,19 +179,22 @@ const putAway = async (
  * to the trash if nothing else uses it. Resolves once that is over; the image
  * is out of the note before that, as soon as no word is composed there.
  */
-export const removeImage = async (
-  parts: RemovingIn,
+export const deleteImage = async (
+  parts: DeletingIn,
   { note, asked, place, name, file }: ImageInNote,
   withFile: boolean,
 ): Promise<void> => {
-  const { vault, autosaves, openNotes, histories, listing, moves, notices } = parts;
-  const key = `removed-image:${note}:${file ?? name}`;
+  const { vault, autosaves, openNotes, histories, listing, moves, notices, clock } = parts;
+  count += 1;
+  const key = `deleted-image:${count}`;
   const noteNow = moves.follow(note);
   /** Where the file is, or was before it went to the trash. */
   let fileNow = moves.follow(file ?? note);
   let state: State = { _tag: "Back" };
   const away = awayIn.get(vault) ?? new Map<NotePath, Away>();
   awayIn.set(vault, away);
+  const leaving = leavingIn.get(vault) ?? new Set<NotePath>();
+  leavingIn.set(vault, leaving);
 
   /** The file, if it is in the trash, whichever note it went from, with the image out of this one as `out` says. */
   const awayNow = (out: State): Away | undefined => {
@@ -201,7 +213,7 @@ export const removeImage = async (
         case "Out":
         case "InTrash":
         case "GaveUp":
-          if (awayNow(state) === undefined) {
+          if (awayNow(state) === undefined && !(file !== undefined && leaving.has(fileNow()))) {
             state = { _tag: "Back" };
             notices.dismiss(key);
             return "now";
@@ -224,19 +236,22 @@ export const removeImage = async (
   };
   const removed = openNotes.get(noteNow())?.removeImage(asked, place, step);
   if (removed === undefined) {
-    notices.show({ key, tone: "info", text: t(removingImageMessages.notFound, { name }) });
+    notices.show({ key, tone: "info", text: t(deletingImageMessages.notFound, { name }) });
     return;
   }
 
   /** Puts the image back in the note, its file being there; whether that could be. */
   const putInNote = async (): Promise<boolean> => {
+    const putInEditor = (open: { readonly putImageBack: OpenNote["putImageBack"] }) => {
+      open.putImageBack(step, removed);
+      // From here on it can be taken out again.
+      state = { _tag: "Back" };
+    };
     await openNotes.get(noteNow())?.composed();
     const path = noteNow();
     const open = openNotes.get(path);
     if (open !== undefined) {
-      open.putImageBack(step, removed);
-      // From here on it can be taken out again.
-      state = { _tag: "Back" };
+      putInEditor(open);
       await autosaves.flush();
       return true;
     }
@@ -246,21 +261,34 @@ export const removeImage = async (
     const written = await retryingChangedOutside(WRITE_TRIES, () =>
       gen(async function* () {
         const { text, version } = yield* await vault.readNote(path);
+        // Opened meanwhile.
+        const now = openNotes.get(path);
+        if (now !== undefined) {
+          await now.composed();
+          putInEditor(now);
+          return undefined;
+        }
         const back = histories.putImageBack(path, text, step, removed);
-        yield* await vault.writeNote(path, back.text, version);
+        const wrote = yield* await vault.writeNote(path, back.text, version);
         back.written();
+        return wrote;
       }),
     );
-    return written._tag === "Ok";
+    if (written._tag === "Err") return false;
+    // Not every vault says when it wrote it.
+    const { value } = written;
+    if (value === undefined) await autosaves.flush();
+    else listing.written(path, value.modifiedAt ?? clock.now().getTime(), value);
+    return true;
   };
 
   /** Has the file out of the trash and back where it was; else why not, and whether trying again may help. */
   const restore = async (trashed: Away) => {
     const path = fileNow();
     const off = whyRenamingOff(remoteViewOf(vault), path);
-    if (off === "offline") return { why: removingImageMessages.whyNotRestoredOffline, again: true };
+    if (off === "offline") return { why: deletingImageMessages.whyNotRestoredOffline, again: true };
     if (off === "firstSync") {
-      return { why: removingImageMessages.whyNotRestoredFirstSync, again: true };
+      return { why: deletingImageMessages.whyNotRestoredFirstSync, again: true };
     }
     const restored = await trashed.restore();
     if (restored._tag === "Err") return whyNotBack(restored.error);
@@ -281,7 +309,7 @@ export const removeImage = async (
       showClosableWarning(
         notices,
         key,
-        sentences(t(removingImageMessages.notRestored, { name }), t(failed.why)),
+        sentences(t(deletingImageMessages.notRestored, { name }), t(failed.why)),
         failed.again ? [{ label: t(commonMessages.tryAgain), run: bringBack }] : [],
       );
       return;
@@ -291,11 +319,11 @@ export const removeImage = async (
     if (isBack && isOutAgain()) return;
     state = { _tag: "Back" };
     if (isBack) {
-      notices.show({ key, tone: "info", text: t(removingImageMessages.restored, { name }) });
+      notices.show({ key, tone: "info", text: t(deletingImageMessages.restored, { name }) });
       return;
     }
-    const where = file === undefined ? undefined : t(removingImageMessages.fileIsThere);
-    const text = sentences(t(removingImageMessages.notPutBack, { name }), where);
+    const where = file === undefined ? undefined : t(deletingImageMessages.fileIsThere);
+    const text = sentences(t(deletingImageMessages.notPutBack, { name }), where);
     showClosableWarning(notices, key, text);
   };
 
@@ -305,7 +333,7 @@ export const removeImage = async (
     const before = state;
     state = { _tag: "ComingBack" };
     // In place of the notice there was: its button would ask for this again.
-    const text = t(removingImageMessages.restoring, { name });
+    const text = t(deletingImageMessages.restoring, { name });
     notices.show({ key, tone: "info", text, stays: true });
     // Else what takes the file away sees to it.
     if (before._tag === "Going") return;
@@ -317,21 +345,23 @@ export const removeImage = async (
       key,
       tone: "info",
       text: sentences(t(message, { name }), why && t(why)),
-      actions: [{ label: t(removingImageMessages.undo), run: bringBack }],
+      actions: [{ label: t(deletingImageMessages.undo), run: bringBack }],
     });
 
   /** The image is out of the note, now or made so again. */
   const wasTakenOut = async () => {
     if (file === undefined || !withFile) {
       state = { _tag: "Out" };
-      say(removingImageMessages.removed);
+      say(deletingImageMessages.removed);
       return;
     }
     state = { _tag: "Going" };
     await inTurn(vault, async () => {
       const isCalledOff = () => state._tag !== "Going";
       const path = fileNow();
+      leaving.add(path);
       const put = await putAway(parts, path, noteNow, isCalledOff);
+      leaving.delete(path);
       const trashed = typeof put === "string" ? undefined : { ...put, isBack: false };
       if (trashed !== undefined) away.set(path, trashed);
       if (isCalledOff()) {
@@ -339,16 +369,16 @@ export const removeImage = async (
         return;
       }
       state = trashed === undefined ? { _tag: "Out" } : { _tag: "InTrash", away: trashed };
-      if (typeof put !== "string") say(removingImageMessages.deleted);
-      else say(removingImageMessages.removed, put === "calledOff" ? undefined : WHY_KEPT[put]);
+      if (typeof put !== "string") say(deletingImageMessages.deleted);
+      else say(deletingImageMessages.removed, put === "calledOff" ? undefined : WHY_KEPT[put]);
     });
     await listing.list("own");
   };
   await wasTakenOut();
 };
 
-/** Deletes an image from a note of the open vault (`removeImage`). */
-export const useRemoveImage = (): ((image: ImageInNote, withFile: boolean) => Promise<void>) => {
+/** Deletes an image from a note of the open vault (`deleteImage`). */
+export const useDeleteImage = (): ((image: ImageInNote, withFile: boolean) => Promise<void>) => {
   const vault = useVault();
   const { autosaves, openNotes, leftNotes } = useSaving();
   const listing = useVaultListing();
@@ -357,6 +387,7 @@ export const useRemoveImage = (): ((image: ImageInNote, withFile: boolean) => Pr
   const moves = useMoves();
   const notices = useNotices();
   const recorder = useRecorder();
+  const { clock } = useRouteContext({ from: "__root__" });
   return async (image, withFile) => {
     if (image.file !== undefined && isBeingMoved(moves.underWay(), image.file)) {
       showRenamingOff(notices, "underWay");
@@ -364,6 +395,6 @@ export const useRemoveImage = (): ((image: ImageInNote, withFile: boolean) => Pr
     }
     const { histories } = leftNotes;
     const parts = { vault, autosaves, openNotes, histories, listing, tasks, trash, moves, notices };
-    await removeImage({ ...parts, recorder }, image, withFile);
+    await deleteImage({ ...parts, clock, recorder }, image, withFile);
   };
 };

@@ -13,9 +13,9 @@ import {
 import { ConvertDialog } from "./convert-dialog.tsx";
 import { convertingMessages } from "./converting.messages.ts";
 import { entryMenuMessages } from "./entry-menu.messages.ts";
-import { type ImageFound, useImageAt, useImageRemoval } from "./image-removal.tsx";
+import { type ImageFound, useImageAt, useImageDeletion } from "./image-deletion.tsx";
 import { type RenamingOffNow, useWhyRenamingOff } from "./remote-status.ts";
-import { removingImageMessages } from "./removing-image.messages.ts";
+import { deletingImageMessages } from "./deleting-image.messages.ts";
 import { useToWebp } from "./to-webp.ts";
 
 const OFF = {
@@ -46,7 +46,7 @@ export const useNoteImageMenu = (
   const onRelease = useMenuOnRelease();
   const [menu, setMenu] = useState<(MenuPoint & { readonly found: ImageFound }) | undefined>();
   const [converting, setConverting] = useState<NotePath | undefined>();
-  const removal = useImageRemoval(refocus);
+  const removal = useImageDeletion(refocus);
 
   const groupsFor = ({ image, shown, isComing }: ImageFound): readonly MenuGroup[] => {
     const { file } = image;
@@ -72,10 +72,10 @@ export const useNoteImageMenu = (
         : [],
       [
         {
-          label: t(removingImageMessages.item),
+          label: t(deletingImageMessages.item),
           danger: true,
           off: isComing
-            ? t(removingImageMessages.stillStoring)
+            ? t(deletingImageMessages.stillStoring)
             : off === "underWay"
               ? t(entryMenuMessages.underWay)
               : undefined,
@@ -101,7 +101,7 @@ export const useNoteImageMenu = (
       <>
         <PointMenu
           at={menu}
-          label={t(removingImageMessages.menu)}
+          label={t(deletingImageMessages.menu)}
           groups={menu === undefined ? [] : groupsFor(menu.found)}
           onClose={() => {
             setMenu(undefined);

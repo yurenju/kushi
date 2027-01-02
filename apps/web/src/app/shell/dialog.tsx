@@ -5,16 +5,17 @@ import { useBackCloses } from "./back-closes.ts";
  * A `<dialog>` shown modal as it mounts (Dialog in docs/design-system.md):
  * put `dialog` on it. `end` closes it and runs `then`, once: closing fires
  * `close`, which may end it too. In the phone
- * layout the system's back closes it too.
+ * layout the system's back closes it too, and with `backClosesAlways` in
+ * any: over the whole screen of a phone, which may be turned.
  */
-export const useModalDialog = () => {
+export const useModalDialog = ({ backClosesAlways = false } = {}) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const ended = useRef(false);
 
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  useBackCloses(() => dialog.current?.close());
+  useBackCloses(() => dialog.current?.close(), true, false, backClosesAlways);
 
   const end = (then: () => void) => {
     if (ended.current) return;

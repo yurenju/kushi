@@ -33,7 +33,6 @@ export {
 export { boundaries } from "./graphemes.ts";
 export {
   type EmbedPlace,
-  exactChange,
   imageEmbedsOn,
   type RemovedImage,
   withoutImage,

@@ -8,18 +8,18 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { heldAlong, holdOf, WHOLE, type Zoom } from "@kushi/core/core/phone/index.ts";
 import type { NotePath } from "@kushi/core/core/vault/index.ts";
-import { TAP_MS } from "../../editor/view/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { commonMessages } from "../common.messages.ts";
 import { CloseIcon } from "../icons.tsx";
 import { DeleteIcon } from "../menu-icons.tsx";
 import { useModalDialog } from "../shell/dialog.tsx";
+import { tapsOn } from "../shell/reading.ts";
 import { useImageStore } from "./image-store.ts";
-import { useImageAt, useImageRemoval } from "./image-removal.tsx";
-import { heldAlong, holdOf, WHOLE } from "./image-zoom.ts";
-import { removingImageMessages } from "./removing-image.messages.ts";
-import type { ImageInNote } from "./removing-image.ts";
+import { useImageAt, useImageDeletion } from "./image-deletion.tsx";
+import { deletingImageMessages } from "./deleting-image.messages.ts";
+import type { ImageInNote } from "./deleting-image.ts";
 import { useVaultListing } from "./vault-listing.ts";
 
 type Enlarged = { readonly image: ImageInNote; readonly element: HTMLImageElement };
@@ -38,7 +38,7 @@ const Zoomable = ({
   /** Where each finger on it is. */
   const fingers = useRef(new Map<number, { readonly x: number; readonly y: number }>());
 
-  const show = (now: typeof WHOLE) => {
+  const show = (now: Zoom) => {
     zoom.current = now;
     if (shown.current === null) return;
     shown.current.style.transform = `translate(${now.x}px, ${now.y}px) scale(${now.scale})`;
@@ -93,29 +93,32 @@ const Zoomable = ({
   );
 };
 
-/** Whether the image at `path` is still being stored: the listing tells once it is there. */
+/** Whether the image at `path` is still being stored: it is not once the listing has it. */
 const useIsComing = (path: NotePath | undefined): boolean => {
   const images = useImageStore();
-  const { subscribeNoteListFiles } = useVaultListing();
+  const listing = useVaultListing();
   return useSyncExternalStore(
-    subscribeNoteListFiles,
-    () => path !== undefined && images.coming().includes(path),
+    listing.subscribeNoteListFiles,
+    () =>
+      path !== undefined &&
+      images.coming().includes(path) &&
+      listing.noteListFiles()?.some((each) => each.path === path) !== true,
   );
 };
 
 const EnlargedImage = (props: { readonly enlarged: Enlarged; readonly onClose: () => void }) => {
   const { enlarged, onClose } = props;
   const { image, element } = enlarged;
-  const { dialog, end } = useModalDialog();
+  const { dialog, end } = useModalDialog({ backClosesAlways: true });
   const isComing = useIsComing(image.file);
-  const removal = useImageRemoval((isRemoved) => {
+  const removal = useImageDeletion((isRemoved) => {
     if (isRemoved) end(onClose);
   });
   return (
     <dialog
       ref={dialog}
       className="enlarged-image"
-      aria-label={t(removingImageMessages.enlarged, { name: image.name })}
+      aria-label={t(deletingImageMessages.enlarged, { name: image.name })}
       onClose={(event) => {
         // Not that of the dialog in it, which React tells of here too.
         if (event.target === event.currentTarget) end(onClose);
@@ -141,7 +144,7 @@ const EnlargedImage = (props: { readonly enlarged: Enlarged; readonly onClose: (
           onClick={() => removal.ask(image)}
         >
           <DeleteIcon />
-          {t(isComing ? removingImageMessages.stillStoring : removingImageMessages.button)}
+          {t(isComing ? deletingImageMessages.stillStoring : deletingImageMessages.button)}
         </button>
       </div>
       {removal.dialog}
@@ -165,30 +168,23 @@ export const useEnlargedImage = (
     if (host === null || !(event.target instanceof Element)) return;
     const found = imageAt(host, event.target);
     const element = found?.shown.element;
-    if (found === undefined || element === undefined) return;
+    if (found === undefined) return;
     // The bars stay as they are (`useTaps`).
     event.stopPropagation();
+    if (element === undefined) return;
+    // Closed, the focus would be back in the text, which scrolls to its caret.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setEnlarged({ image: found.image, element });
   });
   useEffect(() => {
     if (host === null || !reading) return undefined;
-    let downAt = 0;
-    /** The tap is for ending a selection. */
-    let wasSelecting = false;
-    const isSelecting = () => document.getSelection()?.isCollapsed === false;
-    const onPointerDown = (event: Event) => {
-      downAt = event.timeStamp;
-      wasSelecting = isSelecting();
-    };
+    const taps = tapsOn(host);
     const onClick = (event: MouseEvent) => {
-      // After a long press the system's menu was there.
-      if (event.button !== 0 || event.timeStamp - downAt >= TAP_MS) return;
-      if (!wasSelecting && !isSelecting()) onTap(event);
+      if (event.button === 0 && taps.isTap(event) && !taps.endsSelection()) onTap(event);
     };
-    host.addEventListener("pointerdown", onPointerDown, { capture: true });
     host.addEventListener("click", onClick);
     return () => {
-      host.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      taps.stop();
       host.removeEventListener("click", onClick);
     };
   }, [host, reading]);

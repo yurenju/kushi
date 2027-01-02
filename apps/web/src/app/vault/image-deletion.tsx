@@ -23,8 +23,8 @@ import { useTrash } from "./deleting.ts";
 import { useImageStore } from "./image-store.ts";
 import { type Found, useLinkCheck } from "./link-check.ts";
 import { useRemoteStatus } from "./remote-status.ts";
-import { removingImageMessages } from "./removing-image.messages.ts";
-import { type ImageInNote, useRemoveImage } from "./removing-image.ts";
+import { deletingImageMessages } from "./deleting-image.messages.ts";
+import { type ImageInNote, useDeleteImage } from "./deleting-image.ts";
 import { useSaving } from "./saving-context.ts";
 import { useVault } from "./vault-context.ts";
 import { useVaultListing } from "./vault-listing.ts";
@@ -67,9 +67,9 @@ const questionOf = (file: NotePath): DeleteQuestion => ({
   targets: [file],
   folder: undefined,
   title: "",
-  linkedFrom: (count) => t(removingImageMessages.usedByNotes, { count }),
-  usedOnCanvases: (count) => t(removingImageMessages.usedOnCanvases, { count }),
-  usedByTasks: (_, count) => t(removingImageMessages.usedByTasks, { count }),
+  linkedFrom: (count) => t(deletingImageMessages.usedByNotes, { count }),
+  usedOnCanvases: (count) => t(deletingImageMessages.usedOnCanvases, { count }),
+  usedByTasks: (_, count) => t(deletingImageMessages.usedByTasks, { count }),
   published: () => "",
   notUsed: t(deletingMessages.fileNotUsed),
 });
@@ -85,7 +85,7 @@ const mayBeUsed = ({ tasks, notes, canvases }: Found): boolean =>
  * out of a note (Dialog in docs/design-system.md). Like `DeleteDialog`, it
  * checks what else uses the file as it opens, and waits for that.
  */
-const ImageRemovalDialog = (props: {
+const DeleteImageDialog = (props: {
   readonly image: ImageInNote;
   readonly file: NotePath;
   readonly onConfirm: (withFile: boolean) => void;
@@ -126,10 +126,10 @@ const ImageRemovalDialog = (props: {
       onClose={() => end(onCancel)}
     >
       <h1 id={`${ids}-title`} className="dialog-title">
-        {t(stays ? removingImageMessages.titleFileStays : removingImageMessages.title, { name })}
+        {t(stays ? deletingImageMessages.titleFileStays : deletingImageMessages.title, { name })}
       </h1>
       <p id={`${ids}-text`} className="dialog-text">
-        {stays ? t(removingImageMessages.fileStays) : trash.explanationOfImage}
+        {stays ? t(deletingImageMessages.fileStays) : trash.explanationOfImage}
       </p>
       <div role="status" className="delete-dialog-links" id={`${ids}-links`}>
         {found === undefined ? (
@@ -138,13 +138,13 @@ const ImageRemovalDialog = (props: {
           <>
             {isUsedHere && (
               <DialogWarning>
-                <p>{t(removingImageMessages.usedHere)}</p>
+                <p>{t(deletingImageMessages.usedHere)}</p>
               </DialogWarning>
             )}
             {isOffline && (
-              <p className="delete-dialog-unread">{t(removingImageMessages.offline)}</p>
+              <p className="delete-dialog-unread">{t(deletingImageMessages.offline)}</p>
             )}
-            <CheckResult question={question} found={found} />
+            <CheckResult question={question} found={found} isElse={isUsedHere || isOffline} />
           </>
         )}
       </div>
@@ -158,7 +158,7 @@ const ImageRemovalDialog = (props: {
           disabled={checking}
           onClick={() => end(() => onConfirm(!stays))}
         >
-          {t(stays ? removingImageMessages.remove : removingImageMessages.delete)}
+          {t(stays ? deletingImageMessages.remove : deletingImageMessages.delete)}
         </button>
       </div>
     </dialog>
@@ -170,10 +170,10 @@ const ImageRemovalDialog = (props: {
  * lose, takes it out at once. `onEnd` is told once that is answered, and
  * whether the image goes.
  */
-export const useImageRemoval = (
+export const useImageDeletion = (
   onEnd: (isRemoved: boolean) => void,
 ): { readonly ask: (image: ImageInNote) => void; readonly dialog: ReactNode } => {
-  const remove = useRemoveImage();
+  const remove = useDeleteImage();
   const [asking, setAsking] = useState<ImageInNote | undefined>();
   const confirmed = (image: ImageInNote, withFile: boolean) => {
     setAsking(undefined);
@@ -183,7 +183,7 @@ export const useImageRemoval = (
   return {
     ask: (image) => (image.file === undefined ? confirmed(image, false) : setAsking(image)),
     dialog: asking?.file !== undefined && (
-      <ImageRemovalDialog
+      <DeleteImageDialog
         image={asking}
         file={asking.file}
         onConfirm={(withFile) => confirmed(asking, withFile)}

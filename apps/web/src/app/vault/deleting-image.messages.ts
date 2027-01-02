@@ -1,7 +1,7 @@
 import { defineMessages } from "@kushi/core/lib/i18n/index.ts";
 
 /** Deleting an image from a note: the menu, the dialog that asks, and how it went. */
-export const removingImageMessages = defineMessages("removing-image", {
+export const deletingImageMessages = defineMessages("deleting-image", {
   menu: { about: "aria-label of the menu of an image in a note", en: "Image" },
   item: {
     about: "Menu item of an image in a note: asks before it takes the image out",

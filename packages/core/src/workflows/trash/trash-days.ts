@@ -14,7 +14,7 @@ export const trashDaysOf = (files: readonly TrashedFile[], now: Date): readonly 
   const days: { readonly day: Day; readonly rows: TrashRow[] }[] = [];
   for (const file of files.toSorted((one, other) => other.deletedAt - one.deletedAt)) {
     const day = localDay(new Date(file.deletedAt));
-    const row = { file, daysLeft: daysLeft(file.deletedAt, now.getTime()) };
+    const row = { file, daysLeft: daysLeft(file.deletedAt, now.getTime(), file.keptUntil) };
     const last = days.at(-1);
     if (last?.day === day) last.rows.push(row);
     else days.push({ day, rows: [row] });

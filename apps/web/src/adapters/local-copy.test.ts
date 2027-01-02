@@ -2135,6 +2135,23 @@ describe("changes the folder has already (認出已經同步過的變更)", () =
       expect(await inFolder(folder, "日記/a.md")).toBe("甲");
     });
 
+    test("the server's trash not reached, the vault is known to be offline", async () => {
+      const { server } = pushingServer({ "a.md": "甲" });
+      let isReachable = true;
+      const tab = await openTab(await newFolder(), {
+        ...server,
+        trash: async (options) =>
+          isReachable ? server.trash(options) : err(new ServerUnreachable("offline")),
+      });
+      const { remote } = tab.vault;
+      await remote.trash?.list();
+      expect(remote.online()).toBe(true);
+
+      isReachable = false;
+      expect(await remote.trash?.list()).toMatchObject({ error: { _tag: "ServerUnreachable" } });
+      expect(remote.online()).toBe(false);
+    });
+
     test("a note deleted here and changed on another device meanwhile comes back as it is there", async () => {
       const { memory, server, hold, release } = pushingServer({ "a.md": "甲", "b.md": "乙" });
       const folder = await newFolder();

@@ -28,9 +28,13 @@ export const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** How many days what was deleted at `deletedAt` can still be restored for at `now`, one begun counted: 1 on the last. */
-export const daysLeft = (deletedAt: number, now: number): number =>
-  Math.max(1, Math.ceil((deletedAt + KEPT_MS - now) / DAY_MS));
+/**
+ * How many days what was deleted at `deletedAt` can still be restored for at
+ * `now`, one begun counted: 1 on the last. It is kept until `keptUntil`,
+ * where that is longer than usual.
+ */
+export const daysLeft = (deletedAt: number, now: number, keptUntil = deletedAt + KEPT_MS): number =>
+  Math.max(1, Math.ceil((keptUntil - now) / DAY_MS));
 
 /** The newest history version of a file, as far as the rule below cares. */
 export type NewestVersion = {

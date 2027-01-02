@@ -55,7 +55,7 @@ export const TrashedFileView = (props: {
         ) : (
           <TrashTroubled
             text={t(state.trouble === "offline" ? trashMessages.offline : trashMessages.failed)}
-            onRetry={session.open}
+            onRetry={session.refresh}
           />
         )}
       </div>

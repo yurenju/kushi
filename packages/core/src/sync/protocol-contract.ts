@@ -1248,7 +1248,8 @@ export const describeProtocolContract = (open: OpenServerVault, hooks: ProtocolH
         unwrap(await server.deleteFile(notePath(raw), await versionAt(server, raw)));
       }
 
-      const trashed = unwrap(await server.trash());
+      expect(unwrap(await server.trash()).some((file) => "opening" in file)).toBe(false);
+      const trashed = unwrap(await server.trash({ openings: true }));
 
       expect(Object.fromEntries(trashed.map(({ path, opening }) => [path, opening]))).toEqual({
         "未命名.md": "買 牛奶和蛋",

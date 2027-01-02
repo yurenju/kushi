@@ -62,10 +62,12 @@ export const TrashList = (props: {
   const leaveRow = useFocusAfterRestore(page, files);
   /** The IDs of those selected; undefined while none can be. */
   const [chosen, setChosen] = useState<ReadonlySet<string> | undefined>(undefined);
-  const isSelecting = chosen !== undefined && files.length > 0;
+  /** How many are being restored together, until all are and are here: their rows are gone before that. */
+  const [batch, setBatch] = useState<number | undefined>(undefined);
+  const isBusy = batch !== undefined;
+  const isSelecting = chosen !== undefined && (files.length > 0 || isBusy);
   // One restored or gone meanwhile is selected no more.
   const selected = files.filter(({ id }) => chosen?.has(id) === true);
-  const isBusy = selected.some(({ id }) => restoring?.has(id) === true);
   const now = clock.now();
   const today = localDay(now);
   const why = online ? undefined : `${ids}-why`;
@@ -78,13 +80,15 @@ export const TrashList = (props: {
     });
 
   const restoreSelected = async () => {
+    setBatch(selected.length);
     const { restored } = await restore(selected);
+    setBatch(undefined);
     const done = new Set(restored.map(({ file }) => file.id));
     if (done.size === 0) return;
     // Those left stay selected, to be tried again.
     setChosen((last) => {
       const left = [...(last ?? [])].filter((id) => !done.has(id));
-      return left.length === 0 || done.size === selected.length ? undefined : new Set(left);
+      return left.length === 0 ? undefined : new Set(left);
     });
   };
 
@@ -104,7 +108,10 @@ export const TrashList = (props: {
             <button
               type="button"
               className="button"
-              onClick={() => setChosen(isSelecting ? undefined : new Set())}
+              aria-disabled={isBusy}
+              onClick={() => {
+                if (!isBusy) setChosen(isSelecting ? undefined : new Set());
+              }}
             >
               {t(isSelecting ? trashMessages.stopSelecting : trashMessages.select)}
             </button>
@@ -118,7 +125,7 @@ export const TrashList = (props: {
         ) : (
           <TrashTroubled
             text={t(state.trouble === "offline" ? trashMessages.offline : trashMessages.failed)}
-            onRetry={session.open}
+            onRetry={session.refresh}
           />
         ))}
       {state?.files?.length === 0 && <p className="trash-note">{t(trashMessages.empty)}</p>}
@@ -140,6 +147,7 @@ export const TrashList = (props: {
                       aria-labelledby={`${ids}-${row.file.id}-name`}
                       aria-describedby={`${ids}-${row.file.id}-about`}
                       checked={chosen.has(row.file.id)}
+                      disabled={isBusy}
                       onChange={() => toggle(row.file.id)}
                     />
                     <RowText row={row} id={`${ids}-${row.file.id}`} />
@@ -177,11 +185,16 @@ export const TrashList = (props: {
       ))}
       {isSelecting && (
         <div className="trash-selection" role="group" aria-label={t(trashMessages.selection)}>
-          <span role="status">{t(trashMessages.selected, { count: selected.length })}</span>
+          <span role="status">
+            {t(trashMessages.selected, { count: batch ?? selected.length })}
+          </span>
           <button
             type="button"
             className="button"
-            onClick={() => setChosen(new Set(files.map(({ id }) => id)))}
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) setChosen(new Set(files.map(({ id }) => id)));
+            }}
           >
             {t(trashMessages.selectAll)}
           </button>

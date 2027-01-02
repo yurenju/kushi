@@ -676,11 +676,26 @@ export class VaultObject extends DurableObject {
    */
   private since(deletedAt?: number): number {
     const at = deletedAt ?? Date.now();
-    const restored = this.sql
-      .exec<{ since: number; until: number }>("SELECT since, until FROM restored")
-      .toArray()[0];
+    const restored = this.restoredAt();
     const since = keptSince(at);
     return restored !== undefined && at < restored.until ? Math.min(restored.since, since) : since;
+  }
+
+  /** Until when what was deleted at `deletedAt` is kept, where that is past its 30 days (`since`). */
+  private keptUntil(deletedAt: number): number | undefined {
+    const restored = this.restoredAt();
+    return restored !== undefined &&
+      deletedAt >= restored.since &&
+      deletedAt + KEPT_MS < restored.until
+      ? restored.until
+      : undefined;
+  }
+
+  /** What was kept as the vault was last restored: from `since` on, until `until`. */
+  private restoredAt() {
+    return this.sql
+      .exec<{ since: number; until: number }>("SELECT since, until FROM restored")
+      .toArray()[0];
   }
 
   /** The vault, deleted at `deletedAt`, is about to be restored. */
@@ -1144,7 +1159,14 @@ export class VaultObject extends DurableObject {
       .map((row) => {
         const path = storedPath(row.path);
         const opening = openingOf(path, row.text ?? undefined);
-        const told = { id: String(row.seq), path, deletedAt: row.deleted_at, hash: row.hash };
+        const keptUntil = this.keptUntil(row.deleted_at);
+        const told = {
+          id: String(row.seq),
+          path,
+          deletedAt: row.deleted_at,
+          hash: row.hash,
+          ...(keptUntil === undefined ? {} : { keptUntil }),
+        };
         return opening === undefined ? told : { ...told, opening };
       });
   }

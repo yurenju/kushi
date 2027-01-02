@@ -2346,7 +2346,7 @@ export const kushiServerAdapter = (
       list: async () => {
         await upToDate();
         await sendPending();
-        return reached(await server.trash(), "file");
+        return reached(await server.trash({ openings: true }), "file");
       },
       read: async (id) => reached(await server.readTrashed(id), "file"),
       restore: async (id) => {

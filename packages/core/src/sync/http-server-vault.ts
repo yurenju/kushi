@@ -59,6 +59,7 @@ import {
   type ServerVault,
   TooLarge,
   type TrashedFile,
+  type TrashOptions,
   type UnsyncedReason,
   type Untrashed,
   VersionConflict,
@@ -198,8 +199,9 @@ export const apiPaths = {
   /** GET: a version's bytes, with its hash in `HASH_HEADER`. POST with If-Match: restores it. */
   version: (vault: string, path: string, id: string) =>
     `${vaultPath(vault)}/version?path=${encodeURIComponent(path)}&id=${encodeURIComponent(id)}`,
-  /** GET: the files in the trash, as `{ files }`. */
-  trash: (vault: string) => `${vaultPath(vault)}/trash`,
+  /** GET: the files in the trash, as `{ files }`; with `openings=1`, the first words of each note too. */
+  trash: (vault: string, { openings = false }: TrashOptions = {}) =>
+    `${vaultPath(vault)}/trash${openings ? "?openings=1" : ""}`,
   /**
    * POST: puts a file back from the trash, answering an `Untrashed`; with
    * `rename=1`, under another name where its own is taken.
@@ -416,7 +418,15 @@ const parseTrash = (value: unknown): TrashedFile[] | undefined => {
     if (id === undefined || path === undefined || hash === undefined) return undefined;
     if (typeof deletedAt !== "number") return undefined;
     const opening = stringAt(each, "opening");
-    return { id, path, deletedAt, hash, ...(opening === undefined ? {} : { opening }) };
+    const keptUntil = each["keptUntil"];
+    return {
+      id,
+      path,
+      deletedAt,
+      hash,
+      ...(opening === undefined ? {} : { opening }),
+      ...(typeof keptUntil === "number" ? { keptUntil } : {}),
+    };
   });
   return files.every((file) => file !== undefined) ? files : undefined;
 };
@@ -1186,7 +1196,8 @@ export const createHttpServerVault = (options: HttpServerVaultOptions): ServerVa
         }),
         parseWritten,
       ),
-    trash: async () => parsed(plain(await request("GET", apiPaths.trash(vault))), parseTrash),
+    trash: async (told) =>
+      parsed(plain(await request("GET", apiPaths.trash(vault, told))), parseTrash),
     readTrashed: async (id) => {
       const response = await request("GET", apiPaths.trashed(vault, id));
       if (response._tag === "Ok") return contentOf(response.value);

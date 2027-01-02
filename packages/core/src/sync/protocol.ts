@@ -360,10 +360,22 @@ export type TrashedFile = {
   /**
    * The first words of a note, without their Markdown marks; "" when it is
    * blank. For a Kushi app only, and absent for any other file, a note with
-   * no words to show, and from a server that does not tell it.
+   * no words to show, from a server that does not tell it, and where it was
+   * not asked for (`TrashOptions`).
    */
   readonly opening?: string;
+  /**
+   * Until when it is kept, in milliseconds since the epoch, where that is
+   * past its 30 days: they stood still while the vault itself was deleted.
+   */
+  readonly keptUntil?: number;
 };
+
+/**
+ * What else the trash tells: with `openings`, each note's `opening`, which
+ * the server works out of its text, so only who shows it asks.
+ */
+export type TrashOptions = { readonly openings?: boolean };
 
 /** How a file is put back from the trash. */
 export type RestoreTrashedOptions = { readonly rename?: boolean };
@@ -716,7 +728,7 @@ export interface ServerVault {
     expected: ServerVersion,
   ) => AsyncResult<Written, VersionConflict | FileNotFound | RequestError>;
   /** The deleted files still in the trash, the most recently deleted first. */
-  readonly trash: () => AsyncResult<readonly TrashedFile[], RequestError>;
+  readonly trash: (options?: TrashOptions) => AsyncResult<readonly TrashedFile[], RequestError>;
   /**
    * The content of the file `id` in the trash, which stays there. Only a
    * Kushi app reads it: Forbidden for an integration key or an MCP client.

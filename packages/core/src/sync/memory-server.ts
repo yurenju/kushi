@@ -711,14 +711,14 @@ export const createMemoryServerVault = (
         logged({ type: "write", path, ...written, reason: "edit" }, actor);
         return ok(written);
       },
-      trash: async () => {
+      trash: async ({ openings = false } = {}) => {
         purge();
         return ok(
           trash
             .map(({ id, path, deletedAt, hash, content }) => {
               const text = decodeUtf8(content);
               const opening =
-                actor.kind === "integrationKey" || text._tag === "Err"
+                !openings || actor.kind === "integrationKey" || text._tag === "Err"
                   ? undefined
                   : openingOf(path, text.value);
               const told = { id, path, deletedAt, hash };

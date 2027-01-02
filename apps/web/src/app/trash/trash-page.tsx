@@ -14,7 +14,7 @@ import "../styles/trash.css";
 /** Has the trash read as its page opens, and again once the server is reached again or a file is deleted here. */
 const useFollowing = (session: TrashSession, online: boolean) => {
   const listing = useVaultListing();
-  useEffect(() => void session.open(), [session]);
+  useEffect(() => session.open(), [session]);
   const wasOnline = useRef(online);
   useEffect(() => {
     if (online && !wasOnline.current) void session.refresh();

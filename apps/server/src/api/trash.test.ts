@@ -35,7 +35,7 @@ beforeEach(async () => {
 
 describe("a deleted file", () => {
   test("is told of to a Kushi app with its first words, and read by it", async () => {
-    const listed = await api(token, "GET", apiPaths.trash(vault));
+    const listed = await api(token, "GET", apiPaths.trash(vault, { openings: true }));
     expect(await listed.json()).toMatchObject({ files: [{ id, path: "a.md", opening: WORDS }] });
 
     const read = await api(token, "GET", apiPaths.trashed(vault, id));
@@ -47,7 +47,9 @@ describe("a deleted file", () => {
   test("is listed for an MCP client as before, without its words, and not read by it", async () => {
     const agent = (await authorize(owner, ALL, await registerMcpClient())).access_token;
 
-    const listed = await (await api(agent, "GET", apiPaths.trash(vault))).text();
+    const listed = await (
+      await api(agent, "GET", apiPaths.trash(vault, { openings: true }))
+    ).text();
     expect(listed).toContain('"a.md"');
     expect(listed).not.toContain("opening");
     const read = await api(agent, "GET", apiPaths.trashed(vault, id));

@@ -128,11 +128,11 @@ type MoveEvent = {
   readonly rewritten?: readonly NotePath[];
 };
 
-/** What an entry says: its sentence, and what more there is to say. */
 /** That a deleted file is in the trash, which 垃圾桶 in it opens. */
 const inTrash = (): Sentence =>
   sentenceOf(messages.inTrash, { trash: [{ _tag: "Trash", text: t(messages.trash) }] });
 
+/** What an entry says: its sentence, and what more there is to say. */
 type Told = Pick<EntryView, "sentence" | "detail" | "list">;
 
 const MOVED = {

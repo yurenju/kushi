@@ -40,11 +40,13 @@ export type TrashSession = {
   /** Calls `listener` each time the state changes. Returns a function that unsubscribes. */
   readonly subscribe: (listener: () => void) => () => void;
   /**
-   * Reads the files for a page that opens. Where that fails, it says why in
-   * place of those read before: they are seen only while the server is reached.
+   * A page that shows the trash opens: the files are read for it. Where that
+   * fails, it says why in place of those read before, which are seen only
+   * while the server is reached, unless another page has them on screen.
+   * Returns a function that says the page is closed.
    */
-  readonly open: () => Promise<void>;
-  /** Reads them again under a page that shows them: where that fails, they stay as they were. */
+  readonly open: () => () => void;
+  /** Reads them again under a page that shows them, or says it cannot: where that fails, they stay as they were. */
   readonly refresh: () => Promise<void>;
   /** What is in the file `id`. */
   readonly read: ServerTrash["read"];
@@ -70,11 +72,15 @@ export const createTrashSession = (trash: ServerTrash): TrashSession => {
     for (const listener of listeners) listener();
   };
 
+  /** How many pages show it now. */
+  let pages = 0;
+
   /** One at a time: a list read while files are put back would show some of them again. */
   let turn: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const done = turn.then(run);
-    turn = done;
+    const over = () => undefined;
+    turn = done.then(over, over);
     return done;
   };
 
@@ -139,7 +145,13 @@ export const createTrashSession = (trash: ServerTrash): TrashSession => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    open: () => readList((trouble) => change({ files: undefined, trouble })),
+    open: () => {
+      pages += 1;
+      void (pages > 1 ? refresh() : readList((trouble) => change({ files: undefined, trouble })));
+      return () => {
+        pages -= 1;
+      };
+    },
     refresh,
     read: trash.read,
     restore: async (files) => {

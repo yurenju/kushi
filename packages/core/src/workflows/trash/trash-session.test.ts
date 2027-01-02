@@ -28,7 +28,7 @@ const withDeleted = async (...paths: readonly string[]) => {
   };
   const cutOff = () => err(new ServerUnreachable("offline"));
   const trash: ServerTrash = {
-    list: async () => (net.reachable ? server.trash() : cutOff()),
+    list: async () => (net.reachable ? server.trash({ openings: true }) : cutOff()),
     read: async (id) => (net.reachable ? server.readTrashed(id) : cutOff()),
     restore: async (id) => {
       net.asked += 1;
@@ -41,8 +41,9 @@ const withDeleted = async (...paths: readonly string[]) => {
     },
   };
   const session = createTrashSession(trash);
-  await session.open();
-  return { server, session, net };
+  const close = session.open();
+  await session.refresh();
+  return { server, session, net, close };
 };
 
 const shown = (session: TrashSession) => session.state().files?.map(({ path }) => path);
@@ -110,14 +111,22 @@ test("once the server is out of reach no more are tried, and those left stay on 
 });
 
 test("a page that opens offline says so; one that shows the files keeps them", async () => {
-  const { session, net } = await withDeleted("a.md");
+  const { session, net, close } = await withDeleted("a.md");
   net.reachable = false;
 
   await session.refresh();
   expect(shown(session)).toEqual(["a.md"]);
   expect(session.state().trouble).toBeUndefined();
 
-  await session.open();
+  // Another page opens beside it.
+  const closeOther = session.open();
+  await session.refresh();
+  expect(shown(session)).toEqual(["a.md"]);
+
+  closeOther();
+  close();
+  session.open();
+  await session.refresh();
   expect(session.state()).toMatchObject({ files: undefined, trouble: "offline" });
 
   net.reachable = true;

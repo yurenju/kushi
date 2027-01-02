@@ -429,7 +429,8 @@ class Api {
     if (route === "POST move") return this.move(request, vault);
     if (route === "POST reports") return this.report(request, vaultId, vault);
     if (route === "GET trash") {
-      return reply(200, { files: await vault.trash({ openings: isKushiApp(this.credential) }) });
+      const openings = url.searchParams.get("openings") === "1" && isKushiApp(this.credential);
+      return reply(200, { files: await vault.trash({ openings }) });
     }
     if (route === "GET trashed") {
       // What is in a deleted file is for its owner to look at, not for an agent: no other client reads it.

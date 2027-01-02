@@ -105,7 +105,7 @@ describe("the list", () => {
   });
 
   test("restores a file at once, its folder too, and a link to it leads there again", async () => {
-    const { textOf } = await openTrash();
+    const { router, textOf } = await openTrash();
     await expect.element(button("還原「購物清單」")).toBeVisible();
     button("還原「購物清單」").element().focus();
     await userEvent.keyboard("{Enter}");
@@ -114,6 +114,12 @@ describe("the list", () => {
     expect(names()).not.toContain("購物清單");
     // The next row has the focus, for the keyboard to go on from.
     await expect.element(page.getByRole("link", { name: "房間.canvas" })).toHaveFocus();
+
+    await userEvent.click(page.getByRole("navigation", { name: "筆記清單" }).getByText("想法"));
+    const link = page.getByRole("main").getByText("購物清單", { exact: true });
+    await expect.element(link).toBeVisible();
+    await userEvent.click(link, { modifiers: ["ControlOrMeta"] });
+    await expect.poll(() => addressOf(router)).toBe("/n/生活/購物清單.md");
   });
 
   test("a file whose name is taken is restored beside it, and the notice says so", async () => {

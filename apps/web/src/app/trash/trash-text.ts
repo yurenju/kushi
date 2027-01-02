@@ -26,18 +26,19 @@ export const rowText = ({ path, deletedAt }: TrashedFile, left: number): string 
   ].join(" · ");
 };
 
-const leftText = (deletedAt: number, now: Date): string => {
-  const left = daysLeft(deletedAt, now.getTime());
+const leftText = ({ deletedAt, keptUntil }: TrashedFile, now: Date): string => {
+  const left = daysLeft(deletedAt, now.getTime(), keptUntil);
   return left > 1 ? t(messages.fileDaysLeft, { count: left }) : t(messages.fileLastDay);
 };
 
 /** Above a file that is looked at: when it was deleted, from where, and how long it stays. */
-export const deletedText = ({ path, deletedAt }: TrashedFile, now: Date): string => {
+export const deletedText = (file: TrashedFile, now: Date): string => {
+  const { path, deletedAt } = file;
   const at = new Date(deletedAt);
   const when = {
     date: longDate(localDay(at), localDay(now)),
     time: timeOfDay(at),
-    left: leftText(deletedAt, now),
+    left: leftText(file, now),
   };
   const folder = folderOf(path);
   return folder === undefined

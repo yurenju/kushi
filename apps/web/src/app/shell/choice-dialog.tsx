@@ -18,6 +18,8 @@ export type Choice<Value> = {
   readonly note?: string | undefined;
   /** Why it cannot be chosen; absent when it can. */
   readonly problem?: string | undefined;
+  /** What the button that chooses says for this one, in place of the dialog's `action`. */
+  readonly action?: string;
 };
 
 /** How many are listed at most: every note of a large vault would hold up the typing. */
@@ -54,8 +56,14 @@ type ChoiceDialogProps<Value> = {
     readonly found: readonly Choice<Value>[];
     readonly total: number;
   };
+  /** Listed first whatever is typed, and apart from what `find` gives: 建立新的目錄…, say. */
+  readonly always?: Choice<Value>;
+  /** What choosing one of those `find` gives does: over them, in sight however far they are scrolled. */
+  readonly about?: string;
   /** The button that chooses: 搬移. */
   readonly action: string;
+  /** The button that closes it with none chosen; 取消 when left out. */
+  readonly leave?: string;
   /** It closed, with the one chosen, or undefined for none: `open` is to be false. */
   readonly onEnd: (chosen: Choice<Value> | undefined) => void;
 };
@@ -64,7 +72,8 @@ type ChoiceDialogProps<Value> = {
  * Choosing one of many: a Dialog or, in the phone layout, a Bottom Sheet
  * (`DialogOrSheet`) with a box, and under it what `find` gives for what is typed there. ↑↓
  * go through them, Enter or a click chooses; one with a problem is said why
- * and not chosen. Esc, a click outside or 取消 close it; a sheet has no
+ * and not chosen. The first is the chosen one: `always` until something is
+ * typed, then the best found. Esc, a click outside or 取消 close it; a sheet has no
  * buttons, as any other.
  */
 export const ChoiceDialog = <Value,>({
@@ -114,15 +123,20 @@ const Choices = <Value,>(
     readonly hasButtons: boolean;
   },
 ) => {
-  const { query, onEnd } = props;
+  const { query, always, about, onEnd } = props;
   const kind = KINDS[props.kind];
   const ids = useId();
-  const [active, setActive] = useState(0);
-  const { found: listed, total } = props.find(query);
-  const activeIndex = Math.min(active, listed.length - 1);
+  /** The `id` of the one gone to: it stays the chosen one as others are listed before it. */
+  const [active, setActive] = useState<string>();
+  const { found, total } = props.find(query);
+  const listed = always === undefined ? found : [always, ...found];
+  const best = always !== undefined && query.trim() !== "" ? 1 : 0;
+  const wentTo = listed.findIndex(({ id }) => id === active);
+  const activeIndex = wentTo === -1 ? Math.min(best, listed.length - 1) : wentTo;
   const chosen = listed[activeIndex];
   const optionId = (index: number) => `${ids}-option-${index}`;
   const problemId = `${ids}-problem`;
+  const aboutId = `${ids}-about`;
   const problem = chosen?.problem;
 
   const choose = (choice: Choice<Value> | undefined) => {
@@ -130,15 +144,47 @@ const Choices = <Value,>(
     onEnd(choice);
   };
 
+  const show = (option: string) =>
+    document
+      .querySelector(`#${CSS.escape(`${ids}-list`)} ${option}`)
+      ?.scrollIntoView({ block: "nearest" });
   /** Has the one at `index` be the chosen one, in sight in a long list. */
-  const goTo = (index: number, typed = query) => {
+  const goTo = (index: number) => {
+    flushSync(() => setActive(listed[index]?.id));
+    show('[aria-selected="true"]');
+  };
+  const type = (typed: string) => {
     flushSync(() => {
       props.onQuery(typed);
-      setActive(index);
+      setActive(typed.trim() === "" ? undefined : props.find(typed).found[0]?.id);
     });
-    document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
+    // `always` too, when there is room for both.
+    show('[role="option"]');
+    show('[aria-selected="true"]');
   };
   const step = (by: number) => goTo(Math.max(0, Math.min(listed.length - 1, activeIndex + by)));
+  const describedBy = [about && aboutId, problem && problemId].filter(Boolean).join(" ");
+
+  const option = (choice: Choice<Value>, index: number) => (
+    <li
+      key={choice.id}
+      id={optionId(index)}
+      role="option"
+      className="choice-dialog-option"
+      aria-selected={choice === chosen}
+      aria-disabled={choice.problem !== undefined}
+      // Keeps focus in the box, so typing goes on filtering.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        // Not chosen, it is said why.
+        if (choice.problem !== undefined) setActive(choice.id);
+        else choose(choice);
+      }}
+    >
+      {choice.shows}
+      {choice.note !== undefined && <span className="choice-dialog-note">{choice.note}</span>}
+    </li>
+  );
 
   return (
     <>
@@ -151,12 +197,12 @@ const Choices = <Value,>(
         aria-controls={`${ids}-list`}
         aria-autocomplete="list"
         aria-activedescendant={chosen === undefined ? undefined : optionId(activeIndex)}
-        aria-describedby={problem === undefined ? undefined : problemId}
+        aria-describedby={describedBy === "" ? undefined : describedBy}
         placeholder={props.placeholder}
         value={query}
         spellCheck={false}
         autoComplete="off"
-        onChange={(event) => goTo(0, event.currentTarget.value)}
+        onChange={(event) => type(event.currentTarget.value)}
         onKeyDown={(event) => {
           // An input method's keys pick its candidates; they choose nothing here.
           if (isCompositionEvent(event.nativeEvent)) return;
@@ -177,31 +223,23 @@ const Choices = <Value,>(
         aria-label={t(kind.list)}
         className="choice-dialog-list"
       >
-        {listed.map((choice, index) => (
+        {always !== undefined && option(always, 0)}
+        {about !== undefined && (
           <li
-            key={choice.id}
-            id={optionId(index)}
-            role="option"
-            className="choice-dialog-option"
-            aria-selected={choice === chosen}
-            aria-disabled={choice.problem !== undefined}
-            // Keeps focus in the box, so typing goes on filtering.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              // Not chosen, it is said why.
-              if (choice.problem !== undefined) setActive(index);
-              else choose(choice);
-            }}
+            id={aboutId}
+            role="presentation"
+            className="choice-dialog-about"
+            data-apart={always !== undefined || undefined}
           >
-            {choice.shows}
-            {choice.note !== undefined && <span className="choice-dialog-note">{choice.note}</span>}
+            {about}
           </li>
-        ))}
+        )}
+        {found.map((choice, index) => option(choice, index + (always === undefined ? 0 : 1)))}
       </ul>
-      {listed.length === 0 && <p className="choice-dialog-status">{t(kind.none)}</p>}
-      {total > listed.length && (
+      {found.length === 0 && <p className="choice-dialog-status">{t(kind.none)}</p>}
+      {total > found.length && (
         <p className="choice-dialog-status">
-          {t(choiceDialogMessages.more, { count: total - listed.length })}
+          {t(choiceDialogMessages.more, { count: total - found.length })}
         </p>
       )}
       {problem !== undefined && (
@@ -212,7 +250,7 @@ const Choices = <Value,>(
       {props.hasButtons && (
         <div className="dialog-actions">
           <button type="button" className="button" onClick={() => onEnd(undefined)}>
-            {t(commonMessages.cancel)}
+            {props.leave ?? t(commonMessages.cancel)}
           </button>
           <button
             type="button"
@@ -220,7 +258,7 @@ const Choices = <Value,>(
             disabled={chosen === undefined || problem !== undefined}
             onClick={() => choose(chosen)}
           >
-            {props.action}
+            {chosen?.action ?? props.action}
           </button>
         </div>
       )}

@@ -219,28 +219,50 @@ describe("a folder already there", () => {
     expect(stands("陽台種菜")).toMatchObject(LINKED);
   });
 
-  test("of two tasks, one of its notes can be made the main note for the first one", async () => {
+  test.each([NEW_NOTE, THERE])(
+    "another task's by now, it is not linked, and no file changes (%#)",
+    async (choice) => {
+      const { vault, elsewhere, link, stands } = await opened({ [PLAN]: "計畫\n" });
+      elsewhere(LINKED_THERE);
+      const { why } = await link("陽台種菜", choice);
+      expect(why).toMatchObject({ _tag: "LinkedTo", other: { title: "訂旅館" } });
+      expect([vault.textOf(README), vault.textOf(PLAN)]).toEqual([undefined, "計畫\n"]);
+      expect(stands("陽台種菜")).toMatchObject(NOT_LINKED);
+    },
+  );
+
+  test("of two tasks, the first one can have a new main note made in it, not the other", async () => {
     const { vault, link, stands } = await opened({ [PLAN]: "計畫\n" }, [
       { title: "後連的", folder: FOLDER, minute: -8000 },
       { title: "先連的", folder: FOLDER, minute: -9000 },
     ]);
-    const second = await link("後連的", { ...THERE, rename: PLAN });
+    const second = await link("後連的", NEW_NOTE);
     expect(second.why).toMatchObject({ _tag: "LinkedTo", other: { title: "先連的" } });
-    expect(vault.textOf(PLAN)).toBe("計畫\n");
-    const first = await link("先連的", { ...THERE, rename: PLAN });
-    expect(first.mainNote).toBe(README);
-    expect([vault.textOf(README), vault.textOf(PLAN)]).toEqual(["計畫\n", undefined]);
+    expect(vault.textOf(README)).toBeUndefined();
+    expect((await link("先連的", NEW_NOTE)).mainNote).toBe(README);
+    expect([vault.textOf(README), vault.textOf(PLAN)]).toEqual(["", "計畫\n"]);
     expect(stands("先連的").folder).toBe(FOLDER);
   });
 
-  test("another task's by now: none of its notes is renamed", async () => {
-    const { vault, elsewhere, link, stands } = await opened({ [PLAN]: "計畫\n" });
-    elsewhere(LINKED_THERE);
-    const { why, again } = await link("陽台種菜", { ...THERE, rename: PLAN });
-    expect(why).toMatchObject({ _tag: "LinkedTo", other: { title: "訂旅館" } });
-    expect(again).toEqual({ ...THERE, rename: PLAN });
-    expect([vault.textOf(README), vault.textOf(PLAN)]).toEqual([undefined, "計畫\n"]);
-    expect(stands("陽台種菜")).toMatchObject(NOT_LINKED);
+  test("with one in another case that was not listed yet, that is it: no second one is made", async () => {
+    const { vault, link } = await opened({ [PLAN]: "" });
+    const there = notePath(`${FOLDER}/Readme.md`);
+    vault.writeOutside(there, "別人的\n");
+    expect((await link("陽台種菜", NEW_NOTE)).mainNote).toBe(there);
+    expect(vault.textOf(there)).toBe(`別人的\n\n${MOVED}`);
+    expect(vault.textOf(README)).toBeUndefined();
+  });
+
+  test("with one in another case that appears before it is tried again, that is it", async () => {
+    const { vault, failing, link } = await opened({ [PLAN]: "" });
+    const works = failing("createNote", README);
+    const { again } = await link("陽台種菜", NEW_NOTE);
+    works();
+    const there = notePath(`${FOLDER}/Readme.md`);
+    vault.writeOutside(there, "別人的\n");
+    const second = await link("陽台種菜", again ?? panic("nothing to try again"));
+    expect(second.mainNote).toBe(there);
+    expect(vault.textOf(README)).toBeUndefined();
   });
 });
 

@@ -31,12 +31,16 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const openTasks = async (taskFolders: Readonly<Record<string, string>> = { folder: "專案" }) => {
+const openTasks = async (
+  taskFolders: Readonly<Record<string, string>> = { folder: "專案" },
+  files: Readonly<Record<string, string>> = {},
+) => {
   await mouse.move(0, 0);
   const top = storedTask("陽台種菜", { description: "自己種的菜" });
   const vault = vaultOf({
     [`${FOLDER}/README.md`]: "書桌\n",
     "資料/日照.md": "四個小時\n",
+    ...files,
     ".kushi/tasks.json": tasksFileText([
       top,
       storedTask("量長寬", { parent: top.id }),
@@ -54,9 +58,9 @@ const openTasks = async (taskFolders: Readonly<Record<string, string>> = { folde
 };
 
 const sheet = () => page.getByRole("dialog");
-const nameBox = () => sheet().getByRole("textbox", { name: "目錄的名稱" });
+const nameBox = () => sheet().getByRole("textbox", { name: "新目錄的名稱" });
 const make = () => sheet().getByRole("button", { name: "建立並連結" });
-const existing = () => sheet().getByRole("button", { name: "選已有的目錄…" });
+const back = () => sheet().getByRole("button", { name: "上一步" });
 const filter = () => sheet().getByRole("combobox");
 const taskRow = (title: string) => page.getByRole("button", { name: new RegExp(`^${title}`) });
 const heading = (name: string) => page.getByRole("heading", { name, level: 1 });
@@ -69,15 +73,21 @@ const choose = async (title: string, action: string) => {
 };
 const openLink = async () => {
   await choose("陽台種菜", "連結目錄…");
+  await expect.element(filter()).toHaveFocus();
+};
+/** To the second step, 建立新的目錄…. */
+const openNew = async () => {
+  await openLink();
+  await userEvent.click(sheet().getByRole("option", { name: "建立新的目錄…" }));
   await expect.element(nameBox()).toBeVisible();
 };
 
 describe("連結目錄…", () => {
   test("makes the folder from its sheet and opens the main note, whose back is the task page", async () => {
     const { vault, router } = await openTasks();
-    await openLink();
+    await openNew();
     await expect.element(sheet()).toHaveClass("bottom-sheet");
-    await expect.element(sheet().getByText("為「陽台種菜」建立目錄")).toBeVisible();
+    await expect.element(sheet().getByText("為「陽台種菜」建立新的目錄")).toBeVisible();
     // The name is ready: no keyboard until it is tapped.
     await expect.element(nameBox()).toHaveValue("陽台種菜");
     await expect.element(nameBox()).not.toHaveFocus();
@@ -90,42 +100,74 @@ describe("連結目錄…", () => {
     await expect.poll(() => addressOf(router)).toBe(`/n/${README}`);
   });
 
-  test("the system's back goes from a choice to the first sheet, then closes that", async () => {
+  test("the system's back goes one step back at a time, then closes the first", async () => {
     const { router } = await openTasks();
-    await openLink();
+    await openNew();
     await userEvent.fill(nameBox(), "菜園");
-    await userEvent.click(existing());
-    await expect.element(sheet()).toHaveClass("bottom-sheet");
-    await expect.element(filter()).toHaveFocus();
-    router.history.back();
-    await expect.element(nameBox()).toHaveValue("菜園");
-    await userEvent.click(sheet().getByRole("button", { name: /^放在哪裡/ }));
+    await userEvent.click(sheet().getByRole("button", { name: /^建立在哪個目錄裡/ }));
     await expect.element(filter()).toBeVisible();
     router.history.back();
     await expect.element(nameBox()).toHaveValue("菜園");
+    router.history.back();
+    await expect.element(filter()).toHaveFocus();
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
     router.history.back();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
     await expect.element(heading("陽台種菜")).toBeVisible();
     expect(addressOf(router)).toMatch(/^\/tasks\/t-/);
   });
 
-  test("a folder of another task says whose it is; one with no main note asks for it", async () => {
+  test("a folder of another task says whose it is; one with no main note is linked and gets one", async () => {
     const { vault, router } = await openTasks();
     await openLink();
-    await userEvent.click(existing());
     await userEvent.click(sheet().getByRole("option", { name: /^專案\/書桌/ }), { force: true });
     await expect.element(sheet().getByText("「修理書桌」已經連結這個目錄。")).toBeVisible();
     await userEvent.click(sheet().getByRole("option", { name: "資料" }));
-    await expect.element(sheet().getByText("「資料」裡還沒有 README.md")).toBeVisible();
-    await expect.element(sheet()).toHaveClass("bottom-sheet");
-    await userEvent.click(sheet().getByRole("option", { name: /^日照/ }));
     await expect.poll(() => addressOf(router)).toBe("/n/資料/README.md");
-    expect(vault.textOf("資料/README.md")).toBe("四個小時\n\n自己種的菜\n");
+    expect(vault.textOf("資料/README.md")).toBe("自己種的菜\n");
+    expect(vault.textOf("資料/日照.md")).toBe("四個小時\n");
+  });
+
+  test("the window crossing 720px, what is typed to find a folder goes on", async () => {
+    await openTasks();
+    await openLink();
+    await userEvent.keyboard("資");
+    await showOnComputer();
+    await expect.element(sheet()).toHaveClass("dialog");
+    await expect.element(filter()).toHaveFocus();
+    await userEvent.keyboard("料");
+    await expect.element(filter()).toHaveValue("資料");
+    await showOnPhone();
+    await expect.element(sheet()).toHaveClass("bottom-sheet");
+    await expect.element(filter()).toHaveValue("資料");
+    await expect
+      .element(sheet().getByRole("option", { selected: true }))
+      .toHaveAccessibleName("資料");
+  });
+
+  test("what choosing a folder does is in sight however far the list is scrolled", async () => {
+    await showOnPhone(390, 420);
+    await openTasks(
+      {},
+      Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`目錄${i}/a.md`, ""])),
+    );
+    await openLink();
+    const last = sheet().getByRole("option", { name: "資料" });
+    last.element().scrollIntoView({ block: "end" });
+    await expect.poll(() => canBeTapped(last.element())).toBe(true);
+    expect(
+      canBeTapped(
+        sheet()
+          .getByText(/^已有的目錄：/)
+          .element(),
+      ),
+    ).toBe(true);
+    expect(canBeTapped(filter().element())).toBe(true);
   });
 
   test("the window crossing 720px, the name half typed goes on, and back", async () => {
     await openTasks();
-    await openLink();
+    await openNew();
     await userEvent.click(nameBox());
     await userEvent.keyboard("{End}計");
     await showOnComputer();
@@ -148,11 +190,11 @@ describe("連結目錄…", () => {
     await showOnPhone(width, 640);
     showSafeAreas({ top: 47, bottom: 34 });
     await openTasks({});
-    await openLink();
+    await openNew();
     await userEvent.click(nameBox());
     await up();
     await expect.poll(() => canBeTapped(nameBox().element())).toBe(true);
-    for (const button of [make(), existing()]) {
+    for (const button of [make(), back()]) {
       button.element().scrollIntoView({ block: "nearest" });
       expect(
         document.elementFromPoint(width / 2, button.element().getBoundingClientRect().top + 8),
@@ -168,7 +210,7 @@ describe("連結目錄…", () => {
   test.runIf(inChromium)("all there is to tap is at least 44px, what is typed 16px", async () => {
     await emulateTouchScreen();
     await openTasks();
-    await openLink();
+    await openNew();
     const all = Array.from(document.querySelectorAll("dialog[open] :is(button, input)"));
     expect(all.length).toBe(4);
     for (const element of all) {

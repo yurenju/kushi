@@ -349,7 +349,6 @@ test("linked to a folder in it, it stays, with the way to the main note", async 
   await userEvent.click(inWeek("去旅行"));
   await userEvent.click(menuButton());
   await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
-  await userEvent.click(page.getByRole("button", { name: "選已有的目錄…" }));
   await userEvent.click(page.getByRole("option", { name: /^旅行/u }));
   await expect.element(dialog().getByRole("button", { name: "打開主筆記" })).toBeVisible();
   expect(addressOf(router)).toBe("/week/2026-12-23");

@@ -131,9 +131,12 @@ describe("a task's tags", () => {
     await userEvent.hover(row);
     await userEvent.click(row.getByRole("button", { name: "這個任務的選單" }));
     await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
+    await userEvent.click(page.getByRole("option", { name: "建立新的目錄…" }));
     await expect
-      .element(page.getByRole("dialog").getByRole("textbox", { name: "目錄的名稱" }))
+      .element(page.getByRole("dialog").getByRole("textbox", { name: "新目錄的名稱" }))
       .toHaveValue("修腳踏車煞車");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("combobox")).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await userEvent.hover(row);
     await userEvent.click(row.getByRole("button", { name: "這個任務的選單" }));

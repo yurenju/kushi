@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import { type NotePath, withoutNoteExtension } from "@kushi/core/core/vault/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { choiceDialogMessages } from "../shell/choice-dialog.messages.ts";
-import { ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
+import { type Choice, ChoiceDialog, MOST_LISTED } from "../shell/choice-dialog.tsx";
 
 /** A folder or a note the dialog lists. */
 export type PathChoice = {
@@ -26,6 +27,28 @@ const filtered = (choices: readonly PathChoice[], query: string, kind: Kind): Pa
   return choices.filter(({ path }) => shownPath(path, kind).toLowerCase().includes(lower));
 };
 
+/** What a `ChoiceDialog` lists of `choices` for what is typed, each with `icon` before it. */
+export const findPaths =
+  (choices: readonly PathChoice[], kind: Kind, icon?: ReactNode) =>
+  (query: string): { readonly found: readonly Choice<PathChoice>[]; readonly total: number } => {
+    const matching = filtered(choices, query, kind);
+    return {
+      found: matching.slice(0, MOST_LISTED).map((choice) => ({
+        id: choice.path ?? "/",
+        value: choice,
+        shows: (
+          <>
+            {icon}
+            <span className="choice-dialog-path">{shownPath(choice.path, kind)}</span>
+          </>
+        ),
+        note: choice.note,
+        problem: choice.problem,
+      })),
+      total: matching.length,
+    };
+  };
+
 /** Choosing a folder or a note of the vault (`ChoiceDialog`), by any part of its path, letters in any case. */
 export const PathDialog = (props: {
   readonly open: boolean;
@@ -34,32 +57,23 @@ export const PathDialog = (props: {
   readonly choices: readonly PathChoice[];
   /** The button that chooses: 搬移. */
   readonly action: string;
+  /** As `ChoiceDialog` has them. */
+  readonly about?: string;
+  readonly leave?: string;
+  /** Before each of them. */
+  readonly icon?: ReactNode;
   /** It closed, with the one chosen, or undefined for none: `open` is to be false. */
   readonly onEnd: (chosen: PathChoice | undefined) => void;
 }) => {
-  const { open, kind, title, choices, action, onEnd } = props;
+  const { kind, choices, icon, onEnd, ...dialog } = props;
   return (
     <ChoiceDialog
-      open={open}
+      {...dialog}
       kind={kind}
-      title={title}
       placeholder={t(
         kind === "folder" ? choiceDialogMessages.typeFolder : choiceDialogMessages.typeNote,
       )}
-      find={(query) => {
-        const matching = filtered(choices, query, kind);
-        return {
-          found: matching.slice(0, MOST_LISTED).map((choice) => ({
-            id: choice.path ?? "/",
-            value: choice,
-            shows: <span className="choice-dialog-path">{shownPath(choice.path, kind)}</span>,
-            note: choice.note,
-            problem: choice.problem,
-          })),
-          total: matching.length,
-        };
-      }}
-      action={action}
+      find={findPaths(choices, kind, icon)}
       onEnd={(chosen) => onEnd(chosen?.value)}
     />
   );

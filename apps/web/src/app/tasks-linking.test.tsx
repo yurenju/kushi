@@ -2,7 +2,7 @@
 // main note (主筆記). What else can fail or change on the way, and what comes of
 // it: core's link-folder.test.ts.
 import { afterEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { taskStorePath } from "@kushi/core/core/tasks/index.ts";
 import { VaultAccessFailed } from "@kushi/core/core/vault/index.ts";
 import { err } from "@kushi/core/lib/result/index.ts";
@@ -16,7 +16,8 @@ import {
   tasksFileText,
   vaultOf,
 } from "./tasks/testing.ts";
-import { addressOf, textsOf, unmountApps, untilShown } from "./testing.tsx";
+import { inChromium } from "../editor/view/testing.ts";
+import { addressOf, comeBack, textsOf, unmountApps, untilShown } from "./testing.tsx";
 import { editorText, notices, SETTINGS } from "./today-testing.ts";
 import { openWithPhone } from "./two-devices-testing.ts";
 
@@ -45,19 +46,25 @@ const vaultWith = (
   });
 
 const dialog = () => page.getByRole("dialog");
-const nameBox = () => dialog().getByRole("textbox", { name: "目錄的名稱" });
+const nameBox = () => dialog().getByRole("textbox", { name: "新目錄的名稱" });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 /** 連結目錄… in the ⋯ of the task `title`. */
 const chooseLink = async (title = "陽台種菜") => {
   const row = page.getByRole("listitem").filter({ hasText: title });
   await userEvent.click(row.getByRole("button", { name: "這個任務的選單" }));
   await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
-  await expect.element(dialog()).toBeVisible();
+  await expect.element(dialog().getByRole("combobox")).toHaveFocus();
 };
+/** To the second step, 建立新的目錄…. */
+const toNew = async () => {
+  await userEvent.click(dialog().getByRole("option", { name: "建立新的目錄…" }));
+  await expect.element(nameBox()).toBeVisible();
+};
+const whereButton = (name: RegExp) => dialog().getByRole("button", { name });
+/** The folders listed, without what is said beside them. */
+const foldersListed = () => textsOf("dialog[open] .choice-dialog-path");
 const make = () => userEvent.click(dialog().getByRole("button", { name: "建立並連結" }));
 const chooseExisting = async (folder: string) => {
-  await userEvent.click(dialog().getByRole("button", { name: "選已有的目錄…" }));
-  await expect.element(dialog().getByRole("combobox")).toHaveFocus();
   await userEvent.click(dialog().getByRole("option", { name: new RegExp(`^${folder}( |$)`) }));
 };
 const taskNow = (vault: MemoryVault) => storedFile(vault).tasks[0];
@@ -66,6 +73,7 @@ describe("a new folder", () => {
   test("is called as the task, has the description in its main note, and opens there to be written in", async () => {
     const { vault, router } = await openAppOn(vaultWith());
     await chooseLink();
+    await toNew();
     await expect.element(nameBox()).toHaveValue("陽台種菜");
     await make();
     await expect.poll(() => addressOf(router)).toBe(`/n/${README}`);
@@ -82,6 +90,7 @@ describe("a new folder", () => {
     const vault = vaultWith({ "專案/陽台種菜/筆記.md": "" });
     await openAppOn(vault);
     await chooseLink();
+    await toNew();
     await expect.element(nameBox()).toHaveValue("陽台種菜 2");
     await userEvent.fill(nameBox(), "修理書桌");
     await expect.element(nameBox()).toHaveAccessibleDescription("這個目錄裡已經有「修理書桌」。");
@@ -91,18 +100,96 @@ describe("a new folder", () => {
     await expect.poll(() => vault.textOf("專案/菜園/README.md")).toContain("自己種的菜");
   });
 
+  test("shows what it will create, and where, as the name and the place change", async () => {
+    await openAppOn(vaultWith({ "專案/2026/年度.md": "" }));
+    await chooseLink();
+    await toNew();
+    const preview = dialog().getByRole("list", { name: "會建立" });
+    await expect.element(preview).toMatchTextContent(/^專案陽台種菜新的README\.md$/);
+    await userEvent.fill(nameBox(), "菜園");
+    await userEvent.click(whereButton(/^建立在哪個目錄裡 專案 更改…/));
+    await userEvent.click(dialog().getByRole("option", { name: "專案/2026" }));
+    await expect.element(preview).toMatchTextContent(/^專案\/2026菜園新的README\.md$/);
+  });
+
+  test("put elsewhere this time is made there, and the default stays as it was", async () => {
+    const vault = vaultWith();
+    await openAppOn(vault);
+    await chooseLink();
+    await toNew();
+    await expect.element(dialog().getByText(/只有這次/)).not.toBeInTheDocument();
+    await userEvent.click(whereButton(/^建立在哪個目錄裡/));
+    await expect
+      .element(page.getByRole("heading", { name: "「陽台種菜」要建立在哪個目錄裡？" }))
+      .toBeVisible();
+    await expect
+      .element(dialog().getByText("會在選的目錄裡建立新的目錄，只影響這一次"))
+      .toBeVisible();
+    await expect.element(dialog().getByRole("option", { name: "專案 預設" })).toBeVisible();
+    await expect.element(dialog().getByRole("button", { name: "建立在這裡" })).toBeVisible();
+    await userEvent.click(dialog().getByRole("option", { name: "資料", exact: true }));
+    await expect
+      .element(dialog().getByText("只有這次放在這裡，預設的「專案」不變。"))
+      .toBeVisible();
+    await make();
+    await expect.poll(() => vault.textOf("資料/陽台種菜/README.md")).toContain("自己種的菜");
+    await expect.poll(() => taskNow(vault)?.folder).toBe("資料/陽台種菜");
+    expect(vault.textOf(SETTINGS)).toBe(settings({ folder: "專案" }));
+  });
+
+  test("with the default gone, that is said; another is for this time only", async () => {
+    const vault = vaultWith({}, [garden()], { folder: "不見了" });
+    await openAppOn(vault);
+    await chooseLink();
+    await toNew();
+    await expect.element(dialog().getByText(/^找不到「不見了」/)).toBeVisible();
+    await expect.element(dialog().getByRole("button", { name: "建立並連結" })).toBeDisabled();
+    await userEvent.click(whereButton(/^建立在哪個目錄裡/));
+    await userEvent.click(dialog().getByRole("option", { name: "專案", exact: true }));
+    await expect.element(dialog().getByText(/^找不到/)).not.toBeInTheDocument();
+    await make();
+    await expect.poll(() => taskNow(vault)?.folder).toBe("專案/陽台種菜");
+    expect(vault.textOf(SETTINGS)).toBe(settings({ folder: "不見了" }));
+  });
+
+  test("上一步 and Esc go one step back, what was typed and chosen kept; from the first, it closes", async () => {
+    await openAppOn(vaultWith());
+    await chooseLink();
+    await toNew();
+    await userEvent.fill(nameBox(), "菜園");
+    await userEvent.click(whereButton(/^建立在哪個目錄裡/));
+    await userEvent.click(dialog().getByRole("option", { name: "資料", exact: true }));
+    await userEvent.click(whereButton(/^建立在哪個目錄裡/));
+    await userEvent.click(dialog().getByRole("button", { name: "上一步" }));
+    await expect.element(nameBox()).toHaveValue("菜園");
+    await userEvent.click(dialog().getByRole("button", { name: "上一步" }));
+    await expect.element(dialog().getByRole("combobox")).toHaveFocus();
+    await toNew();
+    await expect.element(nameBox()).toHaveValue("菜園");
+    await expect.element(whereButton(/^建立在哪個目錄裡 資料/)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog().getByRole("combobox")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog()).not.toBeInTheDocument();
+  });
+
   test("with nowhere chosen to put it, that is asked first, and kept", async () => {
     const vault = vaultWith({}, [garden()], {});
     await openAppOn(vault);
     await chooseLink();
+    await toNew();
     await expect.element(dialog().getByRole("button", { name: "建立並連結" })).toBeDisabled();
-    await userEvent.click(dialog().getByRole("button", { name: /^放在哪裡 還沒選/ }));
-    await expect.element(dialog().getByRole("combobox")).toHaveFocus();
+    await userEvent.click(dialog().getByRole("button", { name: /^建立在哪個目錄裡 還沒選/ }));
+    await expect
+      .element(dialog().getByText("會在選的目錄裡建立新的目錄，選好之後會記住"))
+      .toBeVisible();
     await userEvent.click(dialog().getByRole("option", { name: "專案", exact: true }));
-    await expect.element(dialog().getByRole("button", { name: /^放在哪裡 專案/ })).toBeVisible();
+    await expect
+      .element(dialog().getByRole("button", { name: /^建立在哪個目錄裡 專案/ }))
+      .toBeVisible();
     await make();
     await expect.poll(() => vault.textOf(README)).toContain("自己種的菜");
-    expect(vault.textOf(SETTINGS)).toContain('"folder": "專案"');
+    await expect.poll(() => vault.textOf(SETTINGS)).toContain('"folder": "專案"');
   });
 
   test("goes to the vault's top level when that is chosen, in a vault with no folder too", async () => {
@@ -111,10 +198,11 @@ describe("a new folder", () => {
     });
     await openAppOn(vault);
     await chooseLink();
-    await userEvent.click(dialog().getByRole("button", { name: /^放在哪裡 還沒選/ }));
+    await toNew();
+    await userEvent.click(dialog().getByRole("button", { name: /^建立在哪個目錄裡 還沒選/ }));
     await userEvent.click(dialog().getByRole("option", { name: "/ 筆記庫最上層" }));
     await expect
-      .element(dialog().getByRole("button", { name: /^放在哪裡 筆記庫最上層/ }))
+      .element(dialog().getByRole("button", { name: /^建立在哪個目錄裡 筆記庫最上層/ }))
       .toBeVisible();
     await make();
     await expect.poll(() => vault.textOf("陽台種菜/README.md")).toBe("想吃自己種的菜\n");
@@ -140,6 +228,7 @@ describe("a new folder", () => {
     });
     await openAppOn(vault);
     await chooseLink();
+    await toNew();
     await make();
     await expect.poll(notices).toContain("沒有連結目錄");
     vault.writeOutside(
@@ -169,42 +258,117 @@ describe("a folder already there", () => {
     expect(vault.textOf("專案/菜園/Readme.md")).toMatch(/^剛打的原本的內容\n\n想吃到/);
   });
 
-  test("with none, one of its notes is renamed to be it, the links to that following", async () => {
-    const vault = vaultWith({
+  test("is what the task is linked to, with a new main note when it has none; nothing else changes", async () => {
+    const files = {
       "專案/菜園/計畫.md": "計畫內容\n",
-      "專案/菜園/深處/a.md": "",
-      "連過去.md": "[計畫](專案/菜園/計畫.md)\n",
+      "專案/菜園/菜園.md": "",
+      "範本.md": "## 為什麼\n",
+    };
+    const vault = vaultWith(files, [garden({ description: "想吃自己種的菜" })], {
+      folder: "專案",
+      template: "範本.md",
     });
-    await openAppOn(vault);
+    const { router } = await openAppOn(vault);
     await chooseLink();
     await chooseExisting("專案/菜園");
-    await expect.element(dialog().getByText("「菜園」裡還沒有 README.md")).toBeVisible();
-    expect(textsOf("dialog[open] [role=option]")).toEqual([
-      "建立新的 README.md",
-      "計畫改名成 README.md",
-    ]);
-    await userEvent.click(dialog().getByRole("option", { name: /^計畫/ }));
+    await expect.poll(() => addressOf(router)).toBe("/n/專案/菜園/README.md");
     await expect.poll(() => taskNow(vault)?.folder).toBe("專案/菜園");
-    expect(vault.textOf("專案/菜園/README.md")).toMatch(/^計畫內容\n\n想吃到/);
-    expect(vault.textOf("專案/菜園/計畫.md")).toBeUndefined();
-    expect(vault.textOf("連過去.md")).toBe("[計畫](專案/菜園/README.md)\n");
-    // Undone, the task would have no main note.
-    await expect.poll(notices).toContain("更新了 1 篇筆記的連結。");
-    await expect.element(page.getByRole("button", { name: "復原" })).not.toBeInTheDocument();
+    expect(vault.textOf("專案/菜園/README.md")).toBe("## 為什麼\n\n想吃自己種的菜\n");
+    for (const [path, text] of Object.entries(files)) expect(vault.textOf(path)).toBe(text);
+    expect(vault.textOf("專案/菜園/陽台種菜/README.md")).toBeUndefined();
   });
+
+  test("is found by typing, 建立新的目錄… always first and chosen when nothing is found", async () => {
+    await openAppOn(vaultWith({ "專案/菜園/計畫.md": "" }));
+    await chooseLink();
+    const chosen = () => dialog().getByRole("option", { selected: true });
+    const action = (name: string) => dialog().getByRole("button", { name, exact: true });
+    const about = dialog().getByText("已有的目錄：選了就直接連結，沒有 README.md 會加一篇");
+    await expect.element(chosen()).toHaveAccessibleName("建立新的目錄…");
+    await expect.element(action("下一步")).toBeVisible();
+    await expect.element(about).toBeVisible();
+    expect(foldersListed()).toEqual(["專案", "專案/修理書桌", "專案/菜園", "資料"]);
+    await userEvent.keyboard("菜");
+    await expect.element(chosen()).toHaveAccessibleName("專案/菜園");
+    await expect.element(action("連結")).toBeEnabled();
+    await expect.element(dialog().getByRole("option", { name: "建立新的目錄…" })).toBeVisible();
+    await userEvent.keyboard("沒有這個");
+    await expect.element(chosen()).toHaveAccessibleName("建立新的目錄…");
+    await expect.element(action("下一步")).toBeVisible();
+    await expect.element(dialog().getByText("沒有相符的目錄")).toBeVisible();
+    await expect.element(about).toBeVisible();
+    await userEvent.clear(dialog().getByRole("combobox"));
+    await expect.element(chosen()).toHaveAccessibleName("建立新的目錄…");
+    expect(foldersListed()).toHaveLength(4);
+  });
+
+  test("is still the one chosen when others are listed before it meanwhile", async () => {
+    const vault = vaultWith({ "專案/菜園/計畫.md": "" });
+    await openAppOn(vault);
+    await chooseLink();
+    const chosen = () => dialog().getByRole("option", { selected: true });
+    const appears = async (folder: string) => {
+      vault.writeOutside(`${folder}/a.md`, "");
+      comeBack();
+      await expect.poll(foldersListed).toContain(folder);
+    };
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect.element(chosen()).toHaveAccessibleName("專案/修理書桌");
+    await appears("專案/2026");
+    await expect.element(chosen()).toHaveAccessibleName("專案/修理書桌");
+    await userEvent.keyboard("菜");
+    await expect.element(chosen()).toHaveAccessibleName("專案/菜園");
+    await appears("專案/2026/菜");
+    await expect.element(chosen()).toHaveAccessibleName("專案/菜園");
+  });
+
+  test("and a new one can each be linked with the keyboard alone", async () => {
+    const vault = vaultWith({}, [garden(), storedTask("訂旅館")]);
+    const { router } = await openAppOn(vault);
+    await chooseLink();
+    await userEvent.keyboard("資料{Enter}");
+    await expect.poll(() => addressOf(router)).toBe("/n/資料/README.md");
+    await router.navigate({ to: "/tasks" });
+    await chooseLink("訂旅館");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(nameBox()).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => addressOf(router)).toBe("/n/專案/訂旅館/README.md");
+  });
+
+  test.runIf(inChromium)(
+    "is not chosen by the Enter that ends what an input method composes",
+    async () => {
+      const vault = vaultWith();
+      await openAppOn(vault);
+      await chooseLink();
+      await cdp().send("Input.imeSetComposition", {
+        ...{ text: "ㄗㄌㄧㄠˋ", selectionStart: 5, selectionEnd: 5 },
+      });
+      await cdp().send("Input.dispatchKeyEvent", {
+        ...{ type: "rawKeyDown", key: "Process", code: "Enter" },
+        ...{ windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 },
+      });
+      await cdp().send("Input.insertText", { text: "資料" });
+      await expect.element(dialog().getByRole("combobox")).toHaveValue("資料");
+      await expect
+        .element(dialog().getByRole("option", { selected: true }))
+        .toHaveAccessibleName("資料");
+      expect(taskNow(vault)?.folder).toBeUndefined();
+    },
+  );
 
   test("of another task cannot be chosen, and says whose it is", async () => {
     const vault = vaultWith({}, [garden(), storedTask("修理書桌", { folder: "專案/修理書桌" })]);
     await openAppOn(vault);
     await chooseLink();
-    await userEvent.click(dialog().getByRole("button", { name: "選已有的目錄…" }));
     const option = dialog().getByRole("option", { name: /^專案\/修理書桌/ });
     await expect.element(option).toHaveAttribute("aria-disabled", "true");
     await userEvent.fill(dialog().getByRole("combobox"), "修理");
     await expect.element(dialog().getByText("「修理書桌」已經連結這個目錄。")).toBeVisible();
   });
 
-  test("offline on a server's vault, a note of it cannot be renamed, and says why; a new one can be made", async () => {
+  test("offline on a server's vault, it can be linked too, with a new main note", async () => {
     const { goOffline, vault } = await openWithPhone(
       {
         "專案/菜園/計畫.md": "計畫內容\n",
@@ -218,11 +382,6 @@ describe("a folder already there", () => {
     goOffline();
     await chooseLink();
     await chooseExisting("專案/菜園");
-    await userEvent.fill(dialog().getByRole("combobox"), "計畫");
-    await expect.element(dialog().getByRole("option")).toHaveAttribute("aria-disabled", "true");
-    await expect.element(dialog().getByText(/離線/)).toBeVisible();
-    await userEvent.fill(dialog().getByRole("combobox"), "");
-    await userEvent.click(dialog().getByRole("option", { name: "建立新的 README.md" }));
     await expect
       .poll(async () => (await vault.readNote(notePath("專案/菜園/README.md")))._tag)
       .toBe("Ok");
@@ -236,6 +395,7 @@ describe("in the task's row", () => {
     await userEvent.click(page.getByRole("textbox", { name: "說明" }));
     await userEvent.keyboard("剛打的說明");
     await userEvent.click(button("連結目錄…"));
+    await toNew();
     await make();
     await expect.poll(() => vault.textOf(README)).toBe("剛打的說明\n");
     await expect.poll(() => taskNow(vault)).toMatchObject({ folder: "專案/陽台種菜" });
@@ -289,16 +449,19 @@ describe("in the task's row", () => {
     expect(vault.textOf("專案/修理書桌/README.md")).toBe("書桌\n");
   });
 
-  test("the main note gone from its folder: a new one or another can be it", async () => {
-    const vault = vaultWith({ "專案/菜園/計畫.md": "" }, [
-      garden({ folder: "專案/菜園", description: "" }),
-    ]);
-    await openAppOn(vault);
+  test("the main note gone from its folder: one press makes a new one and opens it", async () => {
+    const vault = vaultWith(
+      { "專案/菜園/計畫.md": "計畫\n", "範本.md": "## 為什麼\n" },
+      [garden({ folder: "專案/菜園", description: "" })],
+      { template: "範本.md" },
+    );
+    const { router } = await openAppOn(vault);
     await userEvent.click(page.getByRole("button", { name: /^陽台種菜/ }));
     await expect.element(page.getByText("「專案/菜園」裡找不到 README.md")).toBeVisible();
-    await userEvent.click(button("建立或挑一篇…"));
-    await userEvent.click(dialog().getByRole("option", { name: "建立新的 README.md" }));
-    await expect.poll(() => vault.textOf("專案/菜園/README.md")).toBe("");
+    await userEvent.click(button("建立 README.md"));
+    await expect.poll(() => addressOf(router)).toBe("/n/專案/菜園/README.md");
+    expect(vault.textOf("專案/菜園/README.md")).toBe("## 為什麼\n");
+    expect(vault.textOf("專案/菜園/計畫.md")).toBe("計畫\n");
   });
 
   test("the vault not listed: it is not said to be missing", async () => {

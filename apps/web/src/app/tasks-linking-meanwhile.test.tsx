@@ -52,12 +52,13 @@ const chooseLink = async (name = "陽台種菜") => {
   await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
   await expect.element(dialog()).toBeVisible();
 };
-const make = () => userEvent.click(dialog().getByRole("button", { name: "建立並連結" }));
-const chooseExisting = async (folder: string) => {
-  await userEvent.click(dialog().getByRole("button", { name: "選已有的目錄…" }));
-  await expect.element(dialog().getByRole("combobox")).toHaveFocus();
-  await userEvent.click(dialog().getByRole("option", { name: new RegExp(`^${folder}( |$)`) }));
+/** A new folder, where and as it is offered. */
+const makeNew = async () => {
+  await userEvent.click(dialog().getByRole("option", { name: "建立新的目錄…" }));
+  await userEvent.click(dialog().getByRole("button", { name: "建立並連結" }));
 };
+const folder = (name: string) =>
+  dialog().getByRole("option", { name: new RegExp(`^${name}( |$)`) });
 const taskNow = (vault: MemoryVault, name = "陽台種菜") =>
   storedFile(vault).tasks.find((task) => task.title === name) ?? panic("no such task");
 const comeBack = () => window.dispatchEvent(new Event("focus"));
@@ -148,7 +149,7 @@ test("on its page on a phone, its description cannot be typed in while it is lin
   await expect.element(text).not.toHaveAttribute("aria-readonly", "true");
   await userEvent.click(button("更多"));
   await userEvent.click(page.getByRole("menuitem", { name: "連結目錄…" }));
-  await make();
+  await makeNew();
   await asked;
   await expect.element(text).toHaveAttribute("aria-readonly", "true");
   await userEvent.click(text);
@@ -200,7 +201,7 @@ describe("while a task is being linked", () => {
     const { router } = await openAppOn(vault, path);
     const { asked, letGo } = holding(vault, "createNote", README);
     await chooseLink();
-    await make();
+    await makeNew();
     await asked;
     return { vault, router, letGo };
   };
@@ -266,13 +267,7 @@ describe("a folder two devices linked to two tasks", () => {
     ] as const) {
       await userEvent.click(title(name));
       await userEvent.click(button("重新選擇…"));
-      await userEvent.click(dialog().getByRole("button", { name: "選已有的目錄…" }));
-      await expect
-        .element(dialog().getByRole("option", { name: new RegExp(`^${FOLDER} `) }))
-        .toHaveAttribute("aria-disabled", disabled);
-      // To the first dialog, and out of it.
-      await userEvent.keyboard("{Escape}");
-      await expect.element(dialog().getByRole("textbox")).toBeVisible();
+      await expect.element(folder(FOLDER)).toHaveAttribute("aria-disabled", disabled);
       await userEvent.keyboard("{Escape}");
       await expect.element(dialog()).not.toBeInTheDocument();
     }
@@ -280,36 +275,58 @@ describe("a folder two devices linked to two tasks", () => {
 });
 
 describe("a new main note in a folder already there, the settings", () => {
-  const newOne = () => dialog().getByRole("option", { name: "建立新的 README.md" });
-
-  test("not to be read: it is not made without its template, and says why", async () => {
-    const vault = vaultWith([garden()], { "專案/菜園/計畫.md": "", [SETTINGS]: "{ 壞了" });
-    await openAppOn(vault);
-    await chooseLink();
-    await chooseExisting("專案/菜園");
-    await expect.element(newOne()).toHaveAttribute("aria-disabled", "true");
-    await expect.element(dialog().getByText(/設定檔/)).toBeVisible();
-  });
-
-  test("still being read: it waits for them", async () => {
-    const vault = vaultWith([garden({ folder: "專案/菜園", description: "" })], {
-      "專案/菜園/計畫.md": "",
-      "範本.md": "## 為什麼\n",
+  const files = { "專案/菜園/計畫.md": "", "範本.md": "## 為什麼\n" };
+  const slowSettings = (task: StoredTask) => {
+    const vault = vaultWith([task], {
+      ...files,
       [SETTINGS]: JSON.stringify({
         version: 1,
         changedAt: "2026-12-20T09:00:00.000Z",
         taskFolders: { template: "範本.md" },
       }),
     });
-    const { asked, letGo } = holding(vault, "readNote", SETTINGS);
+    return { vault, ...holding(vault, "readNote", SETTINGS) };
+  };
+
+  test("not to be read: it is not made without its template, and says why; one with a main note can be linked", async () => {
+    const vault = vaultWith([garden()], { ...files, [SETTINGS]: "{ 壞了" });
+    await openAppOn(vault);
+    await chooseLink();
+    await expect.element(folder("專案/菜園")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(folder("專案/菜園"), { force: true });
+    await expect.element(dialog().getByText(/設定檔/)).toBeVisible();
+    await userEvent.click(folder("專案/修理書桌"));
+    await expect.poll(() => taskNow(vault).folder).toBe("專案/修理書桌");
+  });
+
+  test("still being read: the folder waits for them", async () => {
+    const { vault, asked, letGo } = slowSettings(garden({ description: "" }));
+    await openAppOn(vault);
+    await chooseLink();
+    await asked;
+    await expect.element(folder("專案/菜園")).toHaveAttribute("aria-disabled", "true");
+    letGo();
+    await expect.element(folder("專案/菜園")).toHaveAttribute("aria-disabled", "false");
+    await userEvent.click(folder("專案/菜園"));
+    await expect.poll(() => vault.textOf("專案/菜園/README.md")).toBe("## 為什麼\n");
+  });
+
+  test("still being read: so does 建立 README.md", async () => {
+    const { vault, asked, letGo } = slowSettings(garden({ folder: "專案/菜園", description: "" }));
     await openAppOn(vault);
     await userEvent.click(title("陽台種菜"));
-    await userEvent.click(button("建立或挑一篇…"));
     await asked;
-    await expect.element(newOne()).toHaveAttribute("aria-disabled", "true");
+    await expect.element(button("建立 README.md")).toBeDisabled();
     letGo();
-    await expect.element(newOne()).toHaveAttribute("aria-disabled", "false");
-    await userEvent.click(newOne());
+    await userEvent.click(button("建立 README.md"));
     await expect.poll(() => vault.textOf("專案/菜園/README.md")).toBe("## 為什麼\n");
+  });
+
+  test("not to be read: 建立 README.md cannot be pressed, and says why", async () => {
+    const task = garden({ folder: "專案/菜園", description: "" });
+    await openAppOn(vaultWith([task], { ...files, [SETTINGS]: "{ 壞了" }));
+    await userEvent.click(title("陽台種菜"));
+    await expect.element(button("建立 README.md")).toBeDisabled();
+    await expect.element(button("建立 README.md")).toHaveAccessibleDescription(/設定檔/);
   });
 });

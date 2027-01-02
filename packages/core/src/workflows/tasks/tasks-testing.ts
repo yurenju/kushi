@@ -11,7 +11,6 @@ import {
   folderAt,
   foldersIn,
   moveFolder,
-  moveOneFile,
   type NotePath,
   planFolderMove,
   VaultAccessFailed,
@@ -203,11 +202,6 @@ export const openTasks = async (
     link: async (id: string, choice: LinkChoice) => {
       let mainNote: NotePath | undefined;
       const failed = await linkAsChosen(services, id, choice, {
-        rename: async (from, to) => {
-          const moved = await moveOneFile(watched, from, to);
-          await listing.list();
-          return moved._tag === "Ok";
-        },
         linked: (path) => {
           mainNote = path;
         },

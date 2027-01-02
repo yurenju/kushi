@@ -45,10 +45,10 @@ export const taskFoldersMessages = defineMessages("task-folders", {
       "In a linked task, when its folder has no main note. {folder}: the folder; {file}: the main note's file name, README.md",
     en: "Can’t find {file} in “{folder}”",
   },
-  makeOrChoose: {
+  makeMainNote: {
     about:
-      "Button under “Can’t find README.md in …”: opens a choice of making one or using a note of the folder",
-    en: "Create or choose one…",
+      "Button under “Can’t find README.md in …”: makes one and opens it. {file}: the main note's file name, README.md",
+    en: "Create {file}",
   },
   chooseAgain: {
     about: "Button: chooses another folder for a linked task",
@@ -56,13 +56,13 @@ export const taskFoldersMessages = defineMessages("task-folders", {
   },
 
   newTitle: {
-    about: "Title of the dialog that makes a folder for a task. {title}: the task's title",
-    en: "Create a folder for “{title}”",
+    about: "Title of the second step: making a folder for a task. {title}: the task's title",
+    en: "Create a new folder for “{title}”",
   },
-  name: { about: "Label of the box with the new folder's name", en: "Folder name" },
+  name: { about: "Label of the box with the new folder's name", en: "New folder name" },
   where: {
-    about: "Label of the button that chooses where the new folder goes",
-    en: "Where to put it",
+    about: "Label of the button that shows and chooses the folder the new one is made in",
+    en: "Create it in",
   },
   notChosen: { about: "On that button while no place has been chosen", en: "Not chosen yet" },
   chooseWhere: { about: "At the end of that button while no place has been chosen", en: "Choose…" },
@@ -76,24 +76,64 @@ export const taskFoldersMessages = defineMessages("task-folders", {
       "Under that button when the place chosen is not there any more. {folder}: the folder chosen",
     en: "Can’t find “{folder}”. It may have been moved or deleted. Choose another one, or put it back.",
   },
-  whatHappens: {
+  onlyThisTime: {
     about:
-      "At the end of that dialog: what its button does. {file}: the main note's file name, README.md",
-    en: "Creates the main note {file} in the folder, moves the task’s description into it, and opens it.",
+      "Under that button when it shows another place than the one in the settings. {folder}: the one in the settings, which stays",
+    en: "Only this folder goes here. The default is still “{folder}”.",
   },
+  willCreate: {
+    about:
+      "Label of a small tree in that step: the folder it goes in, in that the new folder, in that README.md",
+    en: "This creates",
+  },
+  isNew: { about: "Beside the new folder in that tree", en: "New" },
   make: {
-    about: "Button of that dialog: makes the folder and links the task to it",
+    about: "Button of that step: makes the folder and links the task to it",
     en: "Create and link",
   },
-  existing: {
-    about: "Button of that dialog: opens a choice of the folders there are",
-    en: "Choose an existing folder…",
+  back: { about: "Button of the second and third steps: to the one before", en: "Back" },
+
+  whereQuestion: {
+    about:
+      "Title of the third step: a choice of the folder the new one is made in. {name}: the new folder's name",
+    en: "Create “{name}” in which folder?",
   },
+  whereAbout: {
+    about: "Over the list of folders in that step: what choosing one does",
+    en: "The new folder is created in the one you choose, just this once",
+  },
+  whereAboutFirst: {
+    about:
+      "The same while none is set in the settings: the one chosen is set there, for the folders of later tasks too",
+    en: "The new folder is created in the one you choose, and Kushi remembers it",
+  },
+  isDefault: {
+    about: "Beside the folder in that list that the settings have new folders made in",
+    en: "Default",
+  },
+  topIsDefault: {
+    about:
+      "Beside the vault’s top level in that list, when the settings have new folders made there",
+    en: "Top of the vault, default",
+  },
+  createHere: { about: "Button of that step", en: "Create here" },
 
   whichFolder: {
-    about: "Title of the dialog with the folders there are. {title}: the task's title",
+    about:
+      "Title of the first step: a choice of a folder, or of making one. {title}: the task's title",
     en: "Link “{title}” to which folder?",
   },
+  newFolder: {
+    about: "First choice in that step: goes on to the second, which makes a folder",
+    en: "Create a new folder…",
+  },
+  existingAbout: {
+    about:
+      "Under that choice, over the folders there are: a click on one links it at once. {file}: the main note's file name, README.md",
+    en: "Existing folders: choosing one links it right away, adding a {file} if it has none",
+  },
+  next: { about: "Button of that step while “Create a new folder…” is chosen", en: "Next" },
+  linkIt: { about: "Button of that step while a folder is chosen: links it", en: "Link" },
   current: {
     about: "Beside the folder in that dialog that the task is linked to now",
     en: "Current",
@@ -106,28 +146,12 @@ export const taskFoldersMessages = defineMessages("task-folders", {
     about: "Why a folder cannot be chosen. {title}: the title of the task it belongs to",
     en: "“{title}” is already linked to this folder.",
   },
-  choose: { about: "Button of that dialog", en: "Choose" },
 
-  noMainNoteYet: {
+  readingSettings: {
     about:
-      "Title of the dialog for a folder with no main note. {folder}: the folder's name; {file}: the main note's file name, README.md",
-    en: "“{folder}” has no {file} yet",
+      "Why a folder with no main note can’t be linked yet: the settings say what a new one starts from",
+    en: "Loading settings…",
   },
-  noteFilter: {
-    about: "Placeholder of that dialog's box, which narrows the list of notes",
-    en: "Filter by note name",
-  },
-  newMainNote: {
-    about: "First choice in that dialog. {file}: the main note's file name, README.md",
-    en: "Create a new {file}",
-  },
-  renamedTo: {
-    about:
-      "Beside a note in that dialog: choosing it renames it. {file}: the main note's file name, README.md",
-    en: "Rename to {file}",
-  },
-  readingSettings: { about: "Why no new note can be made yet", en: "Loading settings…" },
-  chooseNote: { about: "Button of that dialog: the note chosen becomes the main note", en: "Use" },
 
   linking: {
     about: "Notice when a task being linked is opened to be edited. {title}: its title",

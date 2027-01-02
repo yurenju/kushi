@@ -1,5 +1,5 @@
 import { useId, useSyncExternalStore } from "react";
-import { VAULT_TOP } from "@kushi/core/core/settings/index.ts";
+import { type FolderPlace, VAULT_TOP } from "@kushi/core/core/settings/index.ts";
 import { nfc } from "@kushi/core/core/vault/index.ts";
 import { t } from "../../lib/i18n/index.ts";
 import { FolderIcon } from "../icons.tsx";
@@ -12,7 +12,7 @@ import { MainNoteTemplateRow } from "./template-row.tsx";
 import { useSettingsShown, useVaultSettings } from "./vault-settings.ts";
 
 /** Chooses where the folders made for tasks (任務的目錄) go, and sets it. It opens as it mounts. */
-export const TaskFolderDialog = (props: { readonly onEnd: () => void }) => {
+const TaskFolderDialog = (props: { readonly onEnd: () => void }) => {
   const settings = useVaultSettings();
   const { taskFolder } = useSettingsShown();
   return (
@@ -25,24 +25,21 @@ export const TaskFolderDialog = (props: { readonly onEnd: () => void }) => {
   );
 };
 
-/** Whether the folder set for those of tasks is one the vault, all listed, does not have. */
-export const useTaskFolderGone = (): boolean => {
-  const { taskFolder } = useSettingsShown();
+/** Whether the folder `place` is one the vault, all listed, does not have. */
+export const usePlaceGone = (place: FolderPlace | undefined): boolean => {
   const listing = useVaultListing();
   const folders = useSyncExternalStore(listing.subscribe, listing.folders);
   return (
-    taskFolder !== undefined &&
-    taskFolder !== VAULT_TOP &&
+    place !== undefined &&
+    place !== VAULT_TOP &&
     !listing.provisional() &&
-    folders?.some((each) => nfc(each) === nfc(taskFolder)) === false
+    folders?.some((each) => nfc(each) === nfc(place)) === false
   );
 };
 
-/** Where the folders of tasks are set to go, in words; undefined while that is nowhere. */
-export const useTaskFolderName = (): string | undefined => {
-  const { taskFolder } = useSettingsShown();
-  return taskFolder === VAULT_TOP ? t(settingsMessages.vaultTop) : taskFolder;
-};
+/** `place` in words. */
+export const placeName = (place: FolderPlace): string =>
+  place === VAULT_TOP ? t(settingsMessages.vaultTop) : place;
 
 /**
  * 任務的目錄 on the settings page: where a folder made for a task goes, and
@@ -51,8 +48,7 @@ export const useTaskFolderName = (): string | undefined => {
 export const TaskFoldersSection = () => {
   const settings = useVaultSettings();
   const { taskFolder } = useSettingsShown();
-  const placeName = useTaskFolderName();
-  const isGone = useTaskFolderGone();
+  const isGone = usePlaceGone(taskFolder);
   const nameId = useId();
   return (
     <Section name={t(settingsMessages.taskFolders)} description={t(settingsMessages.goesWithVault)}>
@@ -64,7 +60,7 @@ export const TaskFoldersSection = () => {
         <PathSetting
           nameId={nameId}
           icon={<FolderIcon />}
-          value={placeName ?? t(settingsMessages.notChosen)}
+          value={taskFolder === undefined ? t(settingsMessages.notChosen) : placeName(taskFolder)}
           isSet={taskFolder !== undefined}
           missing={
             isGone && taskFolder !== undefined

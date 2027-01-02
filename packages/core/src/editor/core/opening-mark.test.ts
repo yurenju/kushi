@@ -108,6 +108,32 @@ describe("linesShowingSource", () => {
   });
 });
 
+describe("a divider", () => {
+  const note = parseNoteText("---\ntitle: 一\n---\n正文\n---\n* * *\n正文\n```\n---\n```");
+
+  test("shows its source with the caret anywhere on it", () => {
+    for (const column of [0, 1, 3]) {
+      expect(linesShowingSource(note, caret(4, column))).toEqual([4]);
+    }
+    expect(linesShowingSource(note, caret(5, 2))).toEqual([5]);
+    expect(linesShowingSource(note, caret(3, 2))).toEqual([]);
+  });
+
+  test("shows its source when the selection reaches onto it", () => {
+    expect(linesShowingSource(note, range([3, 1], [6, 1]))).toEqual([4, 5]);
+    expect(linesShowingSource(note, range([4, 3], [3, 0]))).toEqual([4]);
+  });
+
+  test("has no opening mark, though * * * starts as a list item does", () => {
+    expect(openingMarkEnd(note, 5)).toBeUndefined();
+    expect(linesShowingSource(note, caret(5, 5))).toEqual([5]);
+  });
+
+  test("is not a --- of the frontmatter or in a code block", () => {
+    for (const line of [0, 2, 8]) expect(linesShowingSource(note, caret(line, 0))).toEqual([]);
+  });
+});
+
 describe("a # line inside a code block", () => {
   const note = parseNoteText("正文\n```sh\n# comment\n```");
 

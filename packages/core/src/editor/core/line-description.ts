@@ -25,7 +25,8 @@ export type { Embed, ImageSize, InlineStyle, Link, TextRange } from "./inline.ts
  *   and a table's delimiter row, an embed's source, a code block's or
  *   frontmatter's opening and closing lines, or a frontmatter property's
  *   name. Always drawn, faint, so the layout does not change as the caret
- *   moves.
+ *   moves; a divider's keeps its place but is seen only while the selection
+ *   reaches onto the line, and the rule runs across it the rest of the time.
  * - `line-mark`: an ordered list item's marker (`1.`) with the indent before
  *   it, or a quote's `>`. Drawn faint, hanging outside the text, its right
  *   edge `marker-gap` left of where the text starts.
@@ -227,6 +228,12 @@ const BLANK = /^[ \t]*$/;
 /** Up to three spaces of indent, then three or more of one of `-`, `*`, `_`, spaces and tabs between. */
 const DIVIDER = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
+/**
+ * Whether `text` is written as a divider. Only the line's own text is read,
+ * so a `---` in a block (a code block or the frontmatter) is not told apart.
+ */
+export const isDividerText = (text: string): boolean => DIVIDER.test(text);
+
 /** Up to three spaces of indent, one to six `#`, then spaces or tabs or the end of the line. */
 const HEADING_OPENING = /^ {0,3}#{1,6}(?:[ \t]+|$)/;
 
@@ -346,12 +353,12 @@ const listMarkEnd = (text: string): number | undefined => {
  * something else (a task's box, an unordered item's bullet), and shows as its
  * raw source while the caret is at the line's start: a heading's `#`s and
  * the spaces after them, or a list item's indent, marker, box and spaces.
- * Only the line's own text is read, so a line in a block (a code block or
+ * A divider such as `* * *` is no list item, so it has none. Only the line's own text is read, so a line in a block (a code block or
  * the frontmatter) is not told apart: `openingMarkEnd` in opening-mark.ts
  * is the one that knows the note.
  */
 export const textOpeningMarkEnd = (text: string): number | undefined =>
-  headingMarkEnd(text) ?? listMarkEnd(text);
+  isDividerText(text) ? undefined : (headingMarkEnd(text) ?? listMarkEnd(text));
 
 /**
  * Where the text of a checkbox starts, after its box and the spaces that
@@ -618,7 +625,7 @@ const describeShape = (
     return { kind: block.block, part: block.part, spans };
   }
   if (BLANK.test(text)) return { kind: "blank", spans: wholeLine(text, "text") };
-  if (DIVIDER.test(text)) return { kind: "divider", spans: wholeLine(text, "mark") };
+  if (isDividerText(text)) return { kind: "divider", spans: wholeLine(text, "mark") };
   if (isDelimiterRow(text)) {
     return { kind: "body", spans: wholeLine(text, "mark") };
   }

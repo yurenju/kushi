@@ -962,7 +962,7 @@ br + .kushi-fold-more {
   }
 }
 
-/* Source that always shows, faint: a divider's ---, a table's |, a fence. */
+/* Source that shows faint: a table's |, a fence; a divider's --- only while the caret is on it (see below). */
 .kushi-mark {
   color: var(--ink-faint);
 }
@@ -1465,24 +1465,42 @@ br + .kushi-fold-more {
 }
 
 /*
- * A divider: its faint --- (one mark), then a thin line-strong rule from a
- * small gap after it to the end of the line. The rule hangs off the mark, so
- * a click on it lands in the ---; it is drawn far too long and the line
- * clips it at its end. It has no height, so the line keeps the body line
- * height and the caret entering or leaving it moves nothing.
+ * A divider: a thin line-strong rule across the whole line. While the
+ * selection is on the line (data-show-source), its faint --- (one mark)
+ * shows, and the rule runs from a small gap after it. The --- is only
+ * transparent the rest of the time, so the caret coming in or leaving moves
+ * nothing and the up and down arrows reach the line (see data-embed-only).
+ * The rule hangs off the mark, so a click on it lands in the ---; it is
+ * drawn far too long and the line clips it at its end. It has no height, so
+ * the line keeps the body line height.
  */
 .kushi-line[data-kind="divider"] {
   overflow: clip;
   white-space: pre;
 }
 
-.kushi-line[data-kind="divider"] > .kushi-mark::after {
+.kushi-line[data-kind="divider"]:not([data-show-source]) > .kushi-mark {
+  color: transparent;
+}
+
+.kushi-line[data-kind="divider"]:not([data-show-source]) > .kushi-mark::before,
+.kushi-line[data-kind="divider"][data-show-source] > .kushi-mark::after {
   display: inline-block;
   inline-size: 100vw;
-  margin-inline-start: var(--marker-gap);
   border-block-start: 1px solid var(--line-strong);
   vertical-align: middle;
   content: "";
+}
+
+/* From the start of the line, over the --- and taking no room before it. */
+.kushi-line[data-kind="divider"]:not([data-show-source]) > .kushi-mark::before {
+  margin-inline-end: -100vw;
+  /* A click on it is a click on the line, or the caret would always go before the ---. */
+  pointer-events: none;
+}
+
+.kushi-line[data-kind="divider"][data-show-source] > .kushi-mark::after {
+  margin-inline-start: var(--marker-gap);
 }
 
 /*
